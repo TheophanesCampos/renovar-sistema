@@ -1,8 +1,18 @@
 {
-  "versao": "0.1",
+  "versao": "0.2",
   "status": "rascunho",
   "unidades": "m",
-  "obra": { "codigo": "2026-000", "cidade": "Eunápolis", "distanciaKm": null, "prazoDesejadoDias": null },
+  "cliente": {
+    "nome": "Cliente Exemplo",
+    "telefone": ""
+  },
+  "obra": {
+    "codigo": "2026-000",
+    "cidade": "Eunápolis",
+    "distanciaKm": null,
+    "prazoDesejadoDias": null,
+    "localizacao": null
+  },
   "galpao": {
     "uso": "deposito",
     "largura": 10.0,
@@ -10,18 +20,94 @@
     "peDireito": 6.0,
     "pavimentos": 1,
     "vaoLivreDesejado": 10.0,
-    "telhado": { "aguas": 2, "inclinacaoPct": null, "cobertura": true, "telha": "galvanizada" }
+    "telhado": {
+      "aguas": 2,
+      "inclinacaoPct": null,
+      "cobertura": true,
+      "telha": "galvanizada"
+    }
   },
-  "mezanino": null,
+  "mezanino": {
+    "tipo": "nao",
+    "de": null,
+    "ate": null
+  },
   "escada": false,
   "esperaLaje": false,
-  "piso": { "tem": false, "trafego": null },
+  "piso": {
+    "tem": false,
+    "trafego": null
+  },
   "lados": {
-    "frente":   { "divisa": false, "alvenaria": null, "telha": null, "portoes": [{ "qtd": 1, "largura": 4.0, "altura": 4.0 }], "beiral": 0, "marquise": 0, "platibanda": false, "calha": false },
-    "fundo":    { "divisa": false, "alvenaria": null, "telha": null, "portoes": [], "beiral": 0, "marquise": 0, "platibanda": false, "calha": false },
-    "esquerda": { "divisa": true,  "alvenaria": "blocos", "telha": null, "portoes": [], "beiral": 0, "marquise": 0, "platibanda": false, "calha": true },
-    "direita":  { "divisa": false, "alvenaria": null, "telha": { "tipo": "galvanizada", "de": 3.0, "ate": 6.0 }, "portoes": [], "beiral": 0.8, "marquise": 0, "platibanda": false, "calha": true }
+    "frente": {
+      "divisa": false,
+      "alvenaria": null,
+      "telha": null,
+      "portoes": [
+        {
+          "qtd": 1,
+          "largura": 4.0,
+          "altura": 4.0
+        }
+      ],
+      "beiral": 0,
+      "marquise": 0,
+      "platibanda": false,
+      "calha": false
+    },
+    "fundo": {
+      "divisa": false,
+      "alvenaria": null,
+      "telha": null,
+      "portoes": [],
+      "beiral": 0,
+      "marquise": 0,
+      "platibanda": false,
+      "calha": false
+    },
+    "esquerda": {
+      "divisa": true,
+      "alvenaria": "blocos",
+      "telha": null,
+      "portoes": [],
+      "beiral": 0,
+      "marquise": 0,
+      "platibanda": false,
+      "calha": true
+    },
+    "direita": {
+      "divisa": false,
+      "alvenaria": null,
+      "telha": {
+        "tipo": "galvanizada",
+        "de": 3.0,
+        "ate": 6.0
+      },
+      "portoes": [],
+      "beiral": 0.8,
+      "marquise": 0,
+      "platibanda": false,
+      "calha": true
+    }
   },
   "captacaoAgua": true,
-  "tecnico": { "eixosComprimento": [], "eixosLargura": [], "sobrecargaMezanino": null, "protensao": null, "fundacao": null, "observacoes": "" }
+  "tecnico": {
+    "vaosPorticos": [
+      7.0,
+      7.0,
+      7.0,
+      7.0,
+      7.0
+    ],
+    "apoioFrente": "tesoura",
+    "apoioFundo": "tesoura",
+    "inclinacaoPct": 20,
+    "mezanino": null,
+    "protensao": null,
+    "fundacao": null,
+    "secador": null,
+    "observacoes": ""
+  },
+  "anexos": [],
+  "observacoes": ""
 }
