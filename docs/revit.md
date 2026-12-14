@@ -34,19 +34,19 @@ A partir de um JSON, criar numa cópia do template o modelo de um **galpão tér
 | Base do pilar | −1,75 m | **[D]** |
 | Pé-direito de galpão simples | 6,00 m, medido na lateral até o início do console da tesoura | **[D]** |
 | Nível `00-FUNDAÇÃO` | −1,85 m | **[R]** |
-| Fundo do furo do cálice `SAPATA PARAMÉTRICA` (origem da família) | −1,75 m, igual à base do pilar | **[V]** |
-| Fundo da base do cálice / topo da sapata | −1,85 m | **[V]** |
-| `Comprimento` do pilar | pé-direito + 1,75 = 775 cm para 6,00 m | **[V]** conferir onde o parâmetro termina na família |
+| Fundo do furo do cálice `SAPATA PARAMÉTRICA` (origem da família) | −1,75 m, igual à base do pilar | **[R]** medido na seção 8 |
+| Fundo da base do cálice (origem − 100 mm); topo do cálice em origem + 1100 = −0,65 m | −1,85 m | **[R]** medido na seção 8 |
+| `Comprimento` do pilar = topo − base (nível + deslocamentos) | pé-direito + 1,75 = 775 cm para 6,00 m | **[R]** medido: corpo termina em 6,00; console fica acima |
 
 Níveis do template: `00-FUNDAÇÃO`, `01-PAV TERREO`, `02-PAV 02`, `03-PAV 03`, `04-COBERTURA`. **[R]**
 
 ### Pilares (cm)
 | Situação | Seção | Família |
 |---|---|---|
-| Com tesoura Delta | 30×35 **[D]** | ver pendência |
+| Com tesoura Delta | 30×35 **[D]** | `PILAR RETANGULAR TESOURA` **[R]** |
 | Com platibanda | 30×35 **[D]** | `PILAR RETANFULAR PLATIBANDA` (grafia do template) **[R]** |
 | Tesoura com platibanda | 30×35 | `PILAR RETANGULAR TESOURA COM PLATIBANDA` **[R]** |
-| Oitão | 30×30, **um no meio do vão** **[D]** | `PILAR RETANGULAR` **[V]** |
+| Oitão | 30×30, **um no meio do vão** **[D]** | `PILAR RETANGULAR`, tipo `30x30cm` existe **[R]** |
 | Mezanino (fase futura) | 30×30 **[D]** | |
 
 ### Cobertura
@@ -55,18 +55,18 @@ Níveis do template: `00-FUNDAÇÃO`, `01-PAV TERREO`, `02-PAV 02`, `03-PAV 03`,
 - Frente e fundo: escolha na ficha, separadamente, entre tesoura e viga inclinada. **[D]**
 - Viga inclinada com dente: apoia no pilar de oitão e fica **recuada 15 cm da face externa do pilar**, para os blocos passarem na frente. **[D]**
 - Inclinação padrão 20%. **[D]**
-- Galpão pequeno sem tesoura Delta: viga comum 15×60, podendo ser de uma água, normalmente a 10%. **[D]**
+- Galpão pequeno sem tesoura Delta: viga comum 15×60, podendo ser de uma água, normalmente a 10%. **[D]** É "pequeno" até **7,20 m** de largura; acima disso, tesoura Delta. **[D]**
 
 ### Terças
 - Espaçamento **máximo de 1,85 m** entre terças. **[D]**
 - Proposta: em cada água, dividir em vãos iguais, n = arredondar para cima (comprimento da água / 1,85). **[V]**
-- Confirmar se o 1,85 m é medido na inclinação ou em planta. Até lá, medir na inclinação (lado mais seguro). **[V]**
+- O 1,85 m é medido **na inclinação**. **[D]**
 
 ### Parâmetros das peças (lidos)
 | Peça | Família | Parâmetros e origem **[R]** |
 |---|---|---|
-| Viga inclinada | `VIGA INCLINADA COM DENTE` | tipo: `PC_Largura`, `PC_Profundidade` (perpendicular ao eixo), `Prof. Dente`; instância: `Horizontal`, `inclinacao` (0,2 = 20%) |
-| Tesoura | `TESOURA DELTA H90 - SIMÉTRICA` | origem no meio do vão; fundo plano em Z = 0; topo = 900 − 0,2·\|X\| mm |
+| Viga inclinada | `VIGA INCLINADA COM DENTE` | tipo: `PC_Largura`, `PC_Profundidade` (perpendicular ao eixo), `Prof. Dente`; instância: `Horizontal` (mm), `i_input` (0,2 = 20%, o único editável; `inclinacao`, `i`, `angulo`, `PC_Comprimento` e `Fundo console 1/2` são calculados e somente leitura) |
+| Tesoura | `TESOURA DELTA H90 - SIMÉTRICA` | origem no meio do vão; vão = tipo; sólido medido no T 1500: X ±7500, Z −1188 a +900 (**o fundo não é plano em Z = 0**; topo central 900) |
 | Terças I H-17 | `TERÇA I-BEIRAL RECEBE`, `TERÇA I-INTERMEDIÁRIA 1`, `TERÇA I-BEIRAL COBRE` | tipo: `Eixo` (entre furos), `PC_Comprimento`, `Beiral`; furo 1 em X = 0 |
 | Cálice | `SAPATA PARAMÉTRICA` | origem no centro, no fundo do furo |
 | Sapata | `SAPATA RETA` | origem no centro do topo; exemplo existente 120×120×25 |
@@ -104,10 +104,46 @@ Arquivo `schema/galpao-gabarito.json`. Primeira versão lida de arquivo local; a
 A tabela `Volume Concreto` do template é o ponto de partida dos quantitativos. **[R]**
 
 ## 7. Em aberto
-- [ ] O 1,85 m das terças é na inclinação ou em planta
-- [ ] Até que largura o galpão é "pequeno" (viga 15×60 em vez de tesoura Delta)
-- [ ] Família do pilar com tesoura **sem** platibanda
-- [ ] Qual tipo do cálice e que sapata usar por padrão
-- [ ] Parâmetros da tesoura para mudar o vão (tipo ou instância) e vãos disponíveis até 23 m
+- [x] O 1,85 m das terças é na inclinação (decidido)
+- [x] Galpão "pequeno" (viga 15×60): até 7,20 m de largura (decidido)
+- [x] Família do pilar com tesoura **sem** platibanda: `PILAR RETANGULAR TESOURA` (existe no template, com tipo 30x35cm). Ver seção 8
+- [ ] Qual tipo do cálice e que sapata usar por padrão (inventário na seção 8; falta decidir e conferir a geometria)
+- [ ] Vãos da tesoura: o vão é o **tipo** (`PC_Comprimento`), mas só há tipos até 20 m e o tipo `T 1000` está com 20,96 m (ver seção 8). Decidir se entram tipos novos até 23 m
 - [ ] Qual projeto modelado serve de gabarito
 - [ ] Altura mínima das vigas
+
+## 8. Inventário do template (etapa 0, lido em 14/12/2026 na cópia de `TEMPLATE RENOVAR 2026_REV02`) **[R]**
+Níveis: `00-FUNDAÇÃO` −1850, `01-PAV TERREO` 0, `02-PAV 02` 3700, `03-PAV 03` 7300, `04-COBERTURA` 10800 mm. Nenhuma instância das famílias abaixo no template (4.482 elementos, só tipos).
+
+| Família | Hospedagem (`FamilyPlacementType`) | Tipos |
+|---|---|---|
+| `PILAR RETANGULAR`, `...TESOURA`, `...TESOURA COM PLATIBANDA`, `...PLATIBANDA`, `PILAR DE BRAÇO` | dois níveis (base e topo) | 20x30, 20x40, 25x30, 30x30, 30x35, 30x40 cm (`PC_Largura`, `PC_Profundidade`) |
+| `SAPATA PARAMÉTRICA` (cálice) | **plano de trabalho** | `P=20x40cm B=150X150`, `P=30x30cm B=150X150`, `P=30X35cm 120x125`, `SAPATA PARAMÉTRICA` |
+| `SAPATA DIVIDA PARAMÉTRICA` | plano de trabalho | os mesmos + `P=30X40cm 120x130` |
+| `CÁLICE DIVISA PADRÃO` | um nível | `CÁLICE DIVISA PADRÃO`, `P=20X40cm B=100x120` |
+| `TESOURA DELTA H90 - SIMÉTRICA` | um nível | `T 800`, `T 1198`, `T 1250`, `T 1500`, `T 1680`, `T 2000`, `T 1000` |
+| `VIGA INCLINADA COM DENTE` | um nível | 15x40, 15X50, 15X60, 20x40, 20x50 |
+| `TERÇA I-BEIRAL COBRE` / `RECEBE` / `INTERMEDIÁRIA 1` | plano de trabalho (face) | por comprimento: 500 a 700 cm (ver abaixo) |
+
+**Ausente do template:** `SAPATA RETA` (só existe como arquivo em `FAMÍLIAS REVIT\SAPATA RETA.rfa` e `SAPATA RETA-2025.rfa`). Precisa entrar em `Referencia.Itens`/importação.
+
+**Tesoura:** o vão muda pelo **tipo** (parâmetro de tipo `PC_Comprimento`, mm). Vãos disponíveis: 8000, 11980, 12500, 15000, 16800, 20000. O tipo `T 1000` tem `PC_Comprimento` = 20961,5 e `Aba_tesoura` = 9099,3, incoerente com o nome (parece erro de cadastro). Não há tipo até 23 m: vão intermediário exige duplicar tipo (escrita) ou escolher o tipo imediatamente maior.
+
+**Cálice (`SAPATA PARAMÉTRICA`):** parâmetros de tipo `PC_Comprimento` 1100 (todos os tipos), `Altura da base` 250, `Altura base menor` 100, `Parede colarinho` 100, `PC_Largura`/`PC_Profundidade` (base), `Larg. Pilar`/`Prof. Pilar`, `Prof. Base Colarinho` 700, `Larg. Base Colarinho`. Para pilar 30x35 o tipo coerente é `P=30X35cm 120x125` (base 1200 x 1250). Os nomes `B=150X150` têm base de 1200 x 1200 nos parâmetros: nome e valor não batem. O tipo `SAPATA PARAMÉTRICA` tem base 1500 x 1500.
+
+**Terças:** o comprimento é **tipo** (`Eixo`, mm, mais `Beiral`). Tipos existentes: `BEIRAL COBRE` 500/570/598/662/700 cm; `BEIRAL RECEBE` 500/600/612/662/700; `INTERMEDIÁRIA 1` 27/500/590,5/604,5/605/654/700. O gerador terá de escolher o tipo pelo vão ou duplicar tipo.
+
+**Ainda sem resposta (precisam de instância ou da família aberta):** cota do fundo do furo e da base do cálice, onde termina `Comprimento` do pilar, parâmetros de instância (`Horizontal`, `inclinacao` etc.). O `send_code_to_revit` roda dentro de transação e não deixa abrir a família (`EditFamily`).
+
+### Medições com instâncias de teste (14/12/2026, criadas e apagadas na cópia; contagem voltou a 4.482) **[R]**
+Todas as cotas em mm, Z absoluto (piso = 0).
+
+- **Cálice `P=30X35cm 120x125`** colocado com `NewFamilyInstance(XYZ, símbolo, nível 00-FUNDAÇÃO, Footing)` em Z = −1850: sólido X ±600, Y ±625 (largura 1200 × profundidade 1250), **Z −1950 a −750**. Logo a origem está 100 mm acima do fundo da base e 1100 abaixo do topo. Com origem em −1750 (base do pilar): base −1850 (= nível `00-FUNDAÇÃO`), topo −650. Sem parâmetros de instância além do deslocamento de nível.
+- **Pilar** (instância: `Nível base`, `Nível superior`, `Deslocamento da base`, `Deslocamento superior`; `Comprimento` e `PC_Comprimento` só leitura): com base −1750 e topo 6000, `Comprimento` = 7750.
+  - `PILAR RETANGULAR` 30x30: sólido −1750 a 6000, sem console.
+  - `PILAR RETANGULAR TESOURA` 30x35: corpo −1750 a 6000, console de 6000 a 6690 com balanço de 350 mm na direção **+Y local** (a rotação do pilar decide o lado da tesoura).
+  - `PILAR RETANGULAR TESOURA COM PLATIBANDA` 30x35: corpo −1750 a 6000, a caixa total chega a 8000 e também tem balanço em +Y.
+  - Confirma: pé-direito de 6,00 m = topo do corpo, início do console.
+- **Tesoura T 1500** (um nível, sem parâmetro de instância de vão): X de −7500 a +7500 a partir da origem, Y ±150, Z −1188 a 900 a partir da cota do nível. A posição vertical certa sobre o console ainda tem de ser definida na etapa 4 comparando com `PROJ-PROD-ADEVANIA-10X30`.
+- **Viga inclinada 15X60**: `Horizontal` 4000 e `i_input` 0,2 dão comprimento 4079,2, topo de 0 na origem a 800 na ponta, fundo 612 abaixo (profundidade perpendicular 600 / cos). Origem na face superior da extremidade baixa.
+- **Falta (etapas 4 e 5):** hospedagem exata das terças (face ou plano) e posição da tesoura sobre o console.
