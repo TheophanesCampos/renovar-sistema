@@ -69,7 +69,7 @@ Níveis do template: `00-FUNDAÇÃO`, `01-PAV TERREO`, `02-PAV 02`, `03-PAV 03`,
 | Tesoura | `TESOURA DELTA H90 - SIMÉTRICA` | origem no meio do vão; vão = tipo; sólido medido no T 1500: X ±7500, Z −1188 a +900 (**o fundo não é plano em Z = 0**; topo central 900) |
 | Terças I H-17 | `TERÇA I-BEIRAL RECEBE`, `TERÇA I-INTERMEDIÁRIA 1`, `TERÇA I-BEIRAL COBRE` | tipo: `Eixo` (entre furos), `PC_Comprimento`, `Beiral`; furo 1 em X = 0 |
 | Cálice | `SAPATA PARAMÉTRICA` | origem no centro, no fundo do furo |
-| Sapata | `SAPATA RETA` | origem no centro do topo; exemplo existente 120×120×25 |
+| Sapata | `SAPATA RETA` | um tipo só; `PC_Comprimento` 1500 (X), `PC_Largura` 1600 (Y), `PC_Profundidade` 450 (altura); **origem na base**, não no topo (medido em 14/12/2026) |
 
 Os nomes das famílias precisam ser exatos. Na planta de locação aparece também `SAPATA DIVIDA PARAMÉTRICA` (divisa). **[R]**
 
@@ -107,7 +107,7 @@ A tabela `Volume Concreto` do template é o ponto de partida dos quantitativos. 
 - [x] O 1,85 m das terças é na inclinação (decidido)
 - [x] Galpão "pequeno" (viga 15×60): até 7,20 m de largura (decidido)
 - [x] Família do pilar com tesoura **sem** platibanda: `PILAR RETANGULAR TESOURA` (existe no template, com tipo 30x35cm). Ver seção 8
-- [ ] Qual tipo do cálice e que sapata usar por padrão (inventário na seção 8; falta decidir e conferir a geometria)
+- [x] Cálice e sapata por padrão (decidido em 14/12/2026): cálice = tipo de menor base que bate com a seção do pilar (30x35 → `P=30X35cm 120x125`; 30x30 → `P=30x30cm B=150X150`, pelos valores e não pelo nome); `SAPATA RETA` padrão 1500 x 1600 x 450 **sob** o cálice, centrada, topo em −1,85 m (fundo −2,30 m); pilares centrados nos eixos
 - [ ] Vãos da tesoura: o vão é o **tipo** (`PC_Comprimento`), mas só há tipos até 20 m e o tipo `T 1000` está com 20,96 m (ver seção 8). Decidir se entram tipos novos até 23 m
 - [ ] Qual projeto modelado serve de gabarito
 - [ ] Altura mínima das vigas
@@ -147,3 +147,8 @@ Todas as cotas em mm, Z absoluto (piso = 0).
 - **Tesoura T 1500** (um nível, sem parâmetro de instância de vão): X de −7500 a +7500 a partir da origem, Y ±150, Z −1188 a 900 a partir da cota do nível. A posição vertical certa sobre o console ainda tem de ser definida na etapa 4 comparando com `PROJ-PROD-ADEVANIA-10X30`.
 - **Viga inclinada 15X60**: `Horizontal` 4000 e `i_input` 0,2 dão comprimento 4079,2, topo de 0 na origem a 800 na ponta, fundo 612 abaixo (profundidade perpendicular 600 / cos). Origem na face superior da extremidade baixa.
 - **Falta (etapas 4 e 5):** hospedagem exata das terças (face ou plano) e posição da tesoura sobre o console.
+
+### Etapa 2 (sapatas), feita em 14/12/2026 na cópia do template **[R]**
+- Script `scripts/anteprojeto/sapatas.cs` (revit-claude, branch `anteprojeto`): galpão do gabarito (10 x 35 m) = 14 cálices + 14 sapatas retas (12 nos pórticos, 2 no oitão em A e F, y = 5 m). Cálices em Z −1850 a −650, retas em −2300 a −1850, centros iguais aos eixos, S1 a S14 por fileira (de cima para baixo, esquerda para a direita) em Comentários do cálice, 0 avisos do Revit.
+- A `SAPATA RETA` não vem no template: o botão carrega de `FAMÍLIAS REVIT\SAPATA RETA.rfa` (OneDrive) se faltar.
+- Risco conhecido: o script de planta de locação (`planta-locacao-parte1.cs`) pareia cada pilar com a sapata mais próxima; com cálice e reta no mesmo ponto o pareamento fica ambíguo. Resolver na etapa de pranchas (a reta fica sem número).
