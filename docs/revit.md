@@ -20,6 +20,8 @@ Rascunho. O gerador será um painel **Anteprojeto** no plugin do repositório `r
 - A viga inclinada apoia no pilar de oitão e fica recuada, para os blocos passarem na frente sem recorte. Comum em galpão comercial na cidade.
 - Tesoura atende até cerca de 23 m de largura. Acima disso, avisar e não gerar.
 - Terça I H-17, do template (beiral e intermediária).
+- Inclinação padrão: **20%**.
+- Exceção, galpão pequeno sem tesoura Delta: viga comum 15×60 no lugar da tesoura, podendo ser de uma água; nesse caso a inclinação costuma ser **10%**.
 
 ### Pilares (seção em cm)
 | Situação | Seção |
@@ -62,7 +64,7 @@ Os nomes precisam ser usados exatamente como estão.
 
 ## Em aberto
 - [ ] Espaçamento entre terças
-- [ ] Inclinação padrão do telhado
+- [ ] Até que largura o galpão é "pequeno" (viga 15×60 em vez de tesoura Delta)
 - [ ] Pé-direito: medido do piso até onde?
 - [ ] Profundidade da fundação abaixo do piso
 - [ ] Dimensões padrão de cálice e sapata
