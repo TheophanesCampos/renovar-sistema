@@ -2,6 +2,10 @@
   "name": "renovar-ficha",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  // Só o endereço da Campos; sem workers.dev, para não haver entrada fora do Access.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "renovar.camposeng.com.br", "custom_domain": true }],
   // Arquivos estáticos (telas). Só /api/* passa pelo Worker primeiro.
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "d1_databases": [
