@@ -8,8 +8,8 @@
     {
       "binding": "DB",
       "database_name": "renovar-ficha",
-      // Troque pelo id real depois de `wrangler d1 create renovar-ficha`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Banco criado em 2026-12-14, região ENAM. Migração 0001 já aplicada nele.
+      "database_id": "0e653465-8ec0-4773-8142-ef72caacbd25",
       "migrations_dir": "migrations"
     }
   ],
