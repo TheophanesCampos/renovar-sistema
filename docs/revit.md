@@ -57,6 +57,11 @@ Níveis do template: `00-FUNDAÇÃO`, `01-PAV TERREO`, `02-PAV 02`, `03-PAV 03`,
 - Inclinação padrão 20%. **[D]**
 - Galpão pequeno sem tesoura Delta: viga comum 15×60, podendo ser de uma água, normalmente a 10%. **[D]**
 
+### Terças
+- Espaçamento **máximo de 1,85 m** entre terças. **[D]**
+- Proposta: em cada água, dividir em vãos iguais, n = arredondar para cima (comprimento da água / 1,85). **[V]**
+- Confirmar se o 1,85 m é medido na inclinação ou em planta. Até lá, medir na inclinação (lado mais seguro). **[V]**
+
 ### Parâmetros das peças (lidos)
 | Peça | Família | Parâmetros e origem **[R]** |
 |---|---|---|
@@ -99,7 +104,7 @@ Arquivo `schema/galpao-gabarito.json`. Primeira versão lida de arquivo local; a
 A tabela `Volume Concreto` do template é o ponto de partida dos quantitativos. **[R]**
 
 ## 7. Em aberto
-- [ ] Espaçamento entre terças (e se muda com o tipo de telha)
+- [ ] O 1,85 m das terças é na inclinação ou em planta
 - [ ] Até que largura o galpão é "pequeno" (viga 15×60 em vez de tesoura Delta)
 - [ ] Família do pilar com tesoura **sem** platibanda
 - [ ] Qual tipo do cálice e que sapata usar por padrão
