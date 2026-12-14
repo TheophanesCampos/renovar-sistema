@@ -1,56 +1,151 @@
-# Ficha
+# Plano da ficha
 
-**D** = dono preenche. **E** = engenheiro completa. Todo campo **D** aceita "não sei", que vira pendência para o E.
+Documento de partida para a sessão que vai desenvolver a ficha.
+**[D]** decidido · **[P]** proposta · **[V]** verificar antes de usar
 
-Meta para o dono: galpão simples em menos de 3 minutos, com botões, perguntas condicionais e rascunho salvo sozinho.
+## 1. Objetivo
+O dono pede um orçamento sozinho, pelo celular ou computador, e o engenheiro recebe os dados completos e padronizados.
 
-## 1. Cliente e obra (D)
-Nome, telefone, cidade, localização, prazo desejado.
+Meta: galpão simples preenchido em menos de 3 minutos. **[P]**
 
-## 2. Galpão (D)
-- Uso: comercial, academia, depósito, secador, outro
-- Largura, comprimento, pé-direito
-- Quantos pavimentos
-- Vão livre desejado
-- Telhado: duas águas, uma água, não sei
-- Cobertura: sim/não; telha galvanizada ou termoacústica
+## 2. Entrega 1 (escopo)
+- Entrar com conta Google **[D]**
+- Criar, salvar rascunho, enviar e editar ficha
+- Engenheiro completa a parte técnica
+- Lista de fichas com status
+- Anexos no Drive
+- Baixar o JSON da ficha
 
-## 3. Mezanino e piso (D, condicional)
-- Mezanino: total ou parcial; se parcial, onde começa e onde termina
-- Escada: sim/não
-- Espera para laje: sim/não
-- Piso: sim/não; tráfego (pedestres, carros, empilhadeira, caminhões)
+**Fora:** orçamento, preços, frete, contrato, cronograma e tela do encarregado.
 
-## 4. Lado a lado (D)
-Frente, fundo, esquerda e direita, olhando da rua, com desenho do galpão visto de cima. Botão "copiar para o outro lado".
+## 3. Onde roda
+- Web app instalável (PWA) para Android, iPhone e computador. **[D]** nos aparelhos, **[P]** na forma
+- Cloudflare Workers + D1 + Drive. **[P]**
+- Tela pensada primeiro para celular: botões grandes, teclado numérico nas medidas, uma etapa por tela.
 
-- Divisa
-- Alvenaria: não, blocos ou placas de fechamento
-- Fechamento em telha: altura inicial e final; galvanizada ou termoacústica
-- Portões: quantidade, largura × altura
-- Beiral: tamanho
-- Marquise: tamanho
-- Platibanda
-- Calha
+## 4. Acesso
+- Login com Google, só para e-mails cadastrados, cada um com um perfil: dono, engenheiro, encarregado. **[D]** Google, **[P]** lista
+- Caminho sugerido: Cloudflare Access com Google como provedor, validando o token no servidor. **[V]** limite do plano gratuito
+- Permissão conferida no servidor, nunca só escondida na tela. **[D]**
 
-## 5. Água e anexos (D)
-- Captação de água: sim/não
-- Fotos, croqui, áudio, observações
+## 5. Telas
+| # | Tela | Quem |
+|---|---|---|
+| 1 | Entrar | todos |
+| 2 | Minhas fichas: cliente, cidade, status, data; botão Nova ficha | D, E |
+| 3 | Cliente e obra | D |
+| 4 | Galpão | D |
+| 5 | Mezanino e piso | D |
+| 6 | Lado a lado, com desenho visto de cima | D |
+| 7 | Água e anexos | D |
+| 8 | Revisão: resumo, avisos e pendências; botão Enviar | D |
+| 9 | Técnico | E |
 
-## 6. Técnico (E)
-- Eixos, vãos, distância entre pilares
-- Inclinação do telhado
-- Pé-direito e sobrecarga do mezanino (o uso sugere um valor)
-- Protensão: sim/não e em quais peças
-- Solo, fundação, seções
-- Secador: equipamentos, cargas, poços, moegas
-- Distância e viagens (frete), preços, desconto
+Barra de progresso, voltar sem perder dados, salvamento automático a cada campo.
 
-## Regras de conferência
-| Condição | Ação |
+## 6. Campos
+"Não sei" vale em todo campo do dono, exceto nome, cidade e uso; vira pendência para o engenheiro. **[P]**
+
+| Tela | Campo (chave no JSON) | Tipo | Obrigatório | Aparece quando |
+|---|---|---|---|---|
+| 3 | `cliente.nome`, `cliente.telefone` | texto, telefone | sim | |
+| 3 | `obra.cidade` | lista + outra | sim | |
+| 3 | `obra.localizacao` | link ou "usar minha posição" | não | |
+| 3 | `obra.prazoDesejadoDias` | número | não | |
+| 4 | `galpao.uso` | comercial, academia, depósito, secador, outro | sim | |
+| 4 | `galpao.largura`, `comprimento`, `peDireito` | m | sim | |
+| 4 | `galpao.pavimentos` | 1, 2, 3+ | sim | |
+| 4 | `galpao.vaoLivreDesejado` | m | não | |
+| 4 | `galpao.telhado.aguas` | 2, 1, não sei | sim | |
+| 4 | `galpao.telhado.cobertura`, `telha` | sim/não; galvanizada, termoacústica | sim | telha só com cobertura |
+| 5 | `mezanino.tipo` | total, parcial, não | sim | |
+| 5 | `mezanino.de`, `mezanino.ate` | m a partir da frente | sim | parcial |
+| 5 | `escada`, `esperaLaje` | sim/não | sim | |
+| 5 | `piso.tem`, `piso.trafego` | sim/não; pedestres, carros, empilhadeira, caminhões | sim | tráfego só com piso |
+| 6 | `lados.<lado>.divisa` | sim/não | sim | |
+| 6 | `lados.<lado>.alvenaria` | não, blocos, placas | sim | |
+| 6 | `lados.<lado>.telha` | tipo, de, até (m) | não | |
+| 6 | `lados.<lado>.portoes[]` | qtd, largura, altura | não | |
+| 6 | `lados.<lado>.beiral`, `marquise` | m (0 = não tem) | não | |
+| 6 | `lados.<lado>.platibanda`, `calha` | sim/não | sim | |
+| 7 | `captacaoAgua` | sim/não | sim | |
+| 7 | `anexos[]` | foto, croqui, áudio, arquivo | não | |
+| 7 | `observacoes` | texto | não | |
+
+Lados: frente, fundo, esquerda, direita, **olhando da rua**. Botão "copiar para o outro lado".
+
+### Técnico (E)
+| Chave | Conteúdo |
 |---|---|
-| Platibanda e beiral no mesmo lado | Avisar |
-| Beiral em lado de divisa | Avisar |
-| Portão maior que a largura do lado ou que o pé-direito | Avisar |
-| Captação de água sem calha em nenhum lado | Avisar |
-| Tráfego de caminhões | Sinalizar revisão de espessura e armação do piso |
+| `tecnico.vaosPorticos[]` | vãos entre pórticos, em m (avisar acima de 7) |
+| `tecnico.apoioFrente`, `apoioFundo` | tesoura ou viga inclinada |
+| `tecnico.inclinacaoPct` | padrão 20 |
+| `tecnico.mezanino` | pé-direito e sobrecarga |
+| `tecnico.protensao` | sim/não e em quais peças |
+| `tecnico.fundacao` | solo, cálice, sapata |
+| `tecnico.secador` | equipamentos, cargas, poços, moegas (uso secador) |
+| `tecnico.observacoes` | texto |
+
+## 7. Avisos (não bloqueiam o envio)
+| Condição | Aviso |
+|---|---|
+| Platibanda e beiral no mesmo lado | Conferir |
+| Beiral em lado de divisa | Invade o vizinho |
+| Portão mais largo que o lado ou mais alto que o pé-direito | Conferir medidas |
+| Captação sem calha em nenhum lado | Falta calha |
+| Tráfego de caminhões | Revisar espessura e armação do piso |
+| Largura acima de 23 m | Fora do padrão da tesoura Delta |
+| Mezanino parcial fora do comprimento ou "de" maior que "até" | Conferir |
+
+## 8. Status e prazo
+Rascunho → Enviada → Completada → (etapas seguintes no `plano.md`)
+
+- Dono edita em Rascunho e Enviada; depois disso, a alteração fica registrada e avisa o engenheiro. **[P]**
+- **O prazo de entrega conta quando assinatura e pagamento tiverem acontecido: início = a data mais tarde das duas.** **[D]**
+- Guardar `contrato.dataAssinatura` e `contrato.dataPagamento`; sem as duas, mostrar "prazo não iniciado". Entra na fase do contrato, não na entrega 1.
+- O texto dos contratos precisa dizer o mesmo: hoje há cláusulas que divergem.
+
+## 9. Dados (D1) **[P]**
+| Tabela | Colunas principais |
+|---|---|
+| `usuarios` | email, nome, perfil, ativo |
+| `fichas` | id, codigo (AAAA-NNN), status, cliente, cidade, dados (JSON), versao, criado_por, datas |
+| `historico` | ficha_id, usuario, quando, o que mudou |
+| `anexos` | ficha_id, tipo, nome, drive_id, enviado_por |
+
+A ficha inteira fica no JSON; só o que a lista filtra vira coluna. O código é gerado no servidor. Gravação com versão, para dono e engenheiro não se sobrescreverem.
+
+## 10. Drive
+- Estrutura: `Obras/AAAA-NNN Cliente/Comercial` e `/Tecnico`. **[D]**
+- Com a permissão `drive.file`, o app só enxerga o que ele mesmo criou ou o que for escolhido pelo seletor. Deixar o app criar a pasta raiz. **[V]**
+- App OAuth em modo "Teste" expira o acesso em poucos dias; publicar antes de usar de verdade. **[V]**
+
+## 11. Ligação com o Revit
+O gerador lê o formato de `schema/galpao-gabarito.json`. O app converte a ficha:
+
+| Ficha | Gerador |
+|---|---|
+| `galpao.largura`, `peDireito` | `largura`, `peDireito` |
+| `tecnico.vaosPorticos` (soma = comprimento) | `vaosPorticos` |
+| `tecnico.inclinacaoPct`, `galpao.telhado` | `cobertura` |
+| `tecnico.apoioFrente`, `apoioFundo` | `frente.apoio`, `fundo.apoio` |
+| `lados.*.platibanda` | `platibanda` |
+
+## 12. Etapas e aceite
+| # | Etapa | Pronto quando |
+|---|---|---|
+| 1 | Protótipo das telas 3 a 8, sem servidor | O dono preenche no celular dele e as dúvidas viram ajustes |
+| 2 | Login, perfis e banco | E-mail fora da lista não entra |
+| 3 | Salvar, enviar, listar, editar | Fechar no meio e reabrir sem perder nada |
+| 4 | Tela técnica e JSON | Ficha exemplo gera um gabarito aceito pelo formato |
+| 5 | Anexos no Drive | Foto do celular aparece na pasta da obra |
+
+Testar em Android, iPhone e computador.
+
+## 13. Em aberto
+- [ ] E-mails Google do dono e do encarregado
+- [ ] Lista de cidades
+- [ ] Mais de um mezanino ou pavimento com área diferente
+- [ ] Outros usos
+- [ ] Prazo em dias corridos ou úteis
+- [ ] Endereço do app (domínio)
