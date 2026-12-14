@@ -10,6 +10,7 @@ Situação: **planejamento**. Ainda não há código.
 | [docs/ficha.md](docs/ficha.md) | Perguntas, quem responde e regras |
 | [docs/revit.md](docs/revit.md) | Regras do gerador de anteprojeto |
 | [docs/pendencias.md](docs/pendencias.md) | O que falta decidir |
-| [schema/ficha.exemplo.json](schema/ficha.exemplo.json) | Primeira versão dos parâmetros para o Revit |
+| [schema/ficha.exemplo.json](schema/ficha.exemplo.json) | Exemplo de ficha |
+| [schema/galpao-gabarito.json](schema/galpao-gabarito.json) | Entrada de teste do gerador |
 
 **Não versionar** PDFs, contratos, planilhas nem dados de clientes (nome, CPF/CNPJ, endereço). Esses ficam no Google Drive.

@@ -1,0 +1,14 @@
+{
+  "versao": "0.1",
+  "unidades": "m",
+  "descricao": "Galpão térreo de duas águas para testar o gerador",
+  "largura": 10.0,
+  "vaosPorticos": [7.0, 7.0, 7.0, 7.0, 7.0],
+  "peDireito": 6.0,
+  "profundidadeBasePilar": 1.75,
+  "cobertura": { "aguas": 2, "inclinacaoPct": 20, "telha": "galvanizada", "espacamentoTercas": null },
+  "frente": { "apoio": "tesoura" },
+  "fundo": { "apoio": "tesoura" },
+  "oitao": { "pilaresIntermediarios": 1, "recuoViga": 0.15 },
+  "platibanda": false
+}
