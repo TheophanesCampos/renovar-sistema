@@ -389,7 +389,74 @@ function s5(){
   <section class="sec"><div class="sec-h"><h2>Avisos</h2></div>${av.length?`<ul class="list">${av.map(x=>`<li class="aviso">${esc(x)}</li>`).join('')}</ul>`:'<div class="okline">Nenhum aviso.</div>'}
    <p class="hint" style="padding:0 14px 10px">Avisos não impedem o envio. O engenheiro confere.</p></section>
   <section class="sec"><div class="sec-h"><h2>Pendências</h2></div>${pend.length?`<ul class="list">${pend.map(p=>`<li>${esc(plabel(p))}: <span class="tag">Não sei</span></li>`).join('')}</ul>`:'<div class="okline">Nenhuma pendência.</div>'}
-   <p class="hint" style="padding:0 14px 10px">O engenheiro vai completar o que ficou como “Não sei”.</p></section>`}
+   <p class="hint" style="padding:0 14px 10px">O engenheiro vai completar o que ficou como “Não sei”.</p></section>
+  ${driveCard()}`}
+
+/* ===== Drive ===== */
+const DRIVE='Google Drive',FOLDER='application/vnd.google-apps.folder';
+let SAVING=false,DSTATUS='';
+const limpa=t=>String(t||'').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim();
+/* Padrão do nome: AAAA-NNN Cliente - Cidade */
+function pastaNome(num){return `${new Date().getFullYear()}-${num} ${limpa(S.cliente.nome)} - ${limpa(S.obra.cidade)}`.slice(0,120)}
+function driveLink(d){return d&&typeof d.url==='string'&&d.url.startsWith('https://drive.google.com/')?`<p style="margin:0 0 10px"><a href="${esc(d.url)}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">Abrir a pasta no Drive</a></p>`:''}
+function driveCard(){const d=S.drive;
+  return `<section class="sec"><div class="sec-h"><h2>Pasta no Drive</h2></div><div style="padding:12px 14px">
+   <p class="mini" style="margin:0">Nome da pasta</p>
+   <p style="margin:0 0 10px;font-weight:700;word-break:break-word">${esc(d&&d.nome?d.nome:pastaNome('NNN'))}</p>
+   ${d&&d.pastaId?`<p class="hint" style="margin:0 0 8px">Dentro: Comercial, Tecnico e a ficha em JSON. Salvo ${d.arquivos||0} vez(es); cada salvamento grava um novo arquivo com data e hora.</p>${driveLink(d)}`
+     :'<p class="hint" style="margin:0 0 10px">O número NNN é definido ao salvar: é a próxima obra do ano na pasta Obras.</p>'}
+   <button type="button" class="btn sm full" data-act="salvarDrive"${SAVING?' disabled':''}>${d&&d.pastaId?'Salvar de novo no Drive':'Salvar no Drive'}</button>
+   <p id="dstatus" class="hint" role="status" style="margin:8px 0 0">${esc(DSTATUS)}</p></div></section>`}
+function setStatus(t){DSTATUS=t;const e=$('#dstatus');if(e)e.textContent=t}
+function driveErro(e){const c=e&&e.code;
+  if(c==='approval_required')return 'O Drive precisa da sua aprovação. Toque em salvar de novo e aceite o pedido.';
+  if(c==='server_not_connected'||c==='needs_reauth'||c==='selection_required')return 'O Google Drive não está conectado ao Claude. Conecte em Configurações, Conectores, e tente de novo.';
+  if(c==='not_in_manifest'||c==='blocked_by_policy'||c==='consent_required')return 'O acesso ao Drive foi negado para esta página.';
+  if(c==='tool_error')return 'O Drive recusou: '+String(e.message||'').slice(0,160);
+  return 'Não consegui falar com o Drive. A pasta pode ter sido criada; confira no Drive antes de tentar de novo.'}
+async function getMcp(){try{if(!(window.claude&&claude.use))return null;return await Promise.race([claude.use('mcp'),new Promise(r=>setTimeout(()=>r(null),8000))])}catch(e){return null}}
+async function driveSalvar(){
+  if(SAVING)return {ok:false,reason:'ocupado'};
+  if(!S.cliente.nome.trim()||!S.obra.cidade.trim())return {ok:false,reason:'faltam',error:{code:'local',message:'Preencha nome do cliente e cidade antes de salvar.'}};
+  SAVING=true;setStatus('Conectando ao Drive…');
+  const mcp=await getMcp();if(!mcp){SAVING=false;setStatus('');return {ok:false,reason:'indisponivel'}}
+  const call=async(tool,input)=>{const r=await mcp.callTool(DRIVE,tool,input);return r.payload};
+  try{
+    const d=S.drive||(S.drive={});
+    if(!d.pastaId){
+      if(!d.raizId){
+        setStatus('Procurando a pasta Obras…');
+        const q=extra=>({query:extra,excludeContentSnippets:true,pageSize:5});
+        let f=((await call('search_files',q("appProperties has { key = 'renovar' and value = 'raiz' } and trashed = false")))||{}).files||[];
+        if(!f.length)f=((await call('search_files',q(`title = 'Obras' and mimeType = '${FOLDER}' and trashed = false`)))||{}).files||[];
+        if(f.length)d.raizId=f[0].id;
+        else{setStatus('Criando a pasta Obras…');d.raizId=(await call('create_file',{title:'Obras',contentMimeType:FOLDER,addAppProperties:[{name:'renovar',value:'raiz'}]})).id}
+        save();
+      }
+      setStatus('Calculando o número da obra…');
+      const ano=new Date().getFullYear(),re=new RegExp('^'+ano+'-(\\d{3})');let max=0,tok;
+      for(let i=0;i<10;i++){
+        const r=await call('search_files',{query:`parentId = '${d.raizId}' and mimeType = '${FOLDER}' and trashed = false`,excludeContentSnippets:true,pageSize:100,...(tok?{pageToken:tok}:{})});
+        ((r||{}).files||[]).forEach(x=>{const m=re.exec(x.title||'');if(m)max=Math.max(max,+m[1])});
+        tok=r&&r.nextPageToken;if(!tok)break}
+      const num=String(max+1).padStart(3,'0');
+      setStatus('Criando a pasta da obra…');
+      const nome=pastaNome(num);
+      const p=await call('create_file',{title:nome,contentMimeType:FOLDER,parentId:d.raizId,addAppProperties:[{name:'renovar',value:'obra'}]});
+      Object.assign(d,{pastaId:p.id,url:p.viewUrl,nome,codigo:`${ano}-${num}`,criadoEm:new Date().toISOString(),sub:{},arquivos:0});save();
+    }
+    d.sub=d.sub||{};
+    for(const sub of ['Comercial','Tecnico']){if(d.sub[sub])continue;
+      setStatus('Criando '+sub+'…');await call('create_file',{title:sub,contentMimeType:FOLDER,parentId:d.pastaId});d.sub[sub]=true;save()}
+    setStatus('Gravando a ficha…');
+    const ag=new Date(),z=n=>String(n).padStart(2,'0');
+    const arq=`ficha-${ag.getFullYear()}-${z(ag.getMonth()+1)}-${z(ag.getDate())}_${z(ag.getHours())}${z(ag.getMinutes())}${z(ag.getSeconds())}.json`;
+    d.salvoEm=ag.toISOString();
+    await call('create_file',{title:arq,textContent:JSON.stringify(buildJSON(),null,2),contentMimeType:'application/json',disableConversionToGoogleType:true,parentId:d.pastaId});
+    d.arquivos=(d.arquivos||0)+1;save();
+    return {ok:true}
+  }catch(e){return {ok:false,error:e}}
+  finally{SAVING=false;setStatus('')}}
 
 /* ===== Desenho ===== */
 function planSVG(){
@@ -438,7 +505,7 @@ function buildJSON(){
       beiral:d.beiral||0,marquise:d.marquise||0,platibanda:d.platibanda,calha:d.calha}});
   return {versao:'0.2',status:S.enviada?'enviada':'rascunho',unidades:'m',
     cliente:{nome:S.cliente.nome.trim(),telefone:S.cliente.telefone.trim()},
-    obra:{codigo:null,cidade:S.obra.cidade.trim(),distanciaKm:null,prazoDesejadoDias:S.obra.prazoDesejadoDias,localizacao:S.obra.localizacao.trim()||null},
+    obra:{codigo:(S.drive&&S.drive.codigo)||null,cidade:S.obra.cidade.trim(),distanciaKm:null,prazoDesejadoDias:S.obra.prazoDesejadoDias,localizacao:S.obra.localizacao.trim()||null},
     galpao:{uso:g.uso,...(g.uso==='outro'?{usoOutro:g.usoOutro.trim()}:{}),largura:g.largura,comprimento:g.comprimento,peDireito:g.peDireito,
       pavimentos:g.pavimentos,vaoLivreDesejado:g.vaoLivreDesejado,
       telhado:{aguas:g.telhado.aguas,inclinacaoPct:null,cobertura:g.telhado.cobertura,telha:g.telhado.cobertura===true?g.telhado.telha:null}},
@@ -447,7 +514,8 @@ function buildJSON(){
     lados,captacaoAgua:S.captacaoAgua,
     tecnico:{vaosPorticos:null,apoioFrente:null,apoioFundo:null,inclinacaoPct:20,mezanino:null,protensao:null,fundacao:null,secador:null,observacoes:''},
     anexos:S.anexos.map(a=>({tipo:a.tipo,nome:a.nome})),observacoes:S.observacoes.trim(),
-    pendencias:Object.keys(S.ns).filter(k=>S.ns[k])};
+    pendencias:Object.keys(S.ns).filter(k=>S.ns[k]),
+    meta:{pasta:(S.drive&&S.drive.nome)||null,criadoEm:(S.drive&&S.drive.criadoEm)||null,salvoEm:(S.drive&&S.drive.salvoEm)||null}};
 }
 
 /* ===== Render ===== */
@@ -465,7 +533,8 @@ function sentView(){
   const json=JSON.stringify(buildJSON(),null,2);
   return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">Ficha do galpão</span><span class="pill">Enviada</span></div></div></header>
   <main class="wrap"><h1>Ficha enviada</h1>
-  <div class="note">Simulação do protótipo: nada foi gravado em servidor. Abaixo está o JSON que o engenheiro receberia.</div>
+  <div class="note">${S.drive&&S.drive.pastaId?`Salva no Drive em <b>${esc(S.drive.nome)}</b>.`:'Não foi salva no Drive.'} Abaixo está o JSON que o engenheiro receberia.</div>
+  ${driveLink(S.drive)}
   <div class="chs" style="margin-bottom:12px"><button type="button" class="btn pri" data-act="baixar" style="flex:1">Baixar JSON</button><button type="button" class="btn" data-act="copiarjson" style="flex:1">Copiar JSON</button></div>
   <textarea id="jsonout" class="json" readonly aria-label="JSON da ficha">${esc(json)}</textarea>
   <div class="chs" style="margin-top:12px"><button type="button" class="btn ghost" data-act="reabrir" style="flex:1">Voltar e editar</button><button type="button" class="btn ghost" data-act="nova" style="flex:1">Nova ficha</button></div></main>`}
@@ -525,7 +594,13 @@ app.addEventListener('click',e=>{
   else if(act==='goto'){TRIED=-1;S.step=+a.dataset.step;render(true)}
   else if(act==='enviar'){const pend=[0,1,2,3,4].find(i=>missing(i).length);
     if(pend!==undefined){TRIED=pend;S.step=pend;render(true);toast('Ainda há campos obrigatórios nesta etapa.');return}
-    ask('Enviar a ficha ao engenheiro?','Enviar',()=>{S.enviada=true;render(true)})}
+    ask('Enviar a ficha ao engenheiro? Ela também será salva no Drive.','Enviar',async()=>{
+      const r=await driveSalvar();
+      if(r.reason==='ocupado')return;
+      if(r.ok||r.reason==='indisponivel'){S.enviada=true;render(true);if(!r.ok)toast('Enviada, mas o Drive só funciona na página publicada.')}
+      else{render();toast(driveErro(r.error))}})}
+  else if(act==='salvarDrive'){driveSalvar().then(r=>{render();
+      toast(r.ok?'Salva no Drive.':r.reason==='indisponivel'?'O Drive só funciona na página publicada, aberta no Claude.':r.reason==='ocupado'?'Já estou salvando.':driveErro(r.error))});render()}
   else if(act==='baixar')baixar();
   else if(act==='copiarjson')copyText(JSON.stringify(buildJSON(),null,2)).then(ok=>toast(ok?'JSON copiado.':'Não foi possível copiar. Selecione o texto e copie.'));
   else if(act==='reabrir'){S.enviada=false;S.step=STEPS.length-1;render(true)}
