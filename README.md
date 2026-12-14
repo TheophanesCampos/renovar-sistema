@@ -8,6 +8,7 @@ Situação: **planejamento**. Ainda não há código.
 |---|---|
 | [docs/plano.md](docs/plano.md) | Fluxo, acessos, arquitetura e fases |
 | [docs/ficha.md](docs/ficha.md) | Perguntas, quem responde e regras |
+| [docs/revit.md](docs/revit.md) | Regras do gerador de anteprojeto |
 | [docs/pendencias.md](docs/pendencias.md) | O que falta decidir |
 | [schema/ficha.exemplo.json](schema/ficha.exemplo.json) | Primeira versão dos parâmetros para o Revit |
 
