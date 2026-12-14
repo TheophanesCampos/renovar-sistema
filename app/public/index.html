@@ -457,7 +457,7 @@ function chrome(){
   const st=STEPS[S.step],last=S.step===STEPS.length-1;
   const bars=STEPS.map((_,i)=>`<i class="${i<S.step?'on':i===S.step?'now':''}"></i>`).join('');
   const body=[s0,s1,s2,s3,s4,s5][S.step]();
-  return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc(FICHA?FICHA.codigo:'Ficha')}</span><button type="button" class="link" data-act="lista">Minhas fichas</button><span class="pill" id="saveinfo">${rotulo()}</span></div>
+  return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc((FICHA&&FICHA.codigo)||'Rascunho')}</span><button type="button" class="link" data-act="lista">Minhas fichas</button><span class="pill" id="saveinfo">${rotulo()}</span></div>
    <div class="prog" role="progressbar" aria-valuemin="1" aria-valuemax="6" aria-valuenow="${S.step+1}">${bars}</div>
    <div class="stepname">Etapa ${S.step+1} de ${STEPS.length} · ${st.t}</div></div></header>
   <main class="wrap">${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===3?'':errBox()}${S.step===3&&TRIED===3?errBox():''}${body}</main>
@@ -465,7 +465,7 @@ function chrome(){
    <button type="button" class="btn pri" data-act="${last?(rasc()?'enviar':'lista'):'next'}">${last?(rasc()?'Enviar ficha':'Voltar à lista'):'Continuar'}</button></div></footer>`}
 function sentView(){
   const json=JSON.stringify(buildJSON(),null,2);
-  return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc(FICHA.codigo)}</span><span class="pill">Enviada</span></div></div></header>
+  return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc(FICHA.codigo||'Enviada')}</span><span class="pill">Enviada</span></div></div></header>
   <main class="wrap"><h1>Ficha enviada</h1>
   <div class="note">A ficha <b>${esc(FICHA.codigo)}</b> foi enviada ao engenheiro. Ela continua editável por você.</div>
   ${jsonBtns()}
@@ -529,7 +529,7 @@ app.addEventListener('click',e=>{
     ask('Enviar a ficha ao engenheiro?','Enviar',async()=>{
       await gravar();if(CONFLITO)return;
       try{const r=await api('POST','/api/fichas/'+FICHA.id+'/enviar',{versao:FICHA.versao});
-        FICHA.status=r.status;FICHA.versao=r.versao;FICHA.atualizado_em=r.atualizado_em;SENT=true;render(true)}
+        FICHA.status=r.status;FICHA.codigo=r.codigo;FICHA.versao=r.versao;FICHA.atualizado_em=r.atualizado_em;SENT=true;render(true)}
       catch(e){toast(e.message)}})}
   else if(act==='lista'){if(location.hash==='#lista')rota();else location.hash='#lista'}
   else if(act==='abrir')location.hash='#f/'+a.dataset.id;
@@ -596,7 +596,7 @@ async function mostrarLista(){
   <button type="button" class="btn pri full" data-act="nova" style="margin-bottom:16px">Nova ficha</button>
   ${rows.map(r=>`<button type="button" class="card" data-act="abrir" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block">
     <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.cliente||'Sem nome')}</b><span class="tag">${esc(STAT[r.status]||r.status)}</span></div>
-    <div style="color:var(--muted);padding-bottom:10px">${esc(r.codigo)} · ${esc(r.cidade||'sem cidade')} · ${esc(dataBR(r.atualizado_em))}</div></button>`).join('')}</main>`;
+    <div style="color:var(--muted);padding-bottom:10px">${esc(r.codigo||'sem número')} · ${esc(r.cidade||'sem cidade')} · ${esc(dataBR(r.atualizado_em))}</div></button>`).join('')}</main>`;
   window.scrollTo(0,0)}
 async function rota(){
   if(FICHA&&!CONFLITO)await gravar();

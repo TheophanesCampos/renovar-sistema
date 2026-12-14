@@ -1,5 +1,4 @@
 import { Hono, type MiddlewareHandler } from 'hono';
-import { proximoCodigo } from './codigo';
 import type { Env, Perfil, Usuario } from './types';
 
 type Vars = { usuario: Usuario };
@@ -7,7 +6,7 @@ type Ctx = { Bindings: Env; Variables: Vars };
 
 interface Linha {
   id: string;
-  codigo: string;
+  codigo: string | null;
   status: 'rascunho' | 'enviada' | 'completada';
   cliente: string;
   cidade: string;
@@ -50,15 +49,14 @@ fichas.get('/', async (c) => {
 fichas.post('/', async (c) => {
   const u = c.get('usuario');
   const agora = new Date().toISOString();
-  const codigo = await proximoCodigo(c.env.DB, new Date().getFullYear());
   const id = crypto.randomUUID();
   await c.env.DB.prepare(
     `INSERT INTO fichas (id, codigo, status, cliente, cidade, dados, versao, criado_por, criado_em, atualizado_em)
-     VALUES (?, ?, 'rascunho', '', '', '{}', 1, ?, ?, ?)`,
+     VALUES (?, NULL, 'rascunho', '', '', '{}', 1, ?, ?, ?)`,
   )
-    .bind(id, codigo, u.email, agora, agora)
+    .bind(id, u.email, agora, agora)
     .run();
-  return c.json({ id, codigo }, 201);
+  return c.json({ id }, 201);
 });
 
 async function carregar(c: { env: Env }, id: string): Promise<Linha | null> {
@@ -133,15 +131,22 @@ fichas.post('/:id/enviar', async (c) => {
   if (!corpo || typeof corpo.versao !== 'number') return c.json({ erro: 'corpo inválido' }, 400);
 
   const agora = new Date().toISOString();
-  const r = await c.env.DB.prepare(
-    `UPDATE fichas SET status = 'enviada', versao = versao + 1, atualizado_em = ?
-     WHERE id = ? AND versao = ? AND status = 'rascunho'`,
-  )
-    .bind(agora, l.id, corpo.versao)
-    .run();
-  if (r.meta.changes === 0) return c.json({ erro: 'conflito' }, 409);
+  const ano = new Date().getFullYear();
+  await c.env.DB.prepare('INSERT OR IGNORE INTO contadores (ano, ultimo) VALUES (?, 0)').bind(ano).run();
+  // Número da obra gerado no envio. As duas instruções rodam juntas, numa transação:
+  // o contador só avança se a ficha de fato foi enviada, então não sobram buracos.
+  const [envio] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE fichas SET status = 'enviada', versao = versao + 1, atualizado_em = ?,
+         codigo = ? || '-' || printf('%03d', (SELECT ultimo + 1 FROM contadores WHERE ano = ?))
+       WHERE id = ? AND versao = ? AND status = 'rascunho'`,
+    ).bind(agora, String(ano), ano, l.id, corpo.versao),
+    c.env.DB.prepare('UPDATE contadores SET ultimo = ultimo + 1 WHERE ano = ? AND changes() > 0').bind(ano),
+  ]);
+  if (!envio || envio.meta.changes === 0) return c.json({ erro: 'conflito' }, 409);
+  const nova = await carregar(c, l.id);
   await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
     .bind(l.id, u.email, agora, 'enviou a ficha')
     .run();
-  return c.json({ status: 'enviada', versao: l.versao + 1, atualizado_em: agora });
+  return c.json({ status: 'enviada', codigo: nova?.codigo ?? null, versao: l.versao + 1, atualizado_em: agora });
 });
