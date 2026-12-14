@@ -52,13 +52,13 @@ Barra de progresso, voltar sem perder dados, salvamento automático a cada campo
 | 3 | `obra.cidade` | lista + outra | sim | |
 | 3 | `obra.localizacao` | link ou "usar minha posição" | não | |
 | 3 | `obra.prazoDesejadoDias` | número | não | |
-| 4 | `galpao.uso` | comercial, academia, depósito, secador, outro | sim | |
+| 4 | `galpao.uso` | comercial, academia, depósito, secador, oficina, galpão rural/máquinas, indústria, igreja/eventos, outro | sim | |
 | 4 | `galpao.largura`, `comprimento`, `peDireito` | m | sim | |
 | 4 | `galpao.pavimentos` | 1, 2, 3+ | sim | |
 | 4 | `galpao.vaoLivreDesejado` | m | não | |
 | 4 | `galpao.telhado.aguas` | 2, 1, não sei | sim | |
 | 4 | `galpao.telhado.cobertura`, `telha` | sim/não; galvanizada, termoacústica | sim | telha só com cobertura |
-| 5 | `mezanino.tipo` | total, parcial, não | sim | |
+| 5 | `mezanino.tipo` (um só por galpão **[D]**; casos diferentes vão em observações) | total, parcial, não | sim | |
 | 5 | `mezanino.de`, `mezanino.ate` | m a partir da frente | sim | parcial |
 | 5 | `escada`, `esperaLaje` | sim/não | sim | |
 | 5 | `piso.tem`, `piso.trafego` | sim/não; pedestres, carros, empilhadeira, caminhões | sim | tráfego só com piso |
@@ -100,8 +100,8 @@ Lados: frente, fundo, esquerda, direita, **olhando da rua**. Botão "copiar para
 ## 8. Status e prazo
 Rascunho → Enviada → Completada → (etapas seguintes no `plano.md`)
 
-- Dono edita em Rascunho e Enviada; depois disso, a alteração fica registrada e avisa o engenheiro. **[P]**
-- **O prazo de entrega conta quando assinatura e pagamento tiverem acontecido: início = a data mais tarde das duas.** **[D]**
+- Dono edita em Rascunho e Enviada; depois disso, a alteração fica registrada e avisa o engenheiro. **[D]**
+- **O prazo de entrega conta quando assinatura e pagamento tiverem acontecido: início = a data mais tarde das duas, em dias corridos.** **[D]**
 - Guardar `contrato.dataAssinatura` e `contrato.dataPagamento`; sem as duas, mostrar "prazo não iniciado". Entra na fase do contrato, não na entrega 1.
 - O texto dos contratos precisa dizer o mesmo: hoje há cláusulas que divergem.
 
@@ -145,7 +145,4 @@ Testar em Android, iPhone e computador.
 ## 13. Em aberto
 - [ ] E-mails Google do dono e do encarregado
 - [ ] Lista de cidades
-- [ ] Mais de um mezanino ou pavimento com área diferente
-- [ ] Outros usos
-- [ ] Prazo em dias corridos ou úteis
 - [ ] Endereço do app (domínio)
