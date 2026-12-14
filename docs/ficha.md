@@ -25,7 +25,7 @@ Meta: galpão simples preenchido em menos de 3 minutos. **[P]**
 
 ## 4. Acesso
 - Login com Google, só para e-mails cadastrados, cada um com um perfil: dono, engenheiro, encarregado. **[D]** Google, **[P]** lista
-- Caminho sugerido: Cloudflare Access com Google como provedor, validando o token no servidor. **[V]** limite do plano gratuito
+- Cloudflare Access com Google como provedor, validando o token no servidor. **[D]** Limite do plano gratuito **[V]**
 - Permissão conferida no servidor, nunca só escondida na tela. **[D]**
 
 ## 5. Telas
@@ -117,6 +117,8 @@ A ficha inteira fica no JSON; só o que a lista filtra vira coluna. O código é
 
 ## 10. Drive
 - Estrutura: `Obras/AAAA-NNN Cliente/Comercial` e `/Tecnico`. **[D]**
+- Acesso ao Drive por OAuth da conta do engenheiro, autorizado uma vez; conta de serviço não serve, pois não grava em Drive pessoal. **[D]**
+- Pasta da obra: `AAAA-NNN Cliente - Cidade`, com `Comercial`, `Tecnico` e a ficha em JSON dentro; o número vem do servidor. **[D]**
 - Com a permissão `drive.file`, o app só enxerga o que ele mesmo criou ou o que for escolhido pelo seletor. Deixar o app criar a pasta raiz. **[V]**
 - App OAuth em modo "Teste" expira o acesso em poucos dias; publicar antes de usar de verdade. **[V]**
 
@@ -148,4 +150,4 @@ Testar em Android, iPhone e computador.
 - [ ] Mais de um mezanino ou pavimento com área diferente
 - [ ] Outros usos
 - [ ] Prazo em dias corridos ou úteis
-- [ ] Endereço do app (domínio)
+- [x] Endereço do app: subdomínio de camposeng.com.br (`renovar.camposeng.com.br`: o app guarda todo o histórico da obra, do pedido de orçamento ao contrato e aos projetos)
