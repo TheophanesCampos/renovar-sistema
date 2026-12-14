@@ -1,0 +1,147 @@
+import { Hono, type MiddlewareHandler } from 'hono';
+import { proximoCodigo } from './codigo';
+import type { Env, Perfil, Usuario } from './types';
+
+type Vars = { usuario: Usuario };
+type Ctx = { Bindings: Env; Variables: Vars };
+
+interface Linha {
+  id: string;
+  codigo: string;
+  status: 'rascunho' | 'enviada' | 'completada';
+  cliente: string;
+  cidade: string;
+  dados: string;
+  versao: number;
+  criado_por: string;
+  criado_em: string;
+  atualizado_em: string;
+}
+
+const MAX_DADOS = 200_000; // bytes da ficha em JSON
+
+export const exigir =
+  (...perfis: Perfil[]): MiddlewareHandler<Ctx> =>
+  async (c, next) => {
+    if (!perfis.includes(c.get('usuario').perfil)) return c.json({ erro: 'sem permissão' }, 403);
+    await next();
+  };
+
+/** O dono só enxerga as próprias fichas; o engenheiro enxerga todas. */
+const pode = (u: Usuario, l: Pick<Linha, 'criado_por'>): boolean =>
+  u.perfil === 'engenheiro' || l.criado_por === u.email;
+
+export const fichas = new Hono<Ctx>();
+
+// Encarregado não usa a ficha nesta entrega.
+fichas.use('*', exigir('dono', 'engenheiro'));
+
+fichas.get('/', async (c) => {
+  const u = c.get('usuario');
+  const base = 'SELECT id, codigo, status, cliente, cidade, atualizado_em FROM fichas';
+  const q =
+    u.perfil === 'engenheiro'
+      ? c.env.DB.prepare(`${base} ORDER BY atualizado_em DESC LIMIT 200`)
+      : c.env.DB.prepare(`${base} WHERE criado_por = ? ORDER BY atualizado_em DESC LIMIT 200`).bind(u.email);
+  const { results } = await q.all();
+  return c.json({ fichas: results });
+});
+
+fichas.post('/', async (c) => {
+  const u = c.get('usuario');
+  const agora = new Date().toISOString();
+  const codigo = await proximoCodigo(c.env.DB, new Date().getFullYear());
+  const id = crypto.randomUUID();
+  await c.env.DB.prepare(
+    `INSERT INTO fichas (id, codigo, status, cliente, cidade, dados, versao, criado_por, criado_em, atualizado_em)
+     VALUES (?, ?, 'rascunho', '', '', '{}', 1, ?, ?, ?)`,
+  )
+    .bind(id, codigo, u.email, agora, agora)
+    .run();
+  return c.json({ id, codigo }, 201);
+});
+
+async function carregar(c: { env: Env }, id: string): Promise<Linha | null> {
+  return c.env.DB.prepare('SELECT * FROM fichas WHERE id = ?').bind(id).first<Linha>();
+}
+
+fichas.get('/:id', async (c) => {
+  const l = await carregar(c, c.req.param('id'));
+  if (!l || !pode(c.get('usuario'), l)) return c.json({ erro: 'ficha não encontrada' }, 404);
+  const { dados, criado_por: _cp, ...resto } = l;
+  return c.json({ ...resto, dados: JSON.parse(dados) });
+});
+
+fichas.put('/:id', async (c) => {
+  const u = c.get('usuario');
+  const l = await carregar(c, c.req.param('id'));
+  if (!l || !pode(u, l)) return c.json({ erro: 'ficha não encontrada' }, 404);
+  if (l.status === 'completada' && u.perfil === 'dono') {
+    return c.json({ erro: 'ficha já completada pelo engenheiro' }, 403);
+  }
+
+  const corpo = await c.req.json<{ versao?: unknown; dados?: unknown }>().catch(() => null);
+  const d = corpo?.dados as { cliente?: { nome?: unknown }; obra?: { cidade?: unknown } } | undefined;
+  if (!corpo || typeof corpo.versao !== 'number' || !d || typeof d !== 'object' || Array.isArray(d)) {
+    return c.json({ erro: 'corpo inválido' }, 400);
+  }
+  const texto = JSON.stringify(d);
+  if (new TextEncoder().encode(texto).length > MAX_DADOS) return c.json({ erro: 'ficha grande demais' }, 413);
+
+  const agora = new Date().toISOString();
+  const r = await c.env.DB.prepare(
+    `UPDATE fichas SET dados = ?, cliente = ?, cidade = ?, versao = versao + 1, atualizado_em = ?
+     WHERE id = ? AND versao = ?`,
+  )
+    .bind(
+      texto,
+      String(d.cliente?.nome ?? '').slice(0, 200),
+      String(d.obra?.cidade ?? '').slice(0, 200),
+      agora,
+      l.id,
+      corpo.versao,
+    )
+    .run();
+  if (r.meta.changes === 0) {
+    const atual = await carregar(c, l.id);
+    return c.json({ erro: 'conflito', versao: atual?.versao }, 409);
+  }
+
+  // Depois do envio, a alteração fica registrada (no máximo uma vez a cada 10 minutos por pessoa).
+  if (l.status !== 'rascunho') {
+    const corte = new Date(Date.now() - 10 * 60_000).toISOString();
+    await c.env.DB.prepare(
+      `INSERT INTO historico (ficha_id, usuario, quando, mudou)
+       SELECT ?, ?, ?, 'editou a ficha'
+       WHERE NOT EXISTS (SELECT 1 FROM historico WHERE ficha_id = ? AND usuario = ? AND mudou = 'editou a ficha' AND quando > ?)`,
+    )
+      .bind(l.id, u.email, agora, l.id, u.email, corte)
+      .run();
+  }
+  return c.json({ versao: l.versao + 1, atualizado_em: agora, status: l.status });
+});
+
+fichas.post('/:id/enviar', async (c) => {
+  const u = c.get('usuario');
+  const l = await carregar(c, c.req.param('id'));
+  if (!l || !pode(u, l)) return c.json({ erro: 'ficha não encontrada' }, 404);
+  if (l.status !== 'rascunho') return c.json({ erro: 'ficha já enviada' }, 409);
+  if (!l.cliente.trim() || !l.cidade.trim()) {
+    return c.json({ erro: 'faltam nome do cliente e cidade' }, 422);
+  }
+  const corpo = await c.req.json<{ versao?: unknown }>().catch(() => null);
+  if (!corpo || typeof corpo.versao !== 'number') return c.json({ erro: 'corpo inválido' }, 400);
+
+  const agora = new Date().toISOString();
+  const r = await c.env.DB.prepare(
+    `UPDATE fichas SET status = 'enviada', versao = versao + 1, atualizado_em = ?
+     WHERE id = ? AND versao = ? AND status = 'rascunho'`,
+  )
+    .bind(agora, l.id, corpo.versao)
+    .run();
+  if (r.meta.changes === 0) return c.json({ erro: 'conflito' }, 409);
+  await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
+    .bind(l.id, u.email, agora, 'enviou a ficha')
+    .run();
+  return c.json({ status: 'enviada', versao: l.versao + 1, atualizado_em: agora });
+});

@@ -2,11 +2,613 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ficha do galpão</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Renovar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: uma coluna estreita, cabeçalho e rodapé fixos, uma etapa por tela. */
+:root{
+  --ink:#10181f; --muted:#4d5b66; --paper:#eef1f3; --card:#ffffff; --line:#b9c3cb;
+  --accent:#0a4a8f; --on-accent:#ffffff; --accent-soft:#dbe8f6;
+  --warn:#8a4b00; --warn-bg:#fff0cc; --bad:#b3261e; --bad-bg:#fde8e6; --good:#1b6e35; --good-bg:#e1f3e6;
+  --water:#1f7fc4; --gate:#eef1f3; --mez:#f1c75b;
+  --f-disp:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --ink:#eef2f5; --muted:#a6b3be; --paper:#0f1519; --card:#182128; --line:#3a4955;
+  --accent:#6fb0f2; --on-accent:#08141f; --accent-soft:#1d3347;
+  --warn:#f0c470; --warn-bg:#3a2c0e; --bad:#ff9d94; --bad-bg:#3d1a17; --good:#7fd69a; --good-bg:#15301f;
+  --water:#6fb8ee; --gate:#0f1519; --mez:#8a6d1c; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --ink:#eef2f5; --muted:#a6b3be; --paper:#0f1519; --card:#182128; --line:#3a4955;
+  --accent:#6fb0f2; --on-accent:#08141f; --accent-soft:#1d3347;
+  --warn:#f0c470; --warn-bg:#3a2c0e; --bad:#ff9d94; --bad-bg:#3d1a17; --good:#7fd69a; --good-bg:#15301f;
+  --water:#6fb8ee; --gate:#0f1519; --mez:#8a6d1c; color-scheme:dark;}
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 17px/1.4 var(--f-body);
+  padding-bottom:calc(112px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+header.top{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:2px solid var(--ink);
+  padding-top:env(safe-area-inset-top)}
+.top .wrap{padding-top:10px;padding-bottom:10px}
+.top-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font:700 22px/1 var(--f-disp);letter-spacing:.02em;text-transform:uppercase}
+.pill{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.link{background:none;border:0;padding:8px 0;color:var(--accent);font-weight:600;text-decoration:underline;cursor:pointer;min-height:44px}
+.prog{display:flex;gap:4px;margin-top:8px}
+.prog i{flex:1;height:8px;background:var(--line);border-radius:2px}
+.prog i.on{background:var(--accent)}
+.prog i.now{background:var(--ink)}
+.stepname{margin-top:6px;font-size:14px;color:var(--muted);font-weight:600}
+
+h1{font:700 32px/1.05 var(--f-disp);text-transform:uppercase;margin:20px 0 4px;letter-spacing:.01em}
+h2{font:700 22px/1.1 var(--f-disp);text-transform:uppercase;margin:0 0 10px}
+.lead{margin:0 0 16px;color:var(--muted)}
+
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:14px 14px 4px;margin:0 0 14px}
+.f{margin:0 0 16px}
+.fl{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:6px}
+.fl label,.fl .lb{font-weight:700}
+.rq{color:var(--bad);margin-left:3px}
+.hint{margin:6px 0 0;font-size:14px;color:var(--muted)}
+.em{margin:6px 0 0;font-size:14px;font-weight:700;color:var(--bad)}
+.f.err .inw input,.f.err select,.f.err textarea{border-color:var(--bad);background:var(--bad-bg)}
+.f.err .chs .ch:not(.on){border-color:var(--bad)}
+
+input[type=text],input[type=tel],select,textarea{width:100%;min-height:54px;padding:10px 12px;border:2px solid var(--ink);
+  border-radius:8px;background:var(--card);font-size:18px}
+textarea{min-height:110px;resize:vertical}
+input:disabled{background:var(--paper);color:var(--muted);border-style:dashed;border-color:var(--line)}
+.inw{position:relative;display:flex;align-items:center}
+.inw input{padding-right:48px}
+.un{position:absolute;right:14px;color:var(--muted);font-weight:700;pointer-events:none}
+
+.chs{display:flex;flex-wrap:wrap;gap:8px}
+.ch{flex:1 1 auto;min-height:54px;padding:8px 16px;border:2px solid var(--ink);border-radius:8px;background:var(--card);
+  font-weight:600;cursor:pointer;text-align:center}
+.ch.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+.ch:disabled{opacity:.45;border-style:dashed}
+.nsb{min-height:36px;padding:4px 12px;border:1.5px solid var(--line);border-radius:99px;background:var(--card);
+  font-size:14px;font-weight:600;color:var(--muted);cursor:pointer}
+.nsb.on{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+
+.btn{min-height:56px;padding:0 20px;border-radius:10px;border:2px solid var(--ink);background:var(--card);font-weight:700;font-size:18px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.sm{min-height:48px;font-size:16px;padding:0 14px}
+.btn.full{width:100%}
+.btn.ghost{border-color:var(--line);font-weight:600}
+footer.nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:2px solid var(--ink);
+  padding-bottom:env(safe-area-inset-bottom)}
+footer.nav .wrap{display:flex;gap:10px;padding-top:10px;padding-bottom:10px}
+footer.nav .btn{flex:1}
+footer.nav .btn.pri{flex:2}
+
+.errbox{background:var(--bad-bg);border:2px solid var(--bad);color:var(--bad);border-radius:8px;padding:10px 12px;margin:14px 0;font-weight:600}
+.errbox b{display:block}
+.note{background:var(--accent-soft);border-radius:8px;padding:10px 12px;margin:0 0 14px;font-size:15px}
+
+/* Desenho visto de cima */
+.planwrap{background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:8px;margin:0 0 12px}
+.planwrap svg{display:block;width:100%;height:auto;max-height:62vh}
+.pl-body{fill:var(--paper);stroke:var(--line);stroke-width:1}
+.pl-mez{fill:var(--mez);opacity:.55}
+.pl-bei{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 3}
+.pl-side{stroke:var(--ink);stroke-width:5;stroke-linecap:butt}
+.pl-side.div{stroke:var(--bad)}
+.pl-side.sel{stroke:var(--accent)}
+.pl-side.sel.div{stroke:var(--bad)}
+.pl-selbox{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:6 4}
+.pl-gate{stroke:var(--gate);stroke-width:9}
+.pl-calha{stroke:var(--water);stroke-width:2.5}
+.pl-road{fill:var(--line)}
+.pl-t{font:700 11px var(--f-body);fill:var(--ink);letter-spacing:.06em;text-anchor:middle}
+.pl-t.bad{fill:var(--bad)}
+.pl-t.ok{fill:var(--good)}
+.pl-hit{fill:transparent;cursor:pointer}
+.pl-dim{font:600 11px var(--f-body);fill:var(--muted);text-anchor:middle}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 4px 2px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:18px;height:0;border-top:4px solid var(--ink)}
+.sw.bad{border-color:var(--bad)} .sw.wat{border-color:var(--water);border-top-width:3px}
+.sw.bei{border-top:2px dashed var(--muted)} .sw.gat{border-top:6px solid var(--line)}
+.sw.mez{height:10px;border:0;background:var(--mez);opacity:.7}
+
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px}
+.tab{min-height:54px;padding:4px;border:2px solid var(--ink);border-radius:8px;background:var(--card);font-weight:700;font-size:15px;cursor:pointer}
+.tab.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.tab small{display:block;font-size:12px;font-weight:600;opacity:.85}
+.tab.bad:not(.on){border-color:var(--bad);color:var(--bad)}
+
+.prow{display:grid;grid-template-columns:1fr 1fr 1fr 48px;gap:8px;align-items:end;margin:0 0 10px}
+.mini{display:block;font-size:13px;font-weight:700;color:var(--muted)}
+.mini input{margin-top:3px;min-height:50px;padding:6px 8px;text-align:center;font-size:18px;width:100%;border:2px solid var(--ink);border-radius:8px;background:var(--card)}
+.x{min-height:50px;border:2px solid var(--line);border-radius:8px;background:var(--card);font-size:22px;font-weight:700;color:var(--bad);cursor:pointer}
+
+/* Revisão */
+.sec{background:var(--card);border:1.5px solid var(--line);border-radius:10px;margin:0 0 12px;overflow:hidden}
+.sec-h{display:flex;justify-content:space-between;align-items:center;padding:4px 14px;background:var(--paper);border-bottom:1.5px solid var(--line)}
+.sec-h h2{margin:0;font-size:19px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line)}
+.kv:last-child{border-bottom:0}
+.kv span:first-child{color:var(--muted)}
+.kv span:last-child{font-weight:700;text-align:right}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--warn-bg);color:var(--warn)}
+.list{list-style:none;margin:0;padding:0}
+.list li{padding:10px 14px;border-bottom:1px solid var(--line)}
+.list li:last-child{border-bottom:0}
+.aviso{background:var(--warn-bg);color:var(--warn);font-weight:600}
+.okline{background:var(--good-bg);color:var(--good);font-weight:600;padding:10px 14px}
+.files{list-style:none;margin:8px 0 0;padding:0}
+.files li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.files .x{min-height:40px;width:44px}
+.attach{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.attach input{display:none}
+.attach label{display:flex;align-items:center;justify-content:center;min-height:56px;border:2px solid var(--ink);border-radius:8px;font-weight:700;cursor:pointer;background:var(--card)}
+textarea.json{font:13px/1.35 ui-monospace,Consolas,monospace;min-height:260px;min-width:0}
+
+#toast{position:fixed;left:16px;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:20;max-width:520px;margin:0 auto;
+  background:var(--ink);color:var(--paper);padding:12px 16px;border-radius:8px;font-weight:600;display:none}
+.modal{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px}
+.modal .box{background:var(--card);border-radius:12px;padding:18px;max-width:520px;width:100%;margin-bottom:env(safe-area-inset-bottom)}
+.modal .row{display:flex;gap:10px;margin-top:14px}.modal .row .btn{flex:1}
+@media (prefers-reduced-motion:no-preference){.ch,.btn,.tab{transition:background .12s}}
+</style>
 </head>
 <body>
-<h1>Ficha do galpão</h1>
-<p>Em construção.</p>
+<div id="app"></div>
+<div id="toast" role="status"></div>
+<div id="modal"></div>
+
+<script>
+'use strict';
+/* ===== Constantes ===== */
+const LADOS=['frente','fundo','esquerda','direita'];
+const LN={frente:'Frente',fundo:'Fundo',esquerda:'Esquerda',direita:'Direita'};
+const OPP={frente:'fundo',fundo:'frente',esquerda:'direita',direita:'esquerda'};
+const CIDADES=['Eunápolis','Porto Seguro','Itabela','Santa Cruz Cabrália','Belmonte','Itapebi','Mascote'];
+const USOS=[['comercial','Comercial'],['academia','Academia'],['deposito','Depósito'],['secador','Secador'],['outro','Outro']];
+const STEPS=[
+  {t:'Cliente e obra',s:'Quem pede e onde será a obra.'},
+  {t:'Galpão',s:'Tamanho e telhado.'},
+  {t:'Mezanino e piso',s:'Andar intermediário e tipo de piso.'},
+  {t:'Lado a lado',s:'Toque em cada lado do desenho e responda.'},
+  {t:'Água e anexos',s:'Captação de água, fotos e observações.'},
+  {t:'Revisão',s:'Confira tudo antes de enviar.'}
+];
+const YN=[{v:true,l:'Sim'},{v:false,l:'Não'}];
+const PLAB={
+ 'galpao.largura':'Largura','galpao.comprimento':'Comprimento','galpao.peDireito':'Pé-direito','galpao.pavimentos':'Pavimentos',
+ 'galpao.vaoLivreDesejado':'Vão livre desejado','galpao.telhado.aguas':'Águas do telhado','galpao.telhado.cobertura':'Cobertura',
+ 'galpao.telhado.telha':'Telha','obra.prazoDesejadoDias':'Prazo desejado','mezanino.tipo':'Mezanino','mezanino.de':'Mezanino: início',
+ 'mezanino.ate':'Mezanino: fim','escada':'Escada','esperaLaje':'Espera de laje','piso.tem':'Piso','piso.trafego':'Tráfego do piso',
+ 'captacaoAgua':'Captação de água'};
+const LF={divisa:'divisa',alvenaria:'alvenaria',platibanda:'platibanda',calha:'calha',beiral:'beiral',marquise:'marquise'};
+function plabel(p){const m=/^lados\.(\w+)\.(\w+)$/.exec(p);return m?LN[m[1]]+': '+(LF[m[2]]||m[2]):(PLAB[p]||p)}
+
+/* ===== Estado ===== */
+const lado0=()=>({divisa:null,alvenaria:null,telha:null,portoes:[],beiral:0,marquise:0,platibanda:null,calha:null});
+const def=()=>({v:1,step:0,sel:'frente',enviada:false,ui:{cidadeOutra:false},ns:{},
+ cliente:{nome:'',telefone:''},obra:{cidade:'',localizacao:'',prazoDesejadoDias:null},
+ galpao:{uso:null,usoOutro:'',largura:null,comprimento:null,peDireito:null,pavimentos:null,vaoLivreDesejado:null,
+   telhado:{aguas:null,cobertura:null,telha:null}},
+ mezanino:{tipo:null,de:null,ate:null},escada:null,esperaLaje:null,piso:{tem:null,trafego:null},
+ lados:{frente:lado0(),fundo:lado0(),esquerda:lado0(),direita:lado0()},
+ captacaoAgua:null,anexos:[],observacoes:''});
+let S=def(), TRIED=-1, MISS=new Set();
+
+function save(){agendar()}
+const clone=o=>JSON.parse(JSON.stringify(o));
+function get(p){return p.split('.').reduce((o,k)=>o==null?o:o[k],S)}
+function set(p,v){const k=p.split('.');let o=S;for(let i=0;i<k.length-1;i++)o=o[k[i]];o[k[k.length-1]]=v}
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=v=>String(v).replace('.',',');
+const idOf=p=>'i_'+p.replace(/\./g,'_');
+const $=(s,r=document)=>r.querySelector(s);
+
+/* ===== Campos ===== */
+const isErr=p=>TRIED===S.step&&MISS.has(p);
+function nsBtn(p){const on=!!S.ns[p];return `<button type="button" class="nsb${on?' on':''}" data-ns="${p}" aria-pressed="${on}">Não sei</button>`}
+function errMsg(p,o){return isErr(p)?`<p class="em">${o.ns?'Preencha ou marque “Não sei”.':'Preencha este campo.'}</p>`:''}
+function fNum(p,label,o={}){
+  const v=get(p),ns=!!S.ns[p];
+  return `<div class="f${isErr(p)?' err':''}"><div class="fl"><label for="${idOf(p)}">${label}${o.req?'<b class="rq">*</b>':''}</label>${o.ns?nsBtn(p):''}</div>
+  <div class="inw"><input id="${idOf(p)}" type="text" inputmode="decimal" autocomplete="off" data-num="${p}" value="${v==null?'':esc(fmt(v))}" placeholder="${o.ph||''}"${ns?' disabled':''}>${o.unit?`<span class="un">${o.unit}</span>`:''}</div>
+  ${o.hint?`<p class="hint">${o.hint}</p>`:''}${errMsg(p,o)}</div>`}
+function fText(p,label,o={}){
+  return `<div class="f${isErr(p)?' err':''}"><div class="fl"><label for="${idOf(p)}">${label}${o.req?'<b class="rq">*</b>':''}</label></div>
+  <input id="${idOf(p)}" type="${o.type||'text'}" ${o.inputmode?`inputmode="${o.inputmode}"`:''} autocomplete="${o.ac||'off'}" data-text="${p}" value="${esc(get(p))}" placeholder="${o.ph||''}">
+  ${o.hint?`<p class="hint">${o.hint}</p>`:''}${errMsg(p,o)}</div>`}
+function fChoice(p,label,opts,o={}){
+  const cur=get(p),ns=!!S.ns[p];
+  return `<div class="f${isErr(p)?' err':''}"><div class="fl"><span class="lb">${label}${o.req?'<b class="rq">*</b>':''}</span>${o.ns?nsBtn(p):''}</div>
+  <div class="chs" role="group" aria-label="${esc(label)}">${opts.map(x=>`<button type="button" class="ch${!ns&&cur===x.v?' on':''}" aria-pressed="${!ns&&cur===x.v}" data-choice="${p}" data-val='${esc(JSON.stringify(x.v))}'${ns?' disabled':''}>${x.l}</button>`).join('')}</div>
+  ${o.hint?`<p class="hint">${o.hint}</p>`:''}${errMsg(p,o)}</div>`}
+
+/* ===== Validação por etapa ===== */
+function reqs(step){
+  const r=[],add=(p,l,k,nsok=true)=>r.push({p,l,k,nsok}),g=S.galpao;
+  if(step===0){add('cliente.nome','Nome','t',false);add('cliente.telefone','Telefone','t',false);add('obra.cidade','Cidade','t',false)}
+  if(step===1){add('galpao.uso','Uso','c',false);add('galpao.largura','Largura','n');add('galpao.comprimento','Comprimento','n');
+    add('galpao.peDireito','Pé-direito','n');add('galpao.pavimentos','Pavimentos','c');add('galpao.telhado.aguas','Águas do telhado','c');
+    add('galpao.telhado.cobertura','Cobertura','c');if(g.telhado.cobertura===true)add('galpao.telhado.telha','Telha','c')}
+  if(step===2){add('mezanino.tipo','Mezanino','c');if(S.mezanino.tipo==='parcial'){add('mezanino.de','Mezanino: início','z');add('mezanino.ate','Mezanino: fim','n')}
+    add('escada','Escada','c');add('esperaLaje','Espera de laje','c');add('piso.tem','Piso','c');if(S.piso.tem===true)add('piso.trafego','Tráfego do piso','c')}
+  if(step===3)LADOS.forEach(l=>['divisa','alvenaria','platibanda','calha'].forEach(f=>add(`lados.${l}.${f}`,`${LN[l]}: ${LF[f]}`,'c')));
+  if(step===4)add('captacaoAgua','Captação de água','c');
+  return r}
+function okReq(x){
+  if(x.nsok&&S.ns[x.p])return true;const v=get(x.p);
+  if(x.k==='t')return String(v||'').trim()!=='';
+  if(x.k==='n')return typeof v==='number'&&isFinite(v)&&v>0;
+  if(x.k==='z')return typeof v==='number'&&isFinite(v)&&v>=0;
+  return v!==null&&v!==undefined&&v!==''}
+const missing=step=>reqs(step).filter(x=>!okReq(x));
+const sideMissing=l=>missing(3).some(x=>x.p.startsWith(`lados.${l}.`));
+function errBox(){
+  if(TRIED!==S.step)return '';const m=missing(S.step);if(!m.length)return '';
+  return `<div class="errbox" role="alert"><b>Falta preencher:</b>${m.map(x=>esc(x.l)).join(', ')}</div>`}
+
+/* ===== Telas ===== */
+function s0(){
+  const outra=S.ui.cidadeOutra, inList=CIDADES.includes(S.obra.cidade);
+  const selVal=outra?'__outra':(inList?S.obra.cidade:'');
+  return `<div class="card">
+  ${fText('cliente.nome','Nome do cliente',{req:true,ac:'name',ph:'Ex.: João da Silva'})}
+  ${fText('cliente.telefone','Telefone com DDD',{req:true,type:'tel',inputmode:'tel',ac:'tel',ph:'(73) 90000-0000'})}
+  <div class="f${isErr('obra.cidade')?' err':''}"><div class="fl"><label for="cidade">Cidade da obra<b class="rq">*</b></label></div>
+    <select id="cidade" data-cidade><option value="">Escolha…</option>${CIDADES.map(c=>`<option${selVal===c?' selected':''}>${c}</option>`).join('')}<option value="__outra"${outra?' selected':''}>Outra cidade…</option></select>
+    ${outra?`<input id="cidade_outra" type="text" style="margin-top:8px" data-text="obra.cidade" value="${esc(S.obra.cidade)}" placeholder="Nome da cidade" aria-label="Nome da outra cidade">`:''}
+    ${errMsg('obra.cidade',{})}</div></div>
+  <div class="card">
+  <div class="f"><div class="fl"><label for="${idOf('obra.localizacao')}">Localização do terreno</label></div>
+    <input id="${idOf('obra.localizacao')}" type="text" inputmode="url" data-text="obra.localizacao" value="${esc(S.obra.localizacao)}" placeholder="Cole o link do Google Maps">
+    <button type="button" class="btn sm ghost full" style="margin-top:8px" data-act="geo">Usar minha posição</button>
+    <p class="hint">Opcional. Ajuda o engenheiro a calcular o frete.</p></div>
+  ${fNum('obra.prazoDesejadoDias','Prazo desejado',{unit:'dias',ns:true,hint:'Opcional. Quantos dias você precisa para a obra pronta.'})}
+  </div>`}
+
+function s1(){
+  const g=S.galpao;
+  return `<div class="card">
+  ${fChoice('galpao.uso','Para que será usado?',USOS.map(u=>({v:u[0],l:u[1]})),{req:true})}
+  ${g.uso==='outro'?fText('galpao.usoOutro','Qual uso?',{ph:'Descreva em poucas palavras'}):''}</div>
+  <div class="card">
+  ${fNum('galpao.largura','Largura',{unit:'m',req:true,ns:true,ph:'10',hint:'Medida da frente, de um lado ao outro.'})}
+  ${fNum('galpao.comprimento','Comprimento',{unit:'m',req:true,ns:true,ph:'35',hint:'Da frente até o fundo.'})}
+  ${fNum('galpao.peDireito','Pé-direito',{unit:'m',req:true,ns:true,ph:'6',hint:'Altura livre até a parte baixa do telhado.'})}
+  ${fChoice('galpao.pavimentos','Pavimentos',[{v:1,l:'1'},{v:2,l:'2'},{v:3,l:'3 ou mais'}],{req:true,ns:true})}
+  ${fNum('galpao.vaoLivreDesejado','Vão livre desejado',{unit:'m',ns:true,hint:'Opcional. Espaço sem pilar no meio.'})}</div>
+  <div class="card">
+  ${fChoice('galpao.telhado.aguas','Águas do telhado',[{v:2,l:'2 águas'},{v:1,l:'1 água'}],{req:true,ns:true,hint:'2 águas: o telhado cai para os dois lados.'})}
+  ${fChoice('galpao.telhado.cobertura','Terá cobertura?',YN,{req:true,ns:true})}
+  ${g.telhado.cobertura===true?fChoice('galpao.telhado.telha','Tipo de telha',[{v:'galvanizada',l:'Galvanizada'},{v:'termoacustica',l:'Termoacústica'}],{req:true,ns:true}):''}</div>`}
+
+function s2(){
+  const m=S.mezanino;
+  return `<div class="card">
+  ${fChoice('mezanino.tipo','Terá mezanino?',[{v:'total',l:'Total'},{v:'parcial',l:'Parcial'},{v:'nao',l:'Não'}],{req:true,ns:true,hint:'Total cobre o galpão todo. Parcial cobre só uma faixa.'})}
+  ${m.tipo==='parcial'?`<div class="note">Meça a faixa a partir da frente do galpão.</div>
+   ${fNum('mezanino.de','Começa a quantos metros da frente',{unit:'m',req:true,ns:true,ph:'0'})}
+   ${fNum('mezanino.ate','Termina a quantos metros da frente',{unit:'m',req:true,ns:true,ph:'12'})}`:''}
+  ${fChoice('escada','Terá escada?',YN,{req:true,ns:true})}
+  ${fChoice('esperaLaje','Deixar espera para laje?',YN,{req:true,ns:true,hint:'Ferragem de espera para ampliar depois.'})}</div>
+  <div class="card">
+  ${fChoice('piso.tem','O galpão terá piso?',YN,{req:true,ns:true})}
+  ${S.piso.tem===true?fChoice('piso.trafego','Tráfego mais pesado no piso',[{v:'pedestres',l:'Pedestres'},{v:'carros',l:'Carros'},{v:'empilhadeira',l:'Empilhadeira'},{v:'caminhoes',l:'Caminhões'}],{req:true,ns:true,hint:'Escolha o mais pesado que vai passar.'}):''}</div>`}
+
+function s3(){
+  const l=S.sel,d=S.lados[l],b='lados.'+l;
+  const tabs=LADOS.map(x=>{const bad=TRIED===3&&sideMissing(x),done=!missing(3).some(q=>q.p.startsWith(`lados.${x}.`));
+    return `<button type="button" class="tab${x===l?' on':''}${bad?' bad':''}" data-act="side" data-lado="${x}" aria-pressed="${x===l}">${LN[x]}<small>${bad?'falta':done?'pronto':'—'}</small></button>`}).join('');
+  const tel=d.telha;
+  const portoes=d.portoes.map((p,i)=>`<div class="prow">
+    <label class="mini">Qtd<input type="text" inputmode="numeric" data-num="${b}.portoes.${i}.qtd" value="${p.qtd==null?'':p.qtd}"></label>
+    <label class="mini">Largura (m)<input type="text" inputmode="decimal" data-num="${b}.portoes.${i}.largura" value="${p.largura==null?'':esc(fmt(p.largura))}"></label>
+    <label class="mini">Altura (m)<input type="text" inputmode="decimal" data-num="${b}.portoes.${i}.altura" value="${p.altura==null?'':esc(fmt(p.altura))}"></label>
+    <button type="button" class="x" data-act="rmPortao" data-i="${i}" aria-label="Remover portão">×</button></div>`).join('');
+  return `<p class="hint" style="margin:0 0 8px">Desenho visto de cima. A rua fica embaixo; esquerda e direita são vistas <b>olhando da rua</b>.</p>
+  <div class="planwrap"><div id="planbox">${planSVG()}</div>
+  <div class="legend"><span><i class="sw bad"></i>Divisa</span><span><i class="sw gat"></i>Portão</span><span><i class="sw bei"></i>Beiral</span><span><i class="sw wat"></i>Calha</span><span><i class="sw mez"></i>Mezanino</span></div></div>
+  <div class="tabs" role="group" aria-label="Escolha o lado">${tabs}</div>
+  <div class="card"><h2>${LN[l]}</h2>
+  ${fChoice(b+'.divisa','Este lado é divisa com o vizinho?',YN,{req:true,ns:true})}
+  ${fChoice(b+'.alvenaria','Alvenaria',[{v:'nao',l:'Não'},{v:'blocos',l:'Blocos'},{v:'placas',l:'Placas'}],{req:true,ns:true})}
+  <div class="f"><div class="fl"><span class="lb">Fechamento com telha neste lado?</span></div>
+    <div class="chs"><button type="button" class="ch${tel?' on':''}" data-act="telha" data-val="1" aria-pressed="${!!tel}">Sim</button><button type="button" class="ch${!tel?' on':''}" data-act="telha" data-val="0" aria-pressed="${!tel}">Não</button></div></div>
+  ${tel?`<div class="note">Informe a faixa coberta, em metros a partir do chão.</div>
+    ${fChoice(b+'.telha.tipo','Tipo de telha',[{v:'galvanizada',l:'Galvanizada'},{v:'termoacustica',l:'Termoacústica'}])}
+    ${fNum(b+'.telha.de','De',{unit:'m',ph:'3'})}${fNum(b+'.telha.ate','Até',{unit:'m',ph:'6'})}`:''}
+  <div class="f"><div class="fl"><span class="lb">Portões</span></div>${portoes||'<p class="hint" style="margin:0 0 8px">Nenhum portão neste lado.</p>'}
+    <button type="button" class="btn sm ghost full" data-act="addPortao">Adicionar portão</button></div>
+  ${fNum(b+'.beiral','Beiral',{unit:'m',ns:true,hint:'Telhado que passa da parede. 0 = não tem.'})}
+  ${fNum(b+'.marquise','Marquise',{unit:'m',ns:true,hint:'0 = não tem.'})}
+  ${fChoice(b+'.platibanda','Platibanda',YN,{req:true,ns:true,hint:'Parede que esconde o telhado.'})}
+  ${fChoice(b+'.calha','Calha',YN,{req:true,ns:true})}
+  <button type="button" class="btn sm full" style="margin-bottom:14px" data-act="copiar">Copiar para ${LN[OPP[l]].toLowerCase()}</button></div>`}
+
+function s4(){
+  const ex=S.anexos.map((a,i)=>`<li><span>${esc(a.tipo)}: ${esc(a.nome)}</span><button type="button" class="x" data-act="rmAnexo" data-i="${i}" aria-label="Remover anexo">×</button></li>`).join('');
+  return `<div class="card">${fChoice('captacaoAgua','Vai captar água da chuva?',YN,{req:true,ns:true,hint:'Se sim, o galpão precisa de calha.'})}</div>
+  <div class="card"><div class="f"><div class="fl"><span class="lb">Anexos</span></div>
+   <div class="attach">
+    <label>Foto<input type="file" accept="image/*" data-file="foto"></label>
+    <label>Croqui<input type="file" accept="image/*,application/pdf" data-file="croqui"></label>
+    <label>Áudio<input type="file" accept="audio/*" data-file="audio"></label>
+    <label>Arquivo<input type="file" data-file="arquivo"></label></div>
+   <ul class="files">${ex}</ul>
+   <p class="hint">Neste protótipo os arquivos não são enviados, só os nomes ficam na lista.</p></div>
+   <div class="f"><div class="fl"><label for="obs">Observações</label></div>
+    <textarea id="obs" data-text="observacoes" placeholder="Algo que o engenheiro precise saber">${esc(S.observacoes)}</textarea></div></div>`}
+
+/* ===== Avisos e resumo ===== */
+function avisos(){
+  const a=[],g=S.galpao,m=S.mezanino;
+  LADOS.forEach(l=>{const d=S.lados[l],n=LN[l],len=(l==='frente'||l==='fundo')?g.largura:g.comprimento;
+    if(d.platibanda===true&&d.beiral>0)a.push(`${n}: platibanda e beiral no mesmo lado. Conferir.`);
+    if(d.divisa===true&&d.beiral>0)a.push(`${n}: beiral em lado de divisa invade o vizinho.`);
+    d.portoes.forEach(p=>{if((p.largura>0&&len>0&&p.largura>len)||(p.altura>0&&g.peDireito>0&&p.altura>g.peDireito))a.push(`${n}: portão ${fmt(p.largura||'?')} × ${fmt(p.altura||'?')} m não cabe no lado. Conferir medidas.`)})});
+  if(S.captacaoAgua===true&&!LADOS.some(l=>S.lados[l].calha===true))a.push('Há captação de água, mas nenhum lado tem calha. Falta calha.');
+  if(S.piso.tem===true&&S.piso.trafego==='caminhoes')a.push('Tráfego de caminhões: revisar espessura e armação do piso.');
+  if(g.largura>23)a.push('Largura acima de 23 m: fora do padrão da tesoura Delta.');
+  if(m.tipo==='parcial'&&((m.ate>g.comprimento&&g.comprimento>0)||(m.de!=null&&m.ate!=null&&m.de>m.ate)))a.push('Mezanino parcial fora do comprimento ou início maior que o fim. Conferir.');
+  return a}
+const nsTxt=(p,txt)=>S.ns[p]?'<span class="tag">Não sei</span>':(txt===null||txt===undefined||txt===''?'—':esc(txt));
+const yn=v=>v===true?'Sim':v===false?'Não':null;
+const kv=(l,p,t)=>`<div class="kv"><span>${l}</span><span>${nsTxt(p,t)}</span></div>`;
+const meters=v=>v==null?null:fmt(v)+' m';
+function sec(title,step,rows){return `<section class="sec"><div class="sec-h"><h2>${title}</h2><button type="button" class="link" data-act="goto" data-step="${step}">Editar</button></div>${rows}</section>`}
+function s5(){
+  const g=S.galpao,m=S.mezanino,uso=g.uso==='outro'?(g.usoOutro||'Outro'):(USOS.find(u=>u[0]===g.uso)||[])[1];
+  const mt={total:'Total',parcial:'Parcial',nao:'Não'}[m.tipo];
+  const av=avisos(),pend=Object.keys(S.ns).filter(k=>S.ns[k]);
+  const lados=LADOS.map(l=>{const d=S.lados[l],bits=[];
+    bits.push('divisa '+(S.ns[`lados.${l}.divisa`]?'não sei':yn(d.divisa)||'—'));
+    bits.push('alvenaria '+(S.ns[`lados.${l}.alvenaria`]?'não sei':({nao:'não',blocos:'blocos',placas:'placas'}[d.alvenaria]||'—')));
+    const q=d.portoes.reduce((s,p)=>s+(p.qtd||0),0);if(q)bits.push(q+(q>1?' portões':' portão'));
+    if(d.beiral>0)bits.push('beiral '+fmt(d.beiral)+' m');if(d.marquise>0)bits.push('marquise '+fmt(d.marquise)+' m');
+    if(d.telha)bits.push('telha');
+    bits.push('platibanda '+(S.ns[`lados.${l}.platibanda`]?'não sei':yn(d.platibanda)||'—'));
+    bits.push('calha '+(S.ns[`lados.${l}.calha`]?'não sei':yn(d.calha)||'—'));
+    return `<div class="kv"><span>${LN[l]}</span><span style="font-weight:600;font-size:15px">${bits.map(esc).join(' · ')}</span></div>`}).join('');
+  return `${sec('Cliente e obra',0,kv('Nome','x',S.cliente.nome)+kv('Telefone','x',S.cliente.telefone)+kv('Cidade','x',S.obra.cidade)+kv('Prazo desejado','obra.prazoDesejadoDias',S.obra.prazoDesejadoDias!=null?S.obra.prazoDesejadoDias+' dias':null))}
+  ${sec('Galpão',1,kv('Uso','x',uso)+kv('Largura','galpao.largura',meters(g.largura))+kv('Comprimento','galpao.comprimento',meters(g.comprimento))+kv('Pé-direito','galpao.peDireito',meters(g.peDireito))+kv('Pavimentos','galpao.pavimentos',g.pavimentos===3?'3 ou mais':g.pavimentos)+kv('Águas','galpao.telhado.aguas',g.telhado.aguas)+kv('Cobertura','galpao.telhado.cobertura',yn(g.telhado.cobertura)+(g.telhado.cobertura&&g.telhado.telha?' · '+g.telhado.telha:'')))}
+  ${sec('Mezanino e piso',2,kv('Mezanino','mezanino.tipo',mt+(m.tipo==='parcial'&&m.de!=null&&m.ate!=null?` · de ${fmt(m.de)} a ${fmt(m.ate)} m`:''))+kv('Escada','escada',yn(S.escada))+kv('Espera de laje','esperaLaje',yn(S.esperaLaje))+kv('Piso','piso.tem',yn(S.piso.tem)+(S.piso.tem&&S.piso.trafego?' · '+S.piso.trafego:'')))}
+  ${sec('Lados',3,lados)}
+  ${sec('Água e anexos',4,kv('Captação de água','captacaoAgua',yn(S.captacaoAgua))+kv('Anexos','x',S.anexos.length?S.anexos.length+' arquivo(s)':'Nenhum')+kv('Observações','x',S.observacoes?S.observacoes.slice(0,60):''))}
+  <section class="sec"><div class="sec-h"><h2>Avisos</h2></div>${av.length?`<ul class="list">${av.map(x=>`<li class="aviso">${esc(x)}</li>`).join('')}</ul>`:'<div class="okline">Nenhum aviso.</div>'}
+   <p class="hint" style="padding:0 14px 10px">Avisos não impedem o envio. O engenheiro confere.</p></section>
+  <section class="sec"><div class="sec-h"><h2>Pendências</h2></div>${pend.length?`<ul class="list">${pend.map(p=>`<li>${esc(plabel(p))}: <span class="tag">Não sei</span></li>`).join('')}</ul>`:'<div class="okline">Nenhuma pendência.</div>'}
+   <p class="hint" style="padding:0 14px 10px">O engenheiro vai completar o que ficou como “Não sei”.</p></section>
+  ${jsonBtns()}`}
+
+
+
+/* ===== Desenho ===== */
+function planSVG(){
+  const g=S.galpao,W=g.largura>0?g.largura:10,L=g.comprimento>0?g.comprimento:35,real=g.largura>0&&g.comprimento>0;
+  const s=Math.min(200/W,250/L),w=W*s,h=L*s,x0=(320-w)/2,y0=40+(250-h)/2,x1=x0+w,y1=y0+h,n=v=>v.toFixed(1);
+  const m=S.mezanino;let o='';
+  o+=`<rect class="pl-body" x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}"/>`;
+  if(m.tipo==='total')o+=`<rect class="pl-mez" x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}"/>`;
+  else if(m.tipo==='parcial'&&m.de!=null&&m.ate!=null){const a=Math.max(0,m.de),b=Math.min(L,m.ate);if(b>a)o+=`<rect class="pl-mez" x="${n(x0)}" y="${n(y1-b*s)}" width="${n(w)}" height="${n((b-a)*s)}"/>`}
+  const geo={frente:[x0,y1,x1,y1],fundo:[x0,y0,x1,y0],esquerda:[x0,y0,x0,y1],direita:[x1,y0,x1,y1]};
+  const bd={};
+  LADOS.forEach(l=>{const d=S.lados[l],e=d.beiral>0?Math.min(d.beiral*s,22):0;bd[l]=e;if(!e)return;
+    const r={frente:[x0,y1,w,e],fundo:[x0,y0-e,w,e],esquerda:[x0-e,y0,e,h],direita:[x1,y0,e,h]}[l];
+    o+=`<rect class="pl-bei" x="${n(r[0])}" y="${n(r[1])}" width="${n(r[2])}" height="${n(r[3])}"/>`});
+  LADOS.forEach(l=>{const d=S.lados[l],c=geo[l];
+    o+=`<line class="pl-side${d.divisa===true?' div':''}${S.sel===l?' sel':''}" x1="${n(c[0])}" y1="${n(c[1])}" x2="${n(c[2])}" y2="${n(c[3])}"/>`;
+    if(d.calha===true){const k=5,cc={frente:[c[0],c[1]-k,c[2],c[3]-k],fundo:[c[0],c[1]+k,c[2],c[3]+k],esquerda:[c[0]+k,c[1],c[2]+k,c[3]],direita:[c[0]-k,c[1],c[2]-k,c[3]]}[l];
+      o+=`<line class="pl-calha" x1="${n(cc[0])}" y1="${n(cc[1])}" x2="${n(cc[2])}" y2="${n(cc[3])}"/>`}
+    const ws=[];d.portoes.forEach(p=>{for(let i=0;i<Math.min(p.qtd||0,8);i++)ws.push(p.largura>0?p.largura:3)});
+    const hor=(l==='frente'||l==='fundo'),len=hor?w:h;
+    ws.forEach((pw,i)=>{const pos=(i+1)/(ws.length+1)*len,gw=Math.min(pw*s,len/(ws.length+1)*.9);
+      if(hor)o+=`<line class="pl-gate" x1="${n(c[0]+pos-gw/2)}" y1="${n(c[1])}" x2="${n(c[0]+pos+gw/2)}" y2="${n(c[1])}"/>`;
+      else o+=`<line class="pl-gate" x1="${n(c[0])}" y1="${n(c[1]+pos-gw/2)}" x2="${n(c[0])}" y2="${n(c[1]+pos+gw/2)}"/>`})});
+  o+=`<rect class="pl-road" x="0" y="338" width="320" height="30"/><text class="pl-t" x="160" y="357">RUA</text>`;
+  const lab=l=>LN[l].toUpperCase()+(sideMissing(l)?'':' ✓');
+  const cls=l=>'pl-t'+(TRIED===3&&sideMissing(l)?' bad':(!sideMissing(l)?' ok':''));
+  o+=`<text class="${cls('fundo')}" x="160" y="${n(y0-bd.fundo-8)}">${lab('fundo')}</text>`;
+  o+=`<text class="${cls('frente')}" x="160" y="${n(y1+bd.frente+15)}">${lab('frente')}</text>`;
+  o+=`<text class="${cls('esquerda')}" transform="translate(${n(x0-bd.esquerda-10)} 190) rotate(-90)">${lab('esquerda')}</text>`;
+  o+=`<text class="${cls('direita')}" transform="translate(${n(x1+bd.direita+16)} 190) rotate(90)">${lab('direita')}</text>`;
+  o+=`<text class="pl-dim" x="${n(x0+w/2)}" y="${n(y0+14)}">${real?fmt(W)+' m':'largura'}</text><text class="pl-dim" transform="translate(${n(x0+14)} ${n(y0+h/2)}) rotate(-90)">${real?fmt(L)+' m':'comprimento'}</text>`;
+  const sc=geo[S.sel];
+  o+=LADOS.map(l=>{const c=geo[l],hor=(l==='frente'||l==='fundo');
+    const r=hor?[c[0]-8,c[1]-20,w+16,40]:[c[0]-20,c[1]-8,40,h+16];
+    return `<rect class="pl-hit" data-act="side" data-lado="${l}" x="${n(r[0])}" y="${n(r[1])}" width="${n(r[2])}" height="${n(r[3])}"><title>${LN[l]}</title></rect>`}).join('');
+  return `<svg viewBox="0 0 320 370" role="img" aria-label="Planta do galpão vista de cima, rua embaixo. Lado selecionado: ${LN[S.sel]}">${o}</svg>`}
+
+/* ===== JSON ===== */
+function buildJSON(){
+  const g=S.galpao,m=S.mezanino,nz=p=>S.ns[p]?null:undefined;
+  const lados={};
+  LADOS.forEach(l=>{const d=S.lados[l];
+    lados[l]={divisa:d.divisa,alvenaria:d.alvenaria==='nao'?null:d.alvenaria,
+      telha:d.telha?{tipo:d.telha.tipo||null,de:d.telha.de,ate:d.telha.ate}:null,
+      portoes:d.portoes.filter(p=>p.qtd>0).map(p=>({qtd:p.qtd,largura:p.largura,altura:p.altura})),
+      beiral:d.beiral||0,marquise:d.marquise||0,platibanda:d.platibanda,calha:d.calha}});
+  return {versao:'0.2',status:(FICHA&&FICHA.status)||'rascunho',unidades:'m',
+    cliente:{nome:S.cliente.nome.trim(),telefone:S.cliente.telefone.trim()},
+    obra:{codigo:(FICHA&&FICHA.codigo)||null,cidade:S.obra.cidade.trim(),distanciaKm:null,prazoDesejadoDias:S.obra.prazoDesejadoDias,localizacao:S.obra.localizacao.trim()||null},
+    galpao:{uso:g.uso,...(g.uso==='outro'?{usoOutro:g.usoOutro.trim()}:{}),largura:g.largura,comprimento:g.comprimento,peDireito:g.peDireito,
+      pavimentos:g.pavimentos,vaoLivreDesejado:g.vaoLivreDesejado,
+      telhado:{aguas:g.telhado.aguas,inclinacaoPct:null,cobertura:g.telhado.cobertura,telha:g.telhado.cobertura===true?g.telhado.telha:null}},
+    mezanino:{tipo:m.tipo,de:m.tipo==='parcial'?m.de:null,ate:m.tipo==='parcial'?m.ate:null},
+    escada:S.escada,esperaLaje:S.esperaLaje,piso:{tem:S.piso.tem,trafego:S.piso.tem===true?S.piso.trafego:null},
+    lados,captacaoAgua:S.captacaoAgua,
+    tecnico:{vaosPorticos:null,apoioFrente:null,apoioFundo:null,inclinacaoPct:20,mezanino:null,protensao:null,fundacao:null,secador:null,observacoes:''},
+    anexos:S.anexos.map(a=>({tipo:a.tipo,nome:a.nome})),observacoes:S.observacoes.trim(),
+    pendencias:Object.keys(S.ns).filter(k=>S.ns[k]),
+    meta:{criadoEm:(FICHA&&FICHA.criado_em)||null,salvoEm:(FICHA&&FICHA.atualizado_em)||null}};
+}
+
+/* ===== Render ===== */
+function chrome(){
+  const st=STEPS[S.step],last=S.step===STEPS.length-1;
+  const bars=STEPS.map((_,i)=>`<i class="${i<S.step?'on':i===S.step?'now':''}"></i>`).join('');
+  const body=[s0,s1,s2,s3,s4,s5][S.step]();
+  return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc(FICHA?FICHA.codigo:'Ficha')}</span><button type="button" class="link" data-act="lista">Minhas fichas</button><span class="pill" id="saveinfo">${rotulo()}</span></div>
+   <div class="prog" role="progressbar" aria-valuemin="1" aria-valuemax="6" aria-valuenow="${S.step+1}">${bars}</div>
+   <div class="stepname">Etapa ${S.step+1} de ${STEPS.length} · ${st.t}</div></div></header>
+  <main class="wrap">${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===3?'':errBox()}${S.step===3&&TRIED===3?errBox():''}${body}</main>
+  <footer class="nav"><div class="wrap">${S.step>0?'<button type="button" class="btn" data-act="back">Voltar</button>':''}
+   <button type="button" class="btn pri" data-act="${last?(rasc()?'enviar':'lista'):'next'}">${last?(rasc()?'Enviar ficha':'Voltar à lista'):'Continuar'}</button></div></footer>`}
+function sentView(){
+  const json=JSON.stringify(buildJSON(),null,2);
+  return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc(FICHA.codigo)}</span><span class="pill">Enviada</span></div></div></header>
+  <main class="wrap"><h1>Ficha enviada</h1>
+  <div class="note">A ficha <b>${esc(FICHA.codigo)}</b> foi enviada ao engenheiro. Ela continua editável por você.</div>
+  ${jsonBtns()}
+  <textarea id="jsonout" class="json" readonly aria-label="JSON da ficha">${esc(json)}</textarea>
+  <div class="chs" style="margin-top:12px"><button type="button" class="btn ghost" data-act="reabrir" style="flex:1">Voltar e editar</button><button type="button" class="btn ghost" data-act="lista" style="flex:1">Minhas fichas</button></div></main>`}
+function render(top){
+  const y=top?0:window.scrollY;
+  MISS=TRIED===S.step?new Set(missing(S.step).map(x=>x.p)):new Set();
+  $('#app').innerHTML=SENT?sentView():chrome();
+  window.scrollTo(0,y);save()}
+
+/* ===== Utilidades de interface ===== */
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2600)}
+function ask(msg,okLabel,fn){const m=$('#modal');
+  m.innerHTML=`<div class="modal" role="dialog" aria-modal="true"><div class="box"><p style="margin:0;font-weight:600">${esc(msg)}</p><div class="row"><button type="button" class="btn" data-m="no">Cancelar</button><button type="button" class="btn pri" data-m="ok">${esc(okLabel)}</button></div></div></div>`;
+  m.onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;m.innerHTML='';if(b.dataset.m==='ok')fn()}}
+function parseNum(s){const t=String(s).replace(',','.').trim();if(t==='')return null;const n=parseFloat(t);return isFinite(n)?n:null}
+function after(){save();if(S.step===3){const b=$('#planbox');if(b)b.innerHTML=planSVG()}}
+async function copyText(txt){try{await navigator.clipboard.writeText(txt);return true}catch(e){}
+  try{const t=$('#jsonout');if(t){t.focus();t.select();return document.execCommand('copy')}}catch(e){}return false}
+async function baixar(){
+  const txt=JSON.stringify(buildJSON(),null,2),nome='ficha-'+((FICHA&&FICHA.codigo)||'obra')+'.json';
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=nome;document.body.appendChild(a);a.click();a.remove()}
+  catch(e){toast('Não foi possível baixar. Use “Copiar JSON”.')}}
+
+/* ===== Eventos ===== */
+const app=$('#app');
+app.addEventListener('input',e=>{const t=e.target;
+  if(t.dataset.num){set(t.dataset.num,parseNum(t.value));after()}
+  else if(t.dataset.text){set(t.dataset.text,t.value);after()}});
+app.addEventListener('change',e=>{const t=e.target;
+  if(t.matches('[data-cidade]')){if(t.value==='__outra'){S.ui.cidadeOutra=true;S.obra.cidade=''}else{S.ui.cidadeOutra=false;S.obra.cidade=t.value}render()}
+  else if(t.dataset.file){const f=t.files&&t.files[0];if(f){S.anexos.push({tipo:t.dataset.file,nome:f.name});render()}}});
+app.addEventListener('click',e=>{
+  const c=e.target.closest('[data-choice]');
+  if(c){const p=c.dataset.choice;set(p,JSON.parse(c.dataset.val));delete S.ns[p];render();return}
+  const n=e.target.closest('[data-ns]');
+  if(n){const p=n.dataset.ns;if(S.ns[p]){delete S.ns[p]}else{S.ns[p]=true;set(p,null)}render();return}
+  const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
+  if(act==='side'){S.sel=a.dataset.lado;render()}
+  else if(act==='telha'){const d=S.lados[S.sel];d.telha=a.dataset.val==='1'?(d.telha||{tipo:null,de:null,ate:null}):null;render()}
+  else if(act==='addPortao'){S.lados[S.sel].portoes.push({qtd:1,largura:null,altura:null});render()}
+  else if(act==='rmPortao'){S.lados[S.sel].portoes.splice(+a.dataset.i,1);render()}
+  else if(act==='rmAnexo'){S.anexos.splice(+a.dataset.i,1);render()}
+  else if(act==='copiar'){const l=S.sel,o=OPP[l];S.lados[o]=clone(S.lados[l]);
+    Object.keys(S.ns).forEach(k=>{if(k.startsWith(`lados.${o}.`))delete S.ns[k]});
+    Object.keys(S.ns).filter(k=>k.startsWith(`lados.${l}.`)).forEach(k=>S.ns[k.replace(`lados.${l}.`,`lados.${o}.`)]=true);
+    render();toast(`Copiado para ${LN[o].toLowerCase()}.`)}
+  else if(act==='geo'){
+    if(!navigator.geolocation){toast('Este aparelho não informa a posição. Cole o link do Maps.');return}
+    toast('Buscando sua posição…');
+    navigator.geolocation.getCurrentPosition(p=>{S.obra.localizacao=`https://maps.google.com/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;render();toast('Posição preenchida.')},
+      ()=>toast('Não foi possível pegar a posição. Cole o link do Maps.'),{enableHighAccuracy:true,timeout:10000})}
+  else if(act==='back'){TRIED=-1;S.step=Math.max(0,S.step-1);render(true)}
+  else if(act==='next'){const m=missing(S.step);
+    if(m.length){TRIED=S.step;if(S.step===3){const f=LADOS.find(sideMissing);if(f)S.sel=f}render(true);toast('Falta preencher '+m.length+(m.length>1?' campos.':' campo.'))}
+    else{TRIED=-1;S.step++;render(true)}}
+  else if(act==='goto'){TRIED=-1;S.step=+a.dataset.step;render(true)}
+  else if(act==='enviar'){const pend=[0,1,2,3,4].find(i=>missing(i).length);
+    if(pend!==undefined){TRIED=pend;S.step=pend;render(true);toast('Ainda há campos obrigatórios nesta etapa.');return}
+    ask('Enviar a ficha ao engenheiro?','Enviar',async()=>{
+      await gravar();if(CONFLITO)return;
+      try{const r=await api('POST','/api/fichas/'+FICHA.id+'/enviar',{versao:FICHA.versao});
+        FICHA.status=r.status;FICHA.versao=r.versao;FICHA.atualizado_em=r.atualizado_em;SENT=true;render(true)}
+      catch(e){toast(e.message)}})}
+  else if(act==='lista'){if(location.hash==='#lista')rota();else location.hash='#lista'}
+  else if(act==='abrir')location.hash='#f/'+a.dataset.id;
+  else if(act==='nova'){api('POST','/api/fichas').then(r=>{location.hash='#f/'+r.id}).catch(e=>toast(e.message))}
+  else if(act==='recarregar')abrir(FICHA.id);
+  else if(act==='baixar')baixar();
+  else if(act==='copiarjson')copyText(JSON.stringify(buildJSON(),null,2)).then(ok=>toast(ok?'JSON copiado.':'Não foi possível copiar. Selecione o texto e copie.'));
+  else if(act==='reabrir'){SENT=false;S.step=STEPS.length-1;render(true)}
+});
+
+
+
+/* ===== Servidor ===== */
+let FICHA=null,USER=null,LAST='',TIMER=null,GRAVANDO=null,ESTADO='salvo',CONFLITO=false,SENT=false;
+const rasc=()=>!FICHA||FICHA.status==='rascunho';
+const jsonBtns=()=>rasc()?'':`<div class="chs" style="margin-bottom:12px"><button type="button" class="btn" data-act="baixar" style="flex:1">Baixar JSON</button><button type="button" class="btn" data-act="copiarjson" style="flex:1">Copiar JSON</button></div>`;
+async function api(m,u,b){
+  const r=await fetch(u,{method:m,headers:b?{'Content-Type':'application/json'}:undefined,body:b?JSON.stringify(b):undefined,credentials:'same-origin'});
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok){const e=new Error((j&&j.erro)||('Erro '+r.status));e.status=r.status;e.data=j;throw e}
+  return j}
+const ROT={salvo:'Salvo',pendente:'Alterações pendentes',salvando:'Salvando…',erro:'Sem conexão, tentando de novo',conflito:'Alterada em outro aparelho'};
+const STAT={rascunho:'Rascunho',enviada:'Enviada',completada:'Completada'};
+const rotulo=()=>`${STAT[(FICHA&&FICHA.status)||'rascunho']} · ${ROT[ESTADO]}`;
+function marca(){const e=$('#saveinfo');if(e)e.textContent=rotulo()}
+const conflitoBox=()=>`<div class="errbox" role="alert"><b>Esta ficha foi alterada em outro aparelho.</b>Para não perder o que já foi salvo lá, recarregue. O que você digitou depois não foi gravado.<button type="button" class="btn sm full" style="margin-top:10px" data-act="recarregar">Recarregar a ficha</button></div>`;
+function agendar(){
+  if(!FICHA||CONFLITO)return;
+  if(JSON.stringify(S)===LAST)return;
+  ESTADO='pendente';marca();clearTimeout(TIMER);TIMER=setTimeout(gravar,700)}
+async function gravar(){
+  clearTimeout(TIMER);
+  if(GRAVANDO)await GRAVANDO;
+  if(!FICHA||CONFLITO)return;
+  const s=JSON.stringify(S);
+  if(s===LAST){ESTADO='salvo';marca();return}
+  ESTADO='salvando';marca();
+  GRAVANDO=(async()=>{
+    try{
+      const r=await api('PUT','/api/fichas/'+FICHA.id,{versao:FICHA.versao,dados:JSON.parse(s)});
+      Object.assign(FICHA,{versao:r.versao,atualizado_em:r.atualizado_em,status:r.status});LAST=s;
+      ESTADO=JSON.stringify(S)===LAST?'salvo':'pendente';
+    }catch(e){
+      if(e.status===409){CONFLITO=true;ESTADO='conflito';render()}
+      else if(e.status===401||e.status===403){ESTADO='erro';toast('Sessão encerrada. Recarregue a página para entrar de novo.')}
+      else{ESTADO='erro';setTimeout(agendar,5000)}
+    }
+    GRAVANDO=null;marca()})();
+  await GRAVANDO}
+async function abrir(id){
+  try{
+    const r=await api('GET','/api/fichas/'+id);
+    FICHA=r;S=Object.assign(def(),r.dados||{});LAST=JSON.stringify(S);ESTADO='salvo';CONFLITO=false;SENT=false;TRIED=-1;
+    render(true);
+  }catch(e){toast(e.status===404?'Ficha não encontrada.':e.message);location.hash='#lista'}}
+const dataBR=iso=>{try{return new Date(iso).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'})}catch(e){return ''}};
+async function mostrarLista(){
+  FICHA=null;S=def();
+  let rows=[];
+  try{rows=(await api('GET','/api/fichas')).fichas}catch(e){
+    $('#app').innerHTML=`<main class="wrap"><h1>Erro</h1><p class="lead">${esc(e.message)}</p></main>`;return}
+  $('#app').innerHTML=`<header class="top"><div class="wrap"><div class="top-row"><span class="brand">Renovar</span><span class="pill">${esc(USER?USER.nome:'')}</span></div></div></header>
+  <main class="wrap"><h1>Minhas fichas</h1><p class="lead">${rows.length?'Toque numa ficha para continuar.':'Você ainda não tem fichas.'}</p>
+  <button type="button" class="btn pri full" data-act="nova" style="margin-bottom:16px">Nova ficha</button>
+  ${rows.map(r=>`<button type="button" class="card" data-act="abrir" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block">
+    <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.cliente||'Sem nome')}</b><span class="tag">${esc(STAT[r.status]||r.status)}</span></div>
+    <div style="color:var(--muted);padding-bottom:10px">${esc(r.codigo)} · ${esc(r.cidade||'sem cidade')} · ${esc(dataBR(r.atualizado_em))}</div></button>`).join('')}</main>`;
+  window.scrollTo(0,0)}
+async function rota(){
+  if(FICHA&&!CONFLITO)await gravar();
+  const m=/^#f\/([\w-]+)$/.exec(location.hash);
+  if(m)await abrir(m[1]);else await mostrarLista()}
+window.addEventListener('hashchange',rota);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)gravar()});
+window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&JSON.stringify(S)!==LAST){try{fetch('/api/fichas/'+FICHA.id,{method:'PUT',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({versao:FICHA.versao,dados:S})})}catch(e){}}});
+(async()=>{
+  try{USER=await api('GET','/api/me')}
+  catch(e){$('#app').innerHTML=`<main class="wrap"><h1>Sem acesso</h1><p class="lead">${esc(e.message)}. Peça ao engenheiro para liberar o seu e-mail.</p></main>`;return}
+  await rota()})();
+</script>
 </body>
 </html>
