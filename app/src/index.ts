@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { validarToken } from './access';
+import { driveRotas } from './drive-rotas';
 import { fichas } from './fichas';
 import type { Env, Usuario } from './types';
 
@@ -35,5 +36,6 @@ app.use('/api/*', async (c, next) => {
 
 app.get('/api/me', (c) => c.json(c.get('usuario')));
 app.route('/api/fichas', fichas);
+app.route('/api/drive', driveRotas);
 
 export default app;

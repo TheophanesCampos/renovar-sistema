@@ -469,11 +469,17 @@ function chrome(){
   <main class="wrap">${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===3?'':errBox()}${S.step===3&&TRIED===3?errBox():''}${body}</main>
   <footer class="nav"><div class="wrap">${S.step>0?'<button type="button" class="btn" data-act="back">Voltar</button>':''}
    <button type="button" class="btn pri" data-act="${last?(rasc()?'enviar':'lista'):'next'}">${last?(rasc()?'Enviar ficha':'Voltar à lista'):'Continuar'}</button></div></footer>`}
+function driveBox(){
+  const eng=USER&&USER.perfil==='engenheiro';
+  if(FICHA.drive_url)return `<div class="note">Pasta da obra no Drive criada. <a href="${esc(FICHA.drive_url)}" target="_blank" rel="noopener">Abrir pasta</a>${eng?' · <button type="button" class="link" data-act="drive">Atualizar ficha.json</button>':''}</div>`;
+  if(eng)return `<div class="note">A pasta no Drive ainda não foi criada${FICHA.drive==='desconectado'?' (o Drive não está ligado)':''}. <button type="button" class="link" data-act="drive">Tentar de novo</button></div>`;
+  return `<div class="note">A ficha foi enviada. A pasta no Drive será criada pelo engenheiro.</div>`}
 function sentView(){
   const json=JSON.stringify(buildJSON(),null,2);
   return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc(FICHA.codigo||'Enviada')}</span><span class="pill">Enviada</span></div></div></header>
   <main class="wrap"><h1>Ficha enviada</h1>
   <div class="note">A ficha <b>${esc(FICHA.codigo)}</b> foi enviada ao engenheiro. Ela continua editável por você.</div>
+  ${driveBox()}
   ${jsonBtns()}
   <textarea id="jsonout" class="json" readonly aria-label="JSON da ficha">${esc(json)}</textarea>
   <div class="chs" style="margin-top:12px"><button type="button" class="btn ghost" data-act="reabrir" style="flex:1">Voltar e editar</button><button type="button" class="btn ghost" data-act="lista" style="flex:1">Minhas fichas</button></div></main>`}
@@ -534,9 +540,12 @@ app.addEventListener('click',e=>{
     if(pend!==undefined){TRIED=pend;S.step=pend;render(true);toast('Ainda há campos obrigatórios nesta etapa.');return}
     ask('Enviar a ficha ao engenheiro?','Enviar',async()=>{
       await gravar();if(CONFLITO)return;
-      try{const r=await api('POST','/api/fichas/'+FICHA.id+'/enviar',{versao:FICHA.versao});
-        FICHA.status=r.status;FICHA.codigo=r.codigo;FICHA.versao=r.versao;FICHA.atualizado_em=r.atualizado_em;SENT=true;render(true)}
+      try{const r=await api('POST','/api/fichas/'+FICHA.id+'/enviar',{versao:FICHA.versao,ficha:buildJSON()});
+        FICHA.status=r.status;FICHA.codigo=r.codigo;FICHA.versao=r.versao;FICHA.atualizado_em=r.atualizado_em;FICHA.drive=r.drive;FICHA.drive_url=r.drive_url;SENT=true;render(true)}
       catch(e){toast(e.message)}})}
+  else if(act==='drive'){toast('Criando a pasta no Drive…');
+    api('POST','/api/fichas/'+FICHA.id+'/drive',{ficha:buildJSON()}).then(r=>{FICHA.drive=r.drive;FICHA.drive_url=r.drive_url;render();
+      toast(r.drive==='ok'?'Pasta criada no Drive.':r.drive==='desconectado'?'Ligue o Drive na lista de fichas.':'Não deu certo. Tente de novo.')}).catch(e=>toast(e.message))}
   else if(act==='lista'){if(location.hash==='#lista')rota();else location.hash='#lista'}
   else if(act==='abrir')location.hash='#f/'+a.dataset.id;
   else if(act==='nova'){api('POST','/api/fichas').then(r=>{location.hash='#f/'+r.id}).catch(e=>toast(e.message))}
@@ -594,11 +603,12 @@ async function abrir(id){
 const dataBR=iso=>{try{return new Date(iso).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'})}catch(e){return ''}};
 async function mostrarLista(){
   FICHA=null;S=def();
-  let rows=[];
-  try{rows=(await api('GET','/api/fichas')).fichas}catch(e){
+  let rows=[],drv=null;
+  try{rows=(await api('GET','/api/fichas')).fichas;if(USER&&USER.perfil==='engenheiro')drv=await api('GET','/api/drive/status').catch(()=>null)}catch(e){
     $('#app').innerHTML=`<main class="wrap"><h1>Erro</h1><p class="lead">${esc(e.message)}</p></main>`;return}
   $('#app').innerHTML=`<header class="top"><div class="wrap"><div class="top-row"><img class="logo claro" src="/logo/renovar-logo-light.svg" alt="Renovar" width="109" height="58"><img class="logo escuro" src="/logo/renovar-logo-dark.svg" alt="Renovar" width="109" height="58"><span class="pill">${esc(USER?USER.nome:'')}</span></div></div></header>
   <main class="wrap"><h1>Minhas fichas</h1><p class="lead">${rows.length?'Toque numa ficha para continuar.':'Você ainda não tem fichas.'}</p>
+  ${drv&&!drv.conectado?'<div class="note">O Drive ainda não está ligado. <a href="/api/drive/autorizar">Ligar o Drive</a></div>':''}
   <button type="button" class="btn pri full" data-act="nova" style="margin-bottom:16px">Nova ficha</button>
   ${rows.map(r=>`<button type="button" class="card" data-act="abrir" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block">
     <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.cliente||'Sem nome')}</b><span class="tag">${esc(STAT[r.status]||r.status)}</span></div>

@@ -1,0 +1,153 @@
+import { SUBPASTAS, nomePasta } from './drive-nome';
+import type { Env } from './types';
+
+const RAIZ = 'Renovar-Sistema';
+const API = 'https://www.googleapis.com/drive/v3';
+const UP = 'https://www.googleapis.com/upload/drive/v3';
+const PASTA = 'application/vnd.google-apps.folder';
+
+// ---------- cifra do refresh token ----------
+const b64 = (b: Uint8Array): string => btoa(String.fromCharCode(...b));
+const deB64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+async function chaveAes(enc: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey('raw', deB64(enc), 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+export async function cifrar(texto: string, enc: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(
+    await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await chaveAes(enc), new TextEncoder().encode(texto)),
+  );
+  return b64(new Uint8Array([...iv, ...ct]));
+}
+export async function decifrar(cifrado: string, enc: string): Promise<string> {
+  const tudo = deB64(cifrado);
+  const pt = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: tudo.slice(0, 12) },
+    await chaveAes(enc),
+    tudo.slice(12),
+  );
+  return new TextDecoder().decode(pt);
+}
+
+// ---------- "state" assinado do OAuth ----------
+async function hmac(enc: string, msg: string): Promise<string> {
+  const k = await crypto.subtle.importKey('raw', deB64(enc), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64(new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg))));
+}
+export async function criarState(email: string, enc: string, agora = Date.now()): Promise<string> {
+  const base = `${agora}`;
+  return `${base}.${encodeURIComponent(await hmac(enc, `${base}|${email}`))}`;
+}
+export async function estadoValido(state: string, email: string, enc: string, agora = Date.now()): Promise<boolean> {
+  const [ts, sig] = state.split('.');
+  if (!ts || !sig || !/^\d+$/.test(ts) || agora - Number(ts) > 10 * 60_000 || agora < Number(ts)) return false;
+  return (await hmac(enc, `${ts}|${email}`)) === decodeURIComponent(sig);
+}
+
+// ---------- OAuth ----------
+export function urlAutorizacao(env: Env, state: string): string {
+  const p = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID,
+    redirect_uri: env.GOOGLE_REDIRECT_URI,
+    response_type: 'code',
+    scope: 'https://www.googleapis.com/auth/drive.file',
+    access_type: 'offline',
+    prompt: 'consent',
+    state,
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${p}`;
+}
+
+async function pedirToken(env: Env, corpo: Record<string, string>): Promise<{ access_token: string; refresh_token?: string }> {
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    body: new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, ...corpo }),
+  });
+  if (!r.ok) throw new Error(`google token ${r.status}`);
+  return r.json();
+}
+
+export async function trocarCodigo(env: Env, code: string): Promise<{ access_token: string; refresh_token?: string }> {
+  return pedirToken(env, { grant_type: 'authorization_code', code, redirect_uri: env.GOOGLE_REDIRECT_URI });
+}
+
+export async function emailDaConta(token: string): Promise<string | null> {
+  const r = await fetch(`${API}/about?fields=user(emailAddress)`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!r.ok) return null;
+  return ((await r.json()) as { user?: { emailAddress?: string } }).user?.emailAddress ?? null;
+}
+
+export async function conectado(env: Env): Promise<{ conta: string | null } | null> {
+  return env.DB.prepare('SELECT conta FROM drive_config WHERE id = 1').first<{ conta: string | null }>();
+}
+
+async function tokenDeAcesso(env: Env): Promise<string> {
+  const l = await env.DB.prepare('SELECT refresh_token FROM drive_config WHERE id = 1').first<{ refresh_token: string }>();
+  if (!l) throw new Error('drive não conectado');
+  const refresh = await decifrar(l.refresh_token, env.ENC_KEY);
+  return (await pedirToken(env, { grant_type: 'refresh_token', refresh_token: refresh })).access_token;
+}
+
+// ---------- Drive ----------
+const aspas = (s: string): string => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+async function drive<T>(token: string, url: string, init: RequestInit = {}): Promise<T> {
+  const r = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) } });
+  if (!r.ok) throw new Error(`drive ${r.status}`);
+  return r.json() as Promise<T>;
+}
+
+async function acharOuCriarPasta(token: string, nome: string, pai: string): Promise<{ id: string; url: string }> {
+  const q = `name = '${aspas(nome)}' and mimeType = '${PASTA}' and '${pai}' in parents and trashed = false`;
+  const f = await drive<{ files: { id: string; webViewLink: string }[] }>(
+    token,
+    `${API}/files?${new URLSearchParams({ q, fields: 'files(id,webViewLink)', pageSize: '1' })}`,
+  );
+  if (f.files[0]) return { id: f.files[0].id, url: f.files[0].webViewLink };
+  const n = await drive<{ id: string; webViewLink: string }>(token, `${API}/files?fields=id,webViewLink`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: nome, mimeType: PASTA, parents: [pai] }),
+  });
+  return { id: n.id, url: n.webViewLink };
+}
+
+async function gravarJson(token: string, pai: string, nome: string, conteudo: string): Promise<void> {
+  const q = `name = '${aspas(nome)}' and '${pai}' in parents and trashed = false`;
+  const f = await drive<{ files: { id: string }[] }>(
+    token,
+    `${API}/files?${new URLSearchParams({ q, fields: 'files(id)', pageSize: '1' })}`,
+  );
+  if (f.files[0]) {
+    await drive(token, `${UP}/files/${f.files[0].id}?uploadType=media&fields=id`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+      body: conteudo,
+    });
+    return;
+  }
+  const lim = `lim${crypto.randomUUID()}`;
+  const corpo =
+    `--${lim}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: nome, parents: [pai] })}\r\n` +
+    `--${lim}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${conteudo}\r\n--${lim}--`;
+  await drive(token, `${UP}/files?uploadType=multipart&fields=id`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/related; boundary=${lim}` },
+    body: corpo,
+  });
+}
+
+/** Cria (ou reaproveita) Renovar-Sistema/AAAA-NNN Cliente - Cidade/{Comercial,Tecnico} e grava ficha.json. */
+export async function sincronizarPasta(
+  env: Env,
+  f: { codigo: string; cliente: string; cidade: string },
+  json: string,
+): Promise<{ id: string; url: string }> {
+  const token = await tokenDeAcesso(env);
+  const raiz = await acharOuCriarPasta(token, RAIZ, 'root');
+  const obra = await acharOuCriarPasta(token, nomePasta(f.codigo, f.cliente, f.cidade), raiz.id);
+  for (const s of SUBPASTAS) await acharOuCriarPasta(token, s, obra.id);
+  await gravarJson(token, obra.id, 'ficha.json', json);
+  return obra;
+}

@@ -116,7 +116,9 @@ Rascunho → Enviada → Completada → (etapas seguintes no `plano.md`)
 A ficha inteira fica no JSON; só o que a lista filtra vira coluna. O código é gerado no servidor. Gravação com versão, para dono e engenheiro não se sobrescreverem.
 
 ## 10. Drive
-- Estrutura: `Obras/AAAA-NNN Cliente/Comercial` e `/Tecnico`. **[D]**
+- Estrutura: `Renovar-Sistema/AAAA-NNN Cliente - Cidade/Comercial` e `/Tecnico`, mais `ficha.json`. A pasta raiz `Renovar-Sistema` é criada pelo app. **[D]**
+- A pasta é criada ao enviar a ficha. Se o Drive falhar, a ficha é enviada mesmo assim, fica com a pasta pendente e o engenheiro vê o botão "Tentar de novo" (também atualiza o `ficha.json`). **[D]**
+- Feito em 2026-12-16: OAuth publicado "Em produção" (sem verificação, escopo `drive.file`), refresh token cifrado no D1 (AES-GCM, chave `ENC_KEY` como segredo do Worker). **[F]**
 - Acesso ao Drive por OAuth da conta do engenheiro, autorizado uma vez; conta de serviço não serve, pois não grava em Drive pessoal. **[D]**
 - Pasta da obra: `AAAA-NNN Cliente - Cidade`, com `Comercial`, `Tecnico` e a ficha em JSON dentro; o número vem do servidor. **[D]**
 - Com a permissão `drive.file`, o app só enxerga o que ele mesmo criou ou o que for escolhido pelo seletor. Deixar o app criar a pasta raiz. **[V]**

@@ -1,4 +1,5 @@
 import { Hono, type MiddlewareHandler } from 'hono';
+import { conectado, sincronizarPasta } from './drive';
 import type { Env, Perfil, Usuario } from './types';
 
 type Vars = { usuario: Usuario };
@@ -12,6 +13,7 @@ interface Linha {
   cidade: string;
   dados: string;
   versao: number;
+  drive_pasta: string | null;
   criado_por: string;
   criado_em: string;
   atualizado_em: string;
@@ -29,6 +31,27 @@ export const exigir =
 /** O dono só enxerga as próprias fichas; o engenheiro enxerga todas. */
 const pode = (u: Usuario, l: Pick<Linha, 'criado_por'>): boolean =>
   u.perfil === 'engenheiro' || l.criado_por === u.email;
+
+
+const urlPasta = (id: string | null): string | null => (id ? `https://drive.google.com/drive/folders/${id}` : null);
+
+/** Cria a pasta da obra no Drive. Nunca derruba o envio: se falhar, a ficha fica com a pasta pendente. */
+async function tentarDrive(env: Env, l: Linha, ficha: unknown): Promise<{ drive: 'ok' | 'pendente' | 'desconectado'; drive_url: string | null }> {
+  if (!l.codigo) return { drive: 'pendente', drive_url: null };
+  if (!(await conectado(env))) return { drive: 'desconectado', drive_url: urlPasta(l.drive_pasta) };
+  try {
+    const json = JSON.stringify(ficha ?? { codigo: l.codigo, dados: JSON.parse(l.dados) }, null, 2);
+    const p = await sincronizarPasta(env, { codigo: l.codigo, cliente: l.cliente, cidade: l.cidade }, json);
+    await env.DB.prepare('UPDATE fichas SET drive_pasta = ? WHERE id = ?').bind(p.id, l.id).run();
+    return { drive: 'ok', drive_url: p.url };
+  } catch (e) {
+    console.error('drive falhou', e instanceof Error ? e.message : e);
+    return { drive: 'pendente', drive_url: urlPasta(l.drive_pasta) };
+  }
+}
+
+const fichaValida = (f: unknown): boolean =>
+  f === undefined || (typeof f === 'object' && f !== null && !Array.isArray(f) && JSON.stringify(f).length <= MAX_DADOS);
 
 export const fichas = new Hono<Ctx>();
 
@@ -67,7 +90,7 @@ fichas.get('/:id', async (c) => {
   const l = await carregar(c, c.req.param('id'));
   if (!l || !pode(c.get('usuario'), l)) return c.json({ erro: 'ficha não encontrada' }, 404);
   const { dados, criado_por: _cp, ...resto } = l;
-  return c.json({ ...resto, dados: JSON.parse(dados) });
+  return c.json({ ...resto, drive_url: urlPasta(l.drive_pasta), dados: JSON.parse(dados) });
 });
 
 fichas.put('/:id', async (c) => {
@@ -127,8 +150,8 @@ fichas.post('/:id/enviar', async (c) => {
   if (!l.cliente.trim() || !l.cidade.trim()) {
     return c.json({ erro: 'faltam nome do cliente e cidade' }, 422);
   }
-  const corpo = await c.req.json<{ versao?: unknown }>().catch(() => null);
-  if (!corpo || typeof corpo.versao !== 'number') return c.json({ erro: 'corpo inválido' }, 400);
+  const corpo = await c.req.json<{ versao?: unknown; ficha?: unknown }>().catch(() => null);
+  if (!corpo || typeof corpo.versao !== 'number' || !fichaValida(corpo.ficha)) return c.json({ erro: 'corpo inválido' }, 400);
 
   const agora = new Date().toISOString();
   const ano = new Date().getFullYear();
@@ -148,5 +171,16 @@ fichas.post('/:id/enviar', async (c) => {
   await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
     .bind(l.id, u.email, agora, 'enviou a ficha')
     .run();
-  return c.json({ status: 'enviada', codigo: nova?.codigo ?? null, versao: l.versao + 1, atualizado_em: agora });
+  const drive = nova ? await tentarDrive(c.env, nova, corpo.ficha) : { drive: 'pendente' as const, drive_url: null };
+  return c.json({ status: 'enviada', codigo: nova?.codigo ?? null, versao: l.versao + 1, atualizado_em: agora, ...drive });
+});
+
+// Tentar de novo (ou atualizar o ficha.json) quando a pasta ficou pendente.
+fichas.post('/:id/drive', exigir('engenheiro'), async (c) => {
+  const l = await carregar(c, c.req.param('id'));
+  if (!l) return c.json({ erro: 'ficha não encontrada' }, 404);
+  if (l.status === 'rascunho') return c.json({ erro: 'ficha ainda não enviada' }, 409);
+  const corpo = await c.req.json<{ ficha?: unknown }>().catch(() => null);
+  if (!corpo || !fichaValida(corpo.ficha)) return c.json({ erro: 'corpo inválido' }, 400);
+  return c.json(await tentarDrive(c.env, l, corpo.ficha));
 });
