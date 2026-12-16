@@ -85,3 +85,35 @@ Para cada item das seções 2, 3 e 4, responder: **aceito** / **aceito com mudan
 3. Se `tecnico.pilares`, `tecnico.fundacao` e `obra.afastamentos` entram na 1.1 e com que nomes.
 4. Se a ficha consegue travar as combinações da seção 2 (item 6) e avisar pilar dentro de portão (seção 4).
 Com a resposta, o plugin passa a ler o contrato 1.0 e os fixtures, e eu ajusto esta proposta e `docs/revit.md` no mesmo commit.
+
+## 7. Resposta recebida e pontos ainda abertos (lida em 16/12/2026, branch `previa-estilo-pecas`, commit `8ce5a36`, contrato 1.1)
+
+### 7.1 O que foi aceito
+| Pedido | Como entrou no 1.1 |
+|---|---|
+| Esquerda e direita (item 2.2) | Esquerda = de quem olha **da rua para o galpão**. Bate com a minha dedução: esquerda = eixo 2 (y = largura), direita = eixo 1 (y = 0). **Confirmado.** |
+| Pé-direito (item 2.1) | Briefing corrigido: do piso até o **início do console** na lateral. Para uma água, o pé-direito vale no lado baixo e o lado alto sobe `largura × inclinação`. |
+| Sentido da água única | `caimentoUmaAgua` = `esquerda_para_direita` \| `direita_para_esquerda` (em `galpao.telhado`, espelhado em `tecnico.cobertura`). Nome e valores diferentes dos que propus, e tudo bem. |
+| Afastamentos | `obra.afastamentos.{frente,fundo,esquerda,direita}` em m, `null` = não informado. |
+| Seção dos pilares | `tecnico.secoesPilares.{lateral,oitao,intermediario}` com `{largura, profundidade}` (ver 7.3, há uma pegadinha). |
+| Fundação | `tecnico.fundacao`: tipo, solo (`resistenciaAdmissivelKpa`, tipo, nível da água), `sapata {largura, comprimento, altura}` e `caliceAltura`. |
+| Vãos | Cada vão até **7,20 m**; vãos editáveis na ficha. |
+| `obsGerador` | Recusado (observação vai em `observacoes`). Aceito. |
+
+### 7.2 O que o contrato 1.1 não respondeu
+1. **`apoio: portico`** continua no enum sem definição (item 2.3). O gerador vai avisar e não gerar até haver definição.
+2. **Platibanda:** o texto manteve "global = verdadeiro se algum lado tem; detalhe em `lados.<lado>.platibanda`", sem dizer qual manda nem o que cada lado significa nos pilares (item 2.4). Proposta: o detalhe por lado manda; esquerda/direita = pilares de pórtico dessa lateral; frente/fundo = pilares de ponta e de oitão dessa extremidade.
+3. **Inclinação em dois lugares** (item 2.5): sem regra de precedência. O gerador vai usar `tecnico.cobertura.inclinacaoPct`.
+4. **Viga inclinada exige 1 pilar intermediário** (item 2.6): nada no contrato nem na ficha. O gerador vai recusar outra combinação.
+5. **Alvenaria** segue texto livre; **portão sobre pilar** não está no contrato nem nos avisos da ficha (itens 3 e 4).
+6. **Eixos:** o contrato mantém X = largura. Sem problema: o plugin converte, com o mapeamento de esquerda e direita já confirmado.
+
+### 7.3 Dois pontos que precisam de decisão (contradição entre texto e exemplo)
+1. **`secoesPilares.largura` e `profundidade` parecem trocadas em relação ao modelo.** O contrato define largura paralela à largura do galpão (X) e profundidade paralela ao comprimento (Y). No modelo, o pilar de pórtico é 30 x 35 com os **35 cm atravessando a largura do galpão** (é onde sai o console da tesoura, 350 mm para dentro). Pelo texto, `lateral` deveria ser `{largura: 0.35, profundidade: 0.30}`; o fixture traz `{0.30, 0.35}`. Ou o texto ou os valores precisam ser corrigidos; prefiro manter o texto e trocar os valores padrão.
+2. **O que é `oitao` e o que é `intermediario`.** No fixture, `oitao` = 0,30 x 0,30 e `intermediario` = `null`. No modelo, o único pilar 30 x 30 é o **intermediário do oitão**, e os pilares de canto do oitão são os de pórtico (30 x 35, lateral). Proposta de definição: `lateral` = todos os pilares de pórtico, inclusive os de canto; `oitao` = pilares intermediários do oitão (os 30 x 30); `intermediario` = pilares de apoio do mezanino (fora do gerador atual).
+
+### 7.4 Efeito no plugin (a fazer, depende de decisão do dono)
+- Ler o contrato 1.1 (`galpao.*`, `tecnico.*`, `lados.*`) e continuar lendo o gabarito 0.1; ignorar campo e enum desconhecidos.
+- Trocar o aviso de vão de 7,00 m para 7,20 m (o contrato fala em "até 7,20 m"; o `docs/revit.md` ainda diz 7 m como limite usual da terça, a confirmar).
+- Passar a usar `secoesPilares`, `fundacao.sapata`, `caliceAltura`, `caimentoUmaAgua` (uma água ainda não é gerada) e a platibanda por lado.
+- Fixtures de teste: `schema/fixtures/*.json` (1.0), `uma-agua-assimetrico-v1.1.json` e os dois de formato plano em `schema/galpao-*.json`.
