@@ -1,16 +1,61 @@
-// Reaproveitado da ferramenta de galpões do camposeng-tools
-// (TheophanesCampos/camposeng-tools, galpoes/desenho.js), sem o app.js:
-// só o corte do pórtico (svgPortico) e a planta de locação (svgPlanta),
-// com os ajudantes de que eles dependem. O adaptador da ficha fica em
-// previa.js, nesta mesma pasta. Só ilustra; não faz cálculo.
+// FONTE ÚNICA do desenho do galpão: a prévia do site (previa.js) e o
+// resumo em PDF (app/src/resumo-pdf.ts, no servidor) geram planta e corte
+// daqui, a partir do mesmo resumoDaFicha — nada de desenho paralelo.
+// Base reaproveitada da ferramenta de galpões do camposeng-tools
+// (galpoes/desenho.js), sem o app.js. Só ilustra; não faz cálculo.
+// Galpão PRÉ-MOLDADO: a cobertura é viga/tesoura maciça inclinada apoiada
+// nos pilares (console/cálice) — nunca treliça metálica.
 // Desenhos em SVG: corte do pórtico, plantas, vista lateral e peças da cobertura. Só ilustram; não fazem cálculo.
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f2 = (v) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const f1 = (v) => (v == null ? "—" : Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
 
+
+/** Resumo geométrico a partir da ficha — o mesmo para prévia e PDF. */
+export function resumoDaFicha(S) {
+  const g = S.galpao || {};
+  const largura = g.largura > 0 ? g.largura : 10;
+  const comprimento = g.comprimento > 0 ? g.comprimento : 35;
+  const altura = g.peDireito > 0 ? g.peDireito : 6;
+  const umaAgua = g.telhado?.aguas === 1;
+  const inclinacao = g.telhado?.inclinacaoPct > 0 ? g.telhado.inclinacaoPct : 20;
+  const nModulos = Math.max(1, Math.round(comprimento / 6));
+  const adicionais = S.adicionais || {};
+  const mezaninoMarcado = adicionais.mezanino ?? (S.mezanino?.tipo && S.mezanino.tipo !== 'nao');
+  const platibandaFaces = {
+    esq: S.lados?.esquerda?.platibanda === true,
+    dir: S.lados?.direita?.platibanda === true,
+    frente: S.lados?.frente?.platibanda === true,
+    fundo: S.lados?.fundo?.platibanda === true,
+  };
+  const temPlatibanda = Object.values(platibandaFaces).some(Boolean);
+  return {
+    nVaos: 1,
+    vao: largura,
+    comprimento,
+    altura,
+    inclinacao,
+    umaAgua,
+    ladoAlto: 'dir',
+    alturasEixos: umaAgua ? [altura, altura + largura * (inclinacao / 100)] : [altura, altura],
+    espReal: comprimento / nModulos,
+    nModulos,
+    nPorticos: nModulos + 1,
+    tercasAgua: 4,
+    pilOitao: largura > 15 ? 2 : 1,
+    beiral: Math.max(S.lados?.esquerda?.beiral || 0, S.lados?.direita?.beiral || 0),
+    platibanda: temPlatibanda ? { altura: 0.8, faces: platibandaFaces, topo: altura + 0.8 } : null,
+    mezanino: mezaninoMarcado
+      ? { cotas: [Math.min(altura - 1, 3.2)], direcao: 'porticos', faces: { esq: 'borda', dir: 'borda' }, hLaje: 0.3, largLaje: 1.25, pavimentos: 1 }
+      : { cotas: [] },
+    fechamento: [],
+    cotasFechamento: [],
+  };
+}
+
 /**
- * Corte do pórtico tipo: duas águas (tesouras) ou uma água (viga inclinada), pilares com a altura de cada eixo,
+ * Corte do pórtico tipo: duas águas ou uma água, sempre com viga pré-moldada maciça inclinada, pilares com a altura de cada eixo,
  * mezaninos e níveis (cotas a partir do topo do cálice).
  * @param r resumo da geometria (nVaos, vao, altura, inclinacao, umaAgua, ladoAlto, alturasEixos, mezanino)
  * @param c { vento: { wBarl, wSot, Ftopo } } para as setas; hViga, hVigaMz = altura (m) da viga de baldrame/fechamento e
@@ -45,20 +90,26 @@ export function svgPortico(r, c = {}) {
       if (k < r.nVaos) partes.push(`<rect x="${x + pw / 2}" y="${yc}" width="7" height="7" class="d-cal"/>`);
     }
   }
-  // cobertura
+  // cobertura: viga pré-moldada MACIÇA inclinada (uma água) ou duas vigas
+  // maciças até a cumeeira (duas águas), apoiadas nos pilares. Sem treliça.
+  const hv = Math.max(7, 0.5 * esc1);
   if (r.umaAgua) {
-    const hv = Math.max(6, 0.5 * esc1);
     for (let v = 0; v < r.nVaos; v++) {
       const xa = v * r.vao + pw / 2 / esc1, xb = (v + 1) * r.vao - pw / 2 / esc1; // face a face dos pilares
       partes.push(`<polygon points="${X(xa)},${Y(hX(xa)) - hv} ${X(xb)},${Y(hX(xb)) - hv} ${X(xb)},${Y(hX(xb))} ${X(xa)},${Y(hX(xa))}" class="d-tes"/>`);
     }
   } else {
-    const hTes = Math.max(6, 0.6 * esc1 * 0.9);
     for (let v = 0; v < r.nVaos; v++) {
       const x0 = v * r.vao, x1 = x0 + r.vao, xm = x0 + r.vao / 2;
       const topo = Y(r.altura), pico = Y(r.altura + (r.vao / 2) * i);
-      partes.push(`<polygon points="${X(x0)},${topo - hTes} ${X(xm)},${pico - hTes * 1.5} ${X(x1)},${topo - hTes} ${X(x1)},${topo} ${X(xm)},${topo - (topo - pico) * 0.55} ${X(x0)},${topo}" class="d-tes"/>`);
+      partes.push(`<polygon points="${X(x0)},${topo - hv} ${X(xm)},${pico - hv} ${X(xm)},${pico} ${X(x0)},${topo}" class="d-tes"/>`);
+      partes.push(`<polygon points="${X(xm)},${pico - hv} ${X(x1)},${topo - hv} ${X(x1)},${topo} ${X(xm)},${pico}" class="d-tes"/>`);
     }
+  }
+  // consoles de apoio da viga nos pilares das extremidades
+  for (const [k, lado] of [[0, 1], [r.nVaos, -1]]) {
+    const x = X(k * r.vao), yApoio = Y(alturas[k]);
+    partes.push(`<rect x="${lado > 0 ? x + pw / 2 : x - pw / 2 - 10}" y="${yApoio}" width="10" height="9" class="d-cal"/>`);
   }
   const plt = r.platibanda;
   for (let k = 0; k <= r.nVaos; k++) {
@@ -73,7 +124,7 @@ export function svgPortico(r, c = {}) {
     partes.push(`<rect x="${x - 15}" y="${Y(0) - 4}" width="30" height="20" class="d-cal"/><rect x="${x - 26}" y="${Y(0) + 16}" width="52" height="12" class="d-sap"/>`);
     partes.push(`<text x="${x}" y="${Y(0) + 46}" class="d-txt" text-anchor="middle">P${k + 1}</text>`);
   }
-  // linha de pilares intermediários (meio de cada vão), até a tesoura ou até o mezanino
+  // linha de pilares intermediários (meio de cada vão), até a viga ou até o mezanino
   if (r.pilInt) for (const q of r.pilInt.alturasXs || r.pilInt.alturas.map((h, v) => ({ v, x: r.vao / 2, h }))) {
     const v = q.v, xm = X(v * r.vao + q.x), hm = q.h;
     partes.push(`<rect x="${xm - pw / 2}" y="${Y(hm)}" width="${pw}" height="${Y(0) - Y(hm)}" class="d-pil" style="fill:#B9D3EA;stroke:#2B7BB9"/>`);
@@ -97,10 +148,11 @@ export function svgPortico(r, c = {}) {
   }
   partes.push(`<line x1="${X(0) - 40}" y1="${Y(0)}" x2="${X(larg) + 40}" y2="${Y(0)}" class="d-terreno"/>`);
   // níveis (à direita)
-  const niveis = [[0, 'Topo do cálice'], ...mz.cotas.map((ct, k) => [ct, `Mezanino ${k + 1}`]), ...fechs.map((ct, k) => [ct, `Fechamento ${k + 1}`]), [r.altura, r.umaAgua ? 'Apoio (lado baixo)' : 'Apoio da tesoura']];
+  const niveis = [[0, 'Topo do cálice'], ...mz.cotas.map((ct, k) => [ct, `Mezanino ${k + 1}`]), ...fechs.map((ct, k) => [ct, `Fechamento ${k + 1}`]), [r.altura, r.umaAgua ? 'Apoio (lado baixo)' : 'Apoio da viga']];
   if (r.umaAgua) niveis.push([Math.max(...alturas), 'Apoio (lado alto)']);
   marcarNiveis(partes, X, Y, X(0) - 24, X(larg) + 26, niveis);
-  if (r.umaAgua) partes.push(`<text x="${X(larg / 2)}" y="${Y(hX(larg / 2)) - Math.max(6, 0.5 * esc1) - 8}" class="d-txt" text-anchor="middle">${f2(r.inclinacao)} %</text>`);
+  if (r.umaAgua) partes.push(`<text x="${X(larg / 2)}" y="${Y(hX(larg / 2)) - hv - 8}" class="d-txt" text-anchor="middle">${f2(r.inclinacao)} %</text>`);
+  else partes.push(`<text x="${X(larg / 4)}" y="${Y(r.altura + (larg / 4) * i) - hv - 8}" class="d-txt" text-anchor="middle">${f2(r.inclinacao)} %</text>`);
   // vento
   const v = c.vento || {};
   const hE = alturas[0], hD = alturas[alturas.length - 1];

@@ -109,7 +109,7 @@ function secaoPi(u0, w, topo, h) {
 /**
  * Peças do galpão a partir do resumo da Geometria.
  * @param r resumo de calcularGeometria
- * @param d medidas (m): pilar {bx, by}, viga {b, h}, vigaMz {b, h}, laje {b, h}, terca h, cobertura (h da tesoura nas
+ * @param d medidas (m): pilar {bx, by}, viga {b, h}, vigaMz {b, h}, laje {b, h}, terca h, cobertura (h da viga maciça nas
  *          pontas ou da viga inclinada), calhas (bool)
  * @param cam camadas visíveis { cobertura, mezanino, vigas, pilares }
  */
@@ -145,7 +145,7 @@ export function cenaGalpao(r, d = {}, cam = {}) {
     if ((k === 0 || k === nMod) && !(r.pilInt.xsNoOitao || (r.pilOitao % 2 === 1 ? [] : [vao / 2])).some((x) => Math.abs(x - q.x) < 1e-6)) continue;
     pilar(q.v * vao + q.x, yk(k), q.h);
   }
-  // cobertura: viga inclinada ou tesoura por vão e pórtico
+  // cobertura: viga pré-moldada maciça inclinada por vão e pórtico (nunca treliça)
   for (let k = 0; k <= nMod; k++) {
     const y = yk(k);
     for (let v = 0; v < nV; v++) {

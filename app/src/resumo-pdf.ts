@@ -1,9 +1,16 @@
-// Resumo da solicitação em PDF (sem serviço pago, sem dependência):
-// PDF válido com os dados da ficha e o esquema do galpão em planta e corte,
-// na mesma linguagem visual da prévia do site (planSVG + prévia geométrica):
-// frente embaixo com a rua, rótulos FUNDO/FRENTE/ESQUERDA/DIREITA, divisa
-// vermelha, portão cinza, beiral tracejado, calha azul, mezanino âmbar,
-// medidas dentro do desenho e legenda.
+// Resumo da solicitação em PDF (sem serviço pago, sem dependência).
+// Planta e corte são EXATAMENTE os da prévia geométrica do site: vêm da
+// fonte única app/public/previa/desenho.js (resumoDaFicha + svgPlanta +
+// svgPortico), convertidos de SVG para comandos vetoriais do PDF aqui.
+// Nada de desenho paralelo: mudou a prévia, mudou o PDF junto.
+// Galpão pré-moldado: viga maciça inclinada sobre os pilares, sem treliça.
+import { resumoDaFicha, svgPlanta, svgPortico } from '../public/previa/desenho.js';
+
+
+// Logotipo oficial da Renovar (app/public/logo/renovar-logo-dark.svg,
+// versão clara para o cabeçalho grafite), embutida sem redesenhar.
+// Teste confere que é idêntica ao arquivo oficial.
+export const LOGO_RENOVAR_SVG = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1200\" height=\"640\" viewBox=\"0 0 1200 640\" fill=\"none\">\n  <polygon points=\"98.00,50.00 115.00,50.00 115.00,211.20 156.00,211.20 156.00,231.20 122.00,267.20 122.00,482.00 98.00,482.00\" fill=\"#CBD2DA\"/>\n  <polygon points=\"1085.00,50.00 1102.00,50.00 1102.00,482.00 1078.00,482.00 1078.00,267.20 1044.00,231.20 1044.00,211.20 1085.00,211.20\" fill=\"#CBD2DA\"/>\n  <polygon points=\"89.00,485.20 131.00,485.20 142.00,559.20 162.00,578.20 162.00,593.20 58.00,593.20 58.00,578.20 78.00,559.20\" fill=\"#B5BEC8\"/>\n  <polygon points=\"1069.00,485.20 1111.00,485.20 1122.00,559.20 1142.00,578.20 1142.00,593.20 1038.00,593.20 1038.00,578.20 1058.00,559.20\" fill=\"#B5BEC8\"/>\n  <polygon points=\"118.20,172.00 600.00,80.00 1081.80,172.00 1081.80,208.00 1044.00,208.00 714.72,143.91 485.28,143.91 156.00,208.00 118.20,208.00\" fill=\"#E2E7ED\"/>\n  <polygon points=\"119.20,148.08 124.40,148.08 124.40,160.88 144.00,160.88 144.00,148.08 149.20,148.08 149.20,167.08 119.20,172.81\" fill=\"#F4F6F8\"/>\n  <polygon points=\"1050.80,148.08 1056.00,148.08 1056.00,160.88 1075.60,160.88 1075.60,148.08 1080.80,148.08 1080.80,172.81 1050.80,167.08\" fill=\"#F4F6F8\"/>\n  <polygon points=\"160.38,164.76 171.67,162.60 170.76,157.83 167.49,158.46 166.29,152.19 169.56,151.56 168.80,147.58 157.51,149.73 158.27,153.72 161.54,153.09 162.74,159.36 159.47,159.99\" fill=\"#F4F6F8\"/>\n  <polygon points=\"1039.62,164.76 1028.33,162.60 1029.24,157.83 1032.51,158.46 1033.71,152.19 1030.44,151.56 1031.20,147.58 1042.49,149.73 1041.73,153.72 1038.46,153.09 1037.26,159.36 1040.53,159.99\" fill=\"#F4F6F8\"/>\n  <polygon points=\"262.87,145.19 274.17,143.03 273.26,138.26 269.98,138.88 268.78,132.62 272.06,131.99 271.30,128.00 260.00,130.16 260.76,134.15 264.04,133.52 265.24,139.79 261.96,140.42\" fill=\"#F4F6F8\"/>\n  <polygon points=\"937.13,145.19 925.83,143.03 926.74,138.26 930.02,138.88 931.22,132.62 927.94,131.99 928.70,128.00 940.00,130.16 939.24,134.15 935.96,133.52 934.76,139.79 938.04,140.42\" fill=\"#F4F6F8\"/>\n  <polygon points=\"365.36,125.62 376.66,123.46 375.75,118.69 372.47,119.31 371.28,113.05 374.55,112.42 373.79,108.43 362.49,110.59 363.26,114.58 366.53,113.95 367.73,120.22 364.45,120.84\" fill=\"#F4F6F8\"/>\n  <polygon points=\"834.64,125.62 823.34,123.46 824.25,118.69 827.53,119.31 828.72,113.05 825.45,112.42 826.21,108.43 837.51,110.59 836.74,114.58 833.47,113.95 832.27,120.22 835.55,120.84\" fill=\"#F4F6F8\"/>\n  <polygon points=\"467.86,106.05 479.15,103.89 478.24,99.12 474.97,99.74 473.77,93.48 477.05,92.85 476.28,88.86 464.99,91.02 465.75,95.01 469.03,94.38 470.22,100.65 466.95,101.27\" fill=\"#F4F6F8\"/>\n  <polygon points=\"732.14,106.05 720.85,103.89 721.76,99.12 725.03,99.74 726.23,93.48 722.95,92.85 723.72,88.86 735.01,91.02 734.25,95.01 730.97,94.38 729.78,100.65 733.05,101.27\" fill=\"#F4F6F8\"/>\n  <polygon points=\"570.35,86.48 581.65,84.32 580.74,79.55 577.46,80.17 576.26,73.90 579.54,73.28 578.78,69.29 567.48,71.45 568.24,75.44 571.52,74.81 572.72,81.08 569.44,81.70\" fill=\"#F4F6F8\"/>\n  <polygon points=\"629.65,86.48 618.35,84.32 619.26,79.55 622.54,80.17 623.74,73.90 620.46,73.28 621.22,69.29 632.52,71.45 631.76,75.44 628.48,74.81 627.28,81.08 630.56,81.70\" fill=\"#F4F6F8\"/>\n  <polyline points=\"138.70,150.41 600.00,62.33 1061.30,150.41\" fill=\"none\" stroke=\"#F4F6F8\" stroke-width=\"5.20\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/>\n  <path d=\"M227.15999999999997 450.05419310875834V298.8650066256545H268.783689612015Q284.0892615769712 298.8650066256545 295.2884605757196 302.224766325279Q306.48765957446807 305.58452602490354 312.7405456821026 314.26390524893355Q318.99343178973714 322.94328447296357 318.99343178973714 338.8088163878572Q318.99343178973714 348.14148222014757 317.50020525657067 355.42096156933405Q316.00697872340425 362.70044091852054 311.9939324155194 368.020060442926Q307.98088610763455 373.33967996733156 300.5147534418022 376.8860929836019L321.23327158948683 450.05419310875834H286.7024080100125L270.09026282853563 382.2990391663303H260.57094367959945V450.05419310875834ZM260.57094367959945 363.0737475518122H269.90360951188984Q276.9964355444305 363.0737475518122 280.91615519399244 360.55392777709375Q284.8358748435544 358.0341080023753 286.42242803504377 353.27444842790726Q288.00898122653314 348.5147888534392 288.00898122653314 341.79526945419013Q288.00898122653314 332.0892969886081 284.4625682102628 326.6763508058797Q280.9161551939925 321.2634046231513 271.39683604505626 321.2634046231513H260.57094367959945Z M347.5513892365457 450.05419310875834V298.8650066256545H415.4931964956195V321.63671125644294H380.96233291614516V359.15402790225016H407.280450563204V382.2990391663303H380.96233291614516V427.46914179461567H415.8665031289111V450.05419310875834Z M442.18462077596996 450.05419310875834V298.8650066256545H465.7029386733417L496.6873892365457 371.6598001175193V298.8650066256545H524.3120801001252V450.05419310875834H501.7270287859825L470.7425782227785 371.6598001175193V450.05419310875834Z M600.4666332916145 452.29403290850803Q583.481181476846 452.29403290850803 573.5885556946182 446.32112677584223Q563.6959299123905 440.3482206431764 559.4029036295369 429.14902164442793Q555.1098773466833 417.9498226456795 555.1098773466833 402.4575973640775V346.2749490536895Q555.1098773466833 330.5960704554417 559.4029036295369 319.58352477333904Q563.6959299123905 308.5709790912364 573.5885556946182 302.6913996168935Q583.481181476846 296.8118201425506 600.4666332916145 296.8118201425506Q617.6387384230288 296.8118201425506 627.6246908635794 302.6913996168935Q637.6106433041301 308.5709790912364 641.9036695869837 319.58352477333904Q646.1966958698373 330.5960704554417 646.1966958698373 346.2749490536895V402.4575973640775Q646.1966958698373 417.9498226456795 641.9036695869837 429.14902164442793Q637.6106433041301 440.3482206431764 627.6246908635794 446.32112677584223Q617.6387384230288 452.29403290850803 600.4666332916145 452.29403290850803ZM600.4666332916145 428.5890616944905Q605.6929261576971 428.5890616944905 608.1194192740926 425.97591526144925Q610.5459123904881 423.3627688284079 611.2925256570713 419.2563958622002Q612.0391389236546 415.1500228959924 612.0391389236546 410.8569966131388V338.06220312127397Q612.0391389236546 333.5825235217746 611.2925256570713 329.56947721388974Q610.5459123904881 325.5564309060049 608.1194192740926 322.94328447296357Q605.6929261576971 320.3301380399223 600.4666332916145 320.3301380399223Q595.6136470588235 320.3301380399223 593.187153942428 322.94328447296357Q590.7606608260326 325.5564309060049 590.0140475594493 329.56947721388974Q589.267434292866 333.5825235217746 589.267434292866 338.06220312127397V410.8569966131388Q589.267434292866 415.1500228959924 589.9207209011264 419.2563958622002Q590.5740075093868 423.3627688284079 592.9071739674594 425.97591526144925Q595.2403404255319 428.5890616944905 600.4666332916145 428.5890616944905Z M692.3000650813517 450.05419310875834 665.0486808510639 298.8650066256545H693.6066382978723L709.8454768460575 401.52433078084846L724.964395494368 298.8650066256545H755.2022327909888L727.5775419274092 450.05419310875834Z M760.6151789737171 450.05419310875834 789.1731364205257 298.8650066256545H827.2504130162704L855.4350638297873 450.05419310875834H824.637266583229L819.5976270337923 418.1364759623253H797.3858823529412L792.1595894868585 450.05419310875834ZM800.3723354192741 398.1645710812239H816.4245206508135L808.3984280350438 339.1821230211488Z M878.7667284105132 450.05419310875834V298.8650066256545H920.3904180225283Q935.6959899874844 298.8650066256545 946.8951889862328 302.224766325279Q958.0943879849813 305.58452602490354 964.3472740926159 314.26390524893355Q970.6001602002505 322.94328447296357 970.6001602002505 338.8088163878572Q970.6001602002505 348.14148222014757 969.1069336670839 355.42096156933405Q967.6137071339175 362.70044091852054 963.6006608260327 368.020060442926Q959.5876145181478 373.33967996733156 952.1214818523155 376.8860929836019L972.8400000000001 450.05419310875834H938.3091364205258L921.6969912390489 382.2990391663303H912.1776720901128V450.05419310875834ZM912.1776720901128 363.0737475518122H921.5103379224031Q928.6031639549437 363.0737475518122 932.5228836045058 360.55392777709375Q936.4426032540676 358.0341080023753 938.029156445557 353.27444842790726Q939.6157096370464 348.5147888534392 939.6157096370464 341.79526945419013Q939.6157096370464 332.0892969886081 936.0692966207761 326.6763508058797Q932.5228836045058 321.2634046231513 923.0035644555695 321.2634046231513H912.1776720901128Z\" fill=\"#E82C36\"/>\n</svg>";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
@@ -38,9 +45,189 @@ const LN: Record<Lado, string> = { frente: 'Frente', fundo: 'Fundo', esquerda: '
 const GRAFITE: [number, number, number] = [0.137, 0.153, 0.18];
 const VERMELHO: [number, number, number] = [0.722, 0.071, 0.106];
 const CINZA: [number, number, number] = [0.42, 0.46, 0.5];
-const AZUL_CALHA: [number, number, number] = [0.13, 0.39, 0.72];
-const AMBAR: [number, number, number] = [0.96, 0.78, 0.35];
-const LARANJA: [number, number, number] = [0.94, 0.31, 0.04];
+
+
+// ---------- Conversor SVG (da prévia) -> comandos do PDF ----------
+// Estilos espelham as classes .d-* do index.html (mesma cara do site).
+type Estilo = { fill?: string; stroke?: string; largura?: number; tracejado?: number[]; fonte?: number };
+const ESTILOS: Record<string, Estilo> = {
+  'd-tes': { fill: '#C9CFCB', stroke: '#14202B', largura: 1.3 },
+  'd-pil': { fill: '#DCE0DD', stroke: '#14202B', largura: 1.3 },
+  'd-oit': { fill: '#B8121B', stroke: '#14202B', largura: 1 },
+  'd-pino': { fill: '#FFFFFF', stroke: '#14202B', largura: 1.3 },
+  'd-cal': { fill: '#B8BFBA', stroke: '#14202B', largura: 1 },
+  'd-sap': { fill: '#9AA39D', stroke: '#14202B', largura: 1 },
+  'd-terreno': { fill: 'none', stroke: '#55626E', largura: 1, tracejado: [4, 4] },
+  'd-eixo': { fill: 'none', stroke: '#9AA39D', largura: 1, tracejado: [6, 4] },
+  'd-cota': { fill: 'none', stroke: '#55626E', largura: 1 },
+  'd-nivel': { fill: 'none', stroke: '#55626E', largura: 1, tracejado: [6, 3] },
+  'd-txt': { fill: '#14202B', fonte: 12 },
+  'd-lar': { fill: '#5B6470' },
+  'd-laje': { fill: '#B8BFBA', stroke: '#14202B', largura: 1.2 },
+  'd-viga-mz': { fill: '#F04E0A', stroke: '#14202B', largura: 1 },
+  'd-sec-apoio': { fill: '#F04E0A', stroke: '#14202B', largura: 1, tracejado: [3, 2] },
+  'd-sec-fech': { fill: '#F7E4D9', stroke: '#B8121B', largura: 1.2, tracejado: [3, 2] },
+  'd-sec-borda': { fill: '#E8ECEE', stroke: '#55626E', largura: 1.2, tracejado: [3, 2] },
+  'd-sec-bald': { fill: '#DCE0DD', stroke: '#14202B', largura: 1.2, tracejado: [3, 2] },
+  'd-plat': { fill: '#F7E4D9', stroke: '#B8121B', largura: 1.2 },
+  'd-vento': { fill: 'none', stroke: '#B8121B', largura: 2 },
+  'd-ponta': { fill: '#B8121B' },
+};
+const rgbDe = (hex: string): [number, number, number] => {
+  const h = hex.replace('#', '');
+  const v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  return [parseInt(v.slice(0, 2), 16) / 255, parseInt(v.slice(2, 4), 16) / 255, parseInt(v.slice(4, 6), 16) / 255];
+};
+const desescapar = (s: string): string =>
+  s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+
+/** Desenha o SVG da prévia (planta/corte) na área dada do PDF, vetorial. */
+function desenharSvgNoPdf(
+  ops: string[],
+  svg: string,
+  area: { x: number; y: number; w: number; h: number },
+  texto: (x: number, y: number, tamanho: number, fonte: 'F1' | 'F2', s: string) => void,
+  largTexto: (s: string, tamanho: number, negrito?: boolean) => number,
+  semFundo = false,
+): void {
+  const vb = /viewBox="([\d.\s-]+)"/.exec(svg);
+  const [, , vbW, vbH] = (vb ? vb[1].trim().split(/\s+/).map(Number) : [0, 0, 680, 420]) as number[];
+  const k = Math.min(area.w / vbW, area.h / vbH);
+  const ox = area.x + (area.w - vbW * k) / 2;
+  const topo = area.y + area.h - (area.h - vbH * k) / 2;
+  const X = (x: number) => ox + x * k;
+  const Y = (y: number) => topo - y * k;
+  const f = (n: number) => n.toFixed(2);
+
+  if (!semFundo) {
+    // Fundo igual ao da prévia no site (#FAFBFA com borda).
+    const fundo = rgbDe('#FAFBFA');
+    ops.push(`${fundo[0]} ${fundo[1]} ${fundo[2]} rg ${f(area.x)} ${f(area.y)} ${f(area.w)} ${f(area.h)} re f`);
+    const borda = rgbDe('#D8DEE5');
+    ops.push(`${borda[0]} ${borda[1]} ${borda[2]} RG 0.8 w ${f(area.x)} ${f(area.y)} ${f(area.w)} ${f(area.h)} re S`);
+  }
+  ops.push(`q ${f(area.x)} ${f(area.y)} ${f(area.w)} ${f(area.h)} re W n`);
+
+  const semDefs = svg.replace(/<defs>[\s\S]*?<\/defs>/g, '');
+  const re = /<(rect|circle|line|polygon|polyline|path|text)\b([^>]*?)(?:\/>|>([^<]*)<\/text>)/g;
+  let mt: RegExpExecArray | null;
+  while ((mt = re.exec(semDefs)) !== null) {
+    const tag = mt[1];
+    const attrs: Record<string, string> = {};
+    for (const a of mt[2].matchAll(/([\w-]+)="([^"]*)"/g)) attrs[a[1]] = a[2];
+    const estilo: Estilo = {};
+    for (const cls of (attrs.class || '').split(/\s+/)) Object.assign(estilo, ESTILOS[cls] || {});
+    if (attrs.fill) estilo.fill = attrs.fill;
+    if (attrs.stroke) estilo.stroke = attrs.stroke;
+    if (attrs['stroke-width']) estilo.largura = Number(attrs['stroke-width']);
+    if (attrs['stroke-dasharray']) estilo.tracejado = attrs['stroke-dasharray'].split(/[\s,]+/).map(Number);
+    if (attrs.style) {
+      for (const par of attrs.style.split(';')) {
+        const [chave, valor] = par.split(':').map((t) => t && t.trim());
+        if (chave === 'fill') estilo.fill = valor;
+        if (chave === 'stroke') estilo.stroke = valor;
+      }
+    }
+    const numA = (nome: string) => Number(attrs[nome] || 0);
+    const pintar = (caminho: string) => {
+      const temFill = estilo.fill && estilo.fill !== 'none';
+      const temStroke = estilo.stroke && estilo.stroke !== 'none';
+      if (temFill) { const c = rgbDe(estilo.fill as string); ops.push(`${f(c[0])} ${f(c[1])} ${f(c[2])} rg`); }
+      if (temStroke) { const c = rgbDe(estilo.stroke as string); ops.push(`${f(c[0])} ${f(c[1])} ${f(c[2])} RG`); }
+      const dash = estilo.tracejado ? `[${estilo.tracejado.map((d) => f(d * k)).join(' ')}] 0 d` : '[] 0 d';
+      const largura = Math.max(0.35, (estilo.largura || 1) * k);
+      ops.push(`${dash} ${f(largura)} w ${caminho} ${temFill && temStroke ? 'B' : temFill ? 'f' : 'S'}`);
+    };
+    if (tag === 'rect') {
+      const x = X(numA('x')), yTopo = Y(numA('y')), w = numA('width') * k, h = numA('height') * k;
+      pintar(`${f(x)} ${f(yTopo - h)} ${f(w)} ${f(h)} re`);
+    } else if (tag === 'circle') {
+      const cx = X(numA('cx')), cy = Y(numA('cy')), r = numA('r') * k, c = 0.5523 * r;
+      pintar(
+        `${f(cx + r)} ${f(cy)} m ${f(cx + r)} ${f(cy + c)} ${f(cx + c)} ${f(cy + r)} ${f(cx)} ${f(cy + r)} c ` +
+        `${f(cx - c)} ${f(cy + r)} ${f(cx - r)} ${f(cy + c)} ${f(cx - r)} ${f(cy)} c ` +
+        `${f(cx - r)} ${f(cy - c)} ${f(cx - c)} ${f(cy - r)} ${f(cx)} ${f(cy - r)} c ` +
+        `${f(cx + c)} ${f(cy - r)} ${f(cx + r)} ${f(cy - c)} ${f(cx + r)} ${f(cy)} c h`,
+      );
+    } else if (tag === 'line') {
+      pintar(`${f(X(numA('x1')))} ${f(Y(numA('y1')))} m ${f(X(numA('x2')))} ${f(Y(numA('y2')))} l`);
+    } else if (tag === 'polygon' || tag === 'polyline') {
+      const pts = (attrs.points || '').trim().split(/\s+/).map((par) => par.split(',').map(Number));
+      if (pts.length) pintar(pts.map(([x, y], i) => `${f(X(x))} ${f(Y(y))} ${i === 0 ? 'm' : 'l'}`).join(' ') + (tag === 'polygon' ? ' h' : ''));
+    } else if (tag === 'path') {
+      // Caminhos do desenho e da logotipo oficial: M, L, H, V, Q, C, A, Z.
+      const tokens = (attrs.d || '').match(/[MLHVQCAZ]|-?[\d.]+(?:e-?\d+)?/g) || [];
+      const cmds: string[] = [];
+      let i = 0;
+      let atual: [number, number] = [0, 0];
+      let inicio: [number, number] = [0, 0];
+      const n = () => Number(tokens[i++]);
+      let implicito = 'L';
+      while (i < tokens.length) {
+        // Coordenadas repetidas sem letra repetem o comando (M vira L).
+        let cmd = tokens[i];
+        if (/^[MLHVQCAZ]$/.test(cmd)) { i++; implicito = cmd === 'M' ? 'L' : cmd; }
+        else cmd = implicito;
+        if (cmd === 'M') {
+          atual = [n(), n()]; inicio = atual;
+          cmds.push(`${f(X(atual[0]))} ${f(Y(atual[1]))} m`);
+        } else if (cmd === 'L') {
+          atual = [n(), n()];
+          cmds.push(`${f(X(atual[0]))} ${f(Y(atual[1]))} l`);
+        } else if (cmd === 'H') {
+          atual = [n(), atual[1]];
+          cmds.push(`${f(X(atual[0]))} ${f(Y(atual[1]))} l`);
+        } else if (cmd === 'V') {
+          atual = [atual[0], n()];
+          cmds.push(`${f(X(atual[0]))} ${f(Y(atual[1]))} l`);
+        } else if (cmd === 'Q') {
+          const q: [number, number] = [n(), n()];
+          const fim: [number, number] = [n(), n()];
+          const c1: [number, number] = [atual[0] + (2 / 3) * (q[0] - atual[0]), atual[1] + (2 / 3) * (q[1] - atual[1])];
+          const c2: [number, number] = [fim[0] + (2 / 3) * (q[0] - fim[0]), fim[1] + (2 / 3) * (q[1] - fim[1])];
+          cmds.push(`${f(X(c1[0]))} ${f(Y(c1[1]))} ${f(X(c2[0]))} ${f(Y(c2[1]))} ${f(X(fim[0]))} ${f(Y(fim[1]))} c`);
+          atual = fim;
+        } else if (cmd === 'C') {
+          const c1: [number, number] = [n(), n()];
+          const c2: [number, number] = [n(), n()];
+          const fim: [number, number] = [n(), n()];
+          cmds.push(`${f(X(c1[0]))} ${f(Y(c1[1]))} ${f(X(c2[0]))} ${f(Y(c2[1]))} ${f(X(fim[0]))} ${f(Y(fim[1]))} c`);
+          atual = fim;
+        } else if (cmd === 'A') {
+          const rx = n(); i += 3; const sweep = n();
+          const fim: [number, number] = [n(), n()];
+          const centro: [number, number] =
+            tokens[i] === 'L' ? [Number(tokens[i + 1]), Number(tokens[i + 2])] : [(atual[0] + fim[0]) / 2, (atual[1] + fim[1]) / 2];
+          let a0 = Math.atan2(atual[1] - centro[1], atual[0] - centro[0]);
+          let a1 = Math.atan2(fim[1] - centro[1], fim[0] - centro[0]);
+          if (sweep === 1 && a1 < a0) a1 += Math.PI * 2;
+          if (sweep === 0 && a1 > a0) a1 -= Math.PI * 2;
+          for (let j = 1; j <= 8; j++) {
+            const a = a0 + ((a1 - a0) * j) / 8;
+            cmds.push(`${f(X(centro[0] + rx * Math.cos(a)))} ${f(Y(centro[1] + rx * Math.sin(a)))} l`);
+          }
+          atual = fim;
+        } else if (cmd === 'Z') {
+          cmds.push('h');
+          atual = inicio;
+        }
+      }
+      if (cmds.length) pintar(cmds.join(' '));
+    } else if (tag === 'text') {
+      const conteudo = desescapar(mt[3] || '');
+      if (!conteudo) continue;
+      const tamanho = Math.max(4.5, (Number(attrs['font-size']) || estilo.fonte || 12) * k);
+      const c = rgbDe(estilo.fill && estilo.fill !== 'none' ? estilo.fill : '#14202B');
+      ops.push(`${f(c[0])} ${f(c[1])} ${f(c[2])} rg`);
+      let x = X(numA('x'));
+      const anchor = attrs['text-anchor'] || 'start';
+      if (anchor === 'middle') x -= largTexto(conteudo, tamanho) / 2;
+      else if (anchor === 'end') x -= largTexto(conteudo, tamanho);
+      texto(x, Y(numA('y')), tamanho, 'F1', conteudo);
+    }
+  }
+  ops.push('Q');
+}
 
 export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Uint8Array {
   const d = ficha.dados;
@@ -121,15 +308,6 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
     s.length * tamanho * (negrito ? 0.58 : 0.52);
   const textoCentro = (cx: number, y: number, tamanho: number, fonte: 'F1' | 'F2', s: string) =>
     texto(cx - largTexto(s, tamanho, fonte === 'F2') / 2, y, tamanho, fonte, s);
-  const textoRot = (x: number, y: number, graus: number, tamanho: number, fonte: 'F1' | 'F2', s: string) => {
-    const rad = (graus * Math.PI) / 180;
-    const c = Math.cos(rad);
-    const sn = Math.sin(rad);
-    const meio = largTexto(s, tamanho, fonte === 'F2') / 2;
-    ops.push(
-      `BT /${fonte} ${tamanho} Tf ${f1(c)} ${f1(sn)} ${f1(-sn)} ${f1(c)} ${f1(x - c * meio)} ${f1(y - sn * meio)} Tm (${escPdf(s)}) Tj ET`,
-    );
-  };
   const linha = (x1: number, y1: number, x2: number, y2: number, larguraLinha = 1, tracejado = false) =>
     ops.push(
       `${tracejado ? '[4 3] 0 d ' : '[] 0 d '}${larguraLinha} w ${f1(x1)} ${f1(y1)} m ${f1(x2)} ${f1(y2)} l S`,
@@ -150,266 +328,43 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   // Cabeçalho Renovar
   cor(GRAFITE, false);
   retangulo(0, 782, 595, 60, true);
+  desenharSvgNoPdf(ops, LOGO_RENOVAR_SVG, { x: 36, y: 784, w: 104, h: 56 }, texto, largTexto, true);
   cor([1, 1, 1], false);
-  texto(42, 812, 20, 'F2', 'RENOVAR');
-  texto(42, 794, 11, 'F1', 'Resumo da solicitação de orçamento');
+  texto(152, 805, 14, 'F2', 'Resumo da solicitação de orçamento');
   if (ficha.codigo) texto(553 - largTexto(ficha.codigo, 13, true), 812, 13, 'F2', ficha.codigo);
   cor(VERMELHO, false);
   retangulo(0, 776, 595, 6, true);
 
   // Dados em duas colunas
-  let y = 752;
+  let y = 756;
   const metade = Math.ceil(linhas.length / 2);
   linhas.forEach(([rotulo, valor], i) => {
     const col = i < metade ? 0 : 1;
-    const yy = y - (i % metade) * 23;
+    const yy = y - (i % metade) * 21;
     const x = col === 0 ? 42 : 308;
     cor(CINZA, false);
     texto(x, yy, 8.5, 'F1', rotulo.toUpperCase());
     cor(rotulo === 'Lado a lado' && ladoALadoPendente ? VERMELHO : GRAFITE, false);
     texto(x, yy - 11, 10.5, 'F2', valor.slice(0, 44));
   });
-  const fimDados = y - metade * 23 - 4;
+  const fimDados = y - metade * 21 - 4;
 
-  // ---------- Planta (vista de cima, rua embaixo, como no site) ----------
-  const painelY = 192;
-  const painelH = fimDados - painelY - 14;
-  painel(42, painelY, 252, painelH, 'Planta — esquema do galpão');
-  painel(306, painelY, 247, painelH, 'Corte — esquema do galpão');
 
-  const areaPlanta = { x: 42 + 34, y: painelY + 52, w: 252 - 68, h: painelH - 52 - 44 };
-  const escalaP = Math.min(areaPlanta.w / largura, areaPlanta.h / comprimento);
-  const pw = largura * escalaP;
-  const ph = comprimento * escalaP;
-  const px = areaPlanta.x + (areaPlanta.w - pw) / 2;
-  const py = areaPlanta.y + (areaPlanta.h - ph) / 2;
-  const px1 = px + pw;
-  const py1 = py + ph;
-  const geo: Record<Lado, [number, number, number, number]> = {
-    frente: [px, py, px1, py],
-    fundo: [px, py1, px1, py1],
-    esquerda: [px, py, px, py1],
-    direita: [px1, py, px1, py1],
-  };
-
-  // Corpo + mezanino + módulos
-  cor([1, 1, 1], false);
-  retangulo(px, py, pw, ph, true);
-  if (temMezanino) {
-    cor(AMBAR, false);
-    ops.push('q /GS0 gs');
-    if (mezanino.tipo === 'total') retangulo(px, py, pw, ph, true);
-    else {
-      const de = Math.max(0, num(mezanino.de) ?? 0);
-      const ate = Math.min(comprimento, num(mezanino.ate) ?? comprimento);
-      if (ate > de) retangulo(px, py + de * escalaP, pw, (ate - de) * escalaP, true);
-    }
-    ops.push('Q');
-    cor([0.55, 0.42, 0.1], false);
-    textoCentro(px + pw / 2, py + 10, 8.5, 'F2', 'Mezanino');
-  }
-  const nModulos = Math.max(1, Math.ceil(comprimento / 7));
-  cor([0.82, 0.85, 0.87]);
-  for (let i = 1; i < nModulos; i++) linha(px, py + (ph / nModulos) * i, px1, py + (ph / nModulos) * i, 0.6);
-
-  // Beiral/marquise tracejados por fora da parede
-  for (const l of LADOS) {
-    const d = ladoDe(l);
-    const avanco = Math.max(num(d.beiral) ?? 0, num(d.marquise) ?? 0);
-    if (avanco <= 0) continue;
-    const e = Math.min(avanco * escalaP, 16);
-    const r: Record<Lado, [number, number, number, number]> = {
-      frente: [px, py - e, pw, e],
-      fundo: [px, py1, pw, e],
-      esquerda: [px - e, py, e, ph],
-      direita: [px1, py, e, ph],
-    };
-    cor(CINZA);
-    ops.push('[4 3] 0 d');
-    retangulo(r[l][0], r[l][1], r[l][2], r[l][3], false, 1);
-    ops.push('[] 0 d');
-  }
-
-  // Paredes: divisa vermelha grossa, demais grafite
-  for (const l of LADOS) {
-    const c = geo[l];
-    const divisa = ladoDe(l).divisa === true;
-    cor(divisa ? VERMELHO : GRAFITE);
-    linha(c[0], c[1], c[2], c[3], divisa ? 3.4 : 2.2);
-    // Calha: linha azul por dentro
-    if (ladoDe(l).calha === true) {
-      const k = 4.5;
-      const cc: Record<Lado, [number, number, number, number]> = {
-        frente: [c[0], c[1] + k, c[2], c[3] + k],
-        fundo: [c[0], c[1] - k, c[2], c[3] - k],
-        esquerda: [c[0] + k, c[1], c[2] + k, c[3]],
-        direita: [c[0] - k, c[1], c[2] - k, c[3]],
-      };
-      cor(AZUL_CALHA);
-      linha(cc[l][0], cc[l][1], cc[l][2], cc[l][3], 1.2);
-    }
-    // Portões: trecho cinza grosso sobre a parede
-    const portoes = Array.isArray(ladoDe(l).portoes) ? (ladoDe(l).portoes as Obj[]) : [];
-    const larguras: number[] = [];
-    for (const p of portoes) {
-      const qtd = Math.min(8, Math.max(0, Math.round(num(p.qtd) ?? 0)));
-      for (let i = 0; i < qtd; i++) larguras.push(num(p.largura) ?? 3);
-    }
-    const horizontal = l === 'frente' || l === 'fundo';
-    const len = horizontal ? pw : ph;
-    larguras.forEach((larguraPortao, i) => {
-      const pos = ((i + 1) / (larguras.length + 1)) * len;
-      const gw = Math.min(larguraPortao * escalaP, (len / (larguras.length + 1)) * 0.9);
-      cor([0.62, 0.66, 0.7]);
-      if (horizontal) linha(c[0] + pos - gw / 2, c[1], c[0] + pos + gw / 2, c[1], 4.4);
-      else linha(c[0], c[1] + pos - gw / 2, c[0], c[1] + pos + gw / 2, 4.4);
-    });
-  }
-
-  // Rótulos dos lados + medidas dentro, como no desenho do site
-  cor(VERMELHO, false);
-  textoCentro(px + pw / 2, py1 + 9, 10, 'F2', 'FUNDO');
-  textoCentro(px + pw / 2, py - 15, 10, 'F2', 'FRENTE');
-  textoRot(px - 13, py + ph / 2, 90, 10, 'F2', 'ESQUERDA');
-  textoRot(px1 + 15, py + ph / 2, -90, 10, 'F2', 'DIREITA');
-  cor(CINZA, false);
-  textoCentro(px + pw / 2, py1 - 14, 9.5, 'F1', m(galpao.largura));
-  textoRot(px + 13, py + ph / 2, 90, 9.5, 'F1', m(galpao.comprimento));
-
-  // Rua
-  cor([0.9, 0.92, 0.94], false);
-  retangulo(42 + 14, painelY + 14, 252 - 28, 24, true);
-  cor(CINZA, false);
-  textoCentro(42 + 126, painelY + 22, 10, 'F2', 'RUA');
-
-  // ---------- Corte (pórtico, como na prévia) ----------
-  const areaCorte = { x: 306 + 30, y: painelY + 64, w: 247 - 60, h: painelH - 64 - 52 };
-  const alturaTelhado = peDireito + (largura * (inclinacao / 100)) / (aguas === 1 ? 1 : 2);
-  const escalaC = Math.min(areaCorte.w / largura, areaCorte.h / alturaTelhado);
-  const cw = largura * escalaC;
-  const ch = peDireito * escalaC;
-  const subida = (largura * (inclinacao / 100) * escalaC) / (aguas === 1 ? 1 : 2);
-  const cx = areaCorte.x + (areaCorte.w - cw) / 2;
-  const cy = areaCorte.y + Math.max(0, (areaCorte.h - alturaTelhado * escalaC) / 2);
-  const cx1 = cx + cw;
-  const topoEsq = cy + ch + (aguas === 1 ? 0 : 0);
-  const topoDir = cy + ch + (aguas === 1 ? subida : 0);
-  const cumeeira = cy + ch + subida;
-
-  // Chão
-  cor(GRAFITE);
-  linha(cx - 16, cy, cx1 + 16, cy, 1.6);
-  cor([0.82, 0.85, 0.87]);
-  for (let hx = cx - 14; hx < cx1 + 14; hx += 12) linha(hx, cy, hx - 5, cy - 6, 0.7);
-
-  // Pilares
-  cor([0.86, 0.88, 0.87], false);
-  retangulo(cx - 3, cy, 6, ch, true);
-  retangulo(cx1 - 3, cy, 6, aguas === 1 ? ch + subida : ch, true);
-  cor(GRAFITE);
-  retangulo(cx - 3, cy, 6, ch, false, 1.1);
-  retangulo(cx1 - 3, cy, 6, aguas === 1 ? ch + subida : ch, false, 1.1);
-
-  // Tesoura (treliça simples) + telhado vermelho com beiral
-  const beiralC = Math.min(10, Math.max(num(ladoDe('esquerda').beiral) ?? 0, num(ladoDe('direita').beiral) ?? 0) * escalaC || 6);
-  cor([0.55, 0.6, 0.63]);
-  if (aguas === 1) {
-    linha(cx, topoEsq, cx1, topoDir, 1.2);
-    const n = 6;
-    for (let i = 0; i < n; i++) {
-      const xA = cx + (cw / n) * i;
-      const xB = cx + (cw / n) * (i + 1);
-      const yA = topoEsq + (subida / n) * i;
-      const yB = topoEsq + (subida / n) * (i + 1);
-      linha(xA, topoEsq - 8, xB, yB - 2, 0.7);
-      linha(xA, yA - 2, xA, topoEsq - 8, 0.7);
-    }
-    linha(cx, topoEsq - 8, cx1, topoEsq - 8, 1.2);
-  } else {
-    linha(cx, cy + ch, cx1, cy + ch, 1.2); // banzo inferior
-    const n = 8;
-    for (let i = 0; i < n; i++) {
-      const xA = cx + (cw / n) * i;
-      const xB = cx + (cw / n) * (i + 1);
-      const yTopo = (x: number) => cumeeira - Math.abs(x - (cx + cw / 2)) * (subida / (cw / 2 || 1));
-      linha(xA, cy + ch, xB, yTopo(xB) - 2, 0.7);
-      linha(xB, cy + ch, xB, yTopo(xB) - 2, 0.7);
-    }
-  }
-  cor(VERMELHO);
-  if (aguas === 1) {
-    linha(cx - beiralC, topoEsq - (beiralC * subida) / (cw || 1), cx1 + beiralC, topoDir + (beiralC * subida) / (cw || 1), 2.6);
-  } else {
-    linha(cx - beiralC, cy + ch - (beiralC * subida) / (cw / 2 || 1), cx + cw / 2, cumeeira, 2.6);
-    linha(cx + cw / 2, cumeeira, cx1 + beiralC, cy + ch - (beiralC * subida) / (cw / 2 || 1), 2.6);
-  }
-  // Platibanda nas laterais, se marcada
-  for (const [l, x] of [['esquerda', cx], ['direita', cx1]] as Array<[Lado, number]>) {
-    if (ladoDe(l).platibanda !== true) continue;
-    const base = l === 'direita' && aguas === 1 ? topoDir : cy + ch;
-    cor([0.97, 0.89, 0.85], false);
-    retangulo(x - 4, base, 8, 14, true);
-    cor(VERMELHO);
-    retangulo(x - 4, base, 8, 14, false, 1);
-  }
-  // Calhas laterais
-  for (const [l, x] of [['esquerda', cx], ['direita', cx1]] as Array<[Lado, number]>) {
-    if (ladoDe(l).calha !== true) continue;
-    const base = l === 'direita' && aguas === 1 ? topoDir : cy + ch;
-    cor(AZUL_CALHA);
-    linha(x - 7, base - 3, x + 7, base - 3, 2.4);
-  }
-
-  // Mezanino no corte
-  if (temMezanino) {
-    const nivel = cy + Math.min(ch - 10, 3.2 * escalaC);
-    cor(LARANJA, false);
-    retangulo(cx, nivel - 3, cw, 5, true);
-    cor(GRAFITE, false);
-    texto(cx + 8, nivel + 7, 8.5, 'F2', 'Mezanino');
-  }
-
-  // Cotas: vão embaixo, pé-direito na lateral
-  cor(CINZA);
-  const cotaY = cy - 26;
-  linha(cx, cotaY, cx1, cotaY, 0.8);
-  linha(cx, cotaY - 4, cx, cotaY + 4, 0.8);
-  linha(cx1, cotaY - 4, cx1, cotaY + 4, 0.8);
-  cor(GRAFITE, false);
-  textoCentro(cx + cw / 2, cotaY - 14, 9.5, 'F1', `Vão ${m(galpao.largura)}`);
-  cor(CINZA);
-  const cotaX = cx1 + 20;
-  linha(cotaX, cy, cotaX, cy + ch, 0.8);
-  linha(cotaX - 4, cy, cotaX + 4, cy, 0.8);
-  linha(cotaX - 4, cy + ch, cotaX + 4, cy + ch, 0.8);
-  cor(GRAFITE, false);
-  textoRot(cotaX + 12, cy + ch / 2, -90, 9.5, 'F1', `Pé-direito ${m(galpao.peDireito)}`);
-  cor(CINZA, false);
-  textoCentro(cx + cw / 2, painelY + painelH - 42, 9, 'F1', `${aguas} água(s) · inclinação ${inclinacao}%`);
-
-  // Legenda (mesma do site)
-  const legenda: Array<[string, [number, number, number], boolean]> = [
-    ['Divisa', VERMELHO, false],
-    ['Portão', [0.62, 0.66, 0.7], false],
-    ['Beiral/marquise', CINZA, true],
-    ['Calha', AZUL_CALHA, false],
-    ['Mezanino', AMBAR, false],
-  ];
-  let lx = 42;
-  const ly = painelY - 26;
-  cor(GRAFITE, false);
-  texto(lx, ly, 9.5, 'F2', 'Legenda:');
-  lx += 52;
-  for (const [nome, rgb, tracejado] of legenda) {
-    cor(rgb);
-    linha(lx, ly + 3, lx + 20, ly + 3, nome === 'Mezanino' ? 6 : 3, tracejado);
-    cor(GRAFITE, false);
-    texto(lx + 25, ly, 9.5, 'F1', nome);
-    lx += 25 + largTexto(nome, 9.5) + 18;
-  }
+  // ---------- Planta e corte: os MESMOS da prévia do site ----------
+  // Fonte única: resumoDaFicha + svgPlanta/svgPortico de desenho.js.
+  const resumo = resumoDaFicha(d);
+  const larguraUtil = 511;
+  const corteH = 224;
+  const plantaH = Math.max(150, fimDados - 12 - corteH - 8 - 154);
+  const plantaY = fimDados - 12 - plantaH;
+  const corteY = plantaY - 8 - corteH;
+  painel(42, plantaY, larguraUtil, plantaH, 'Planta — prévia geométrica do galpão');
+  desenharSvgNoPdf(ops, svgPlanta(resumo), { x: 56, y: plantaY + 12, w: larguraUtil - 28, h: plantaH - 48 }, texto, largTexto);
+  painel(42, corteY, larguraUtil, corteH, 'Corte — prévia geométrica do galpão (viga pré-moldada maciça)');
+  desenharSvgNoPdf(ops, svgPortico(resumo), { x: 56, y: corteY + 12, w: larguraUtil - 28, h: corteH - 48 }, texto, largTexto);
 
   // Resumo dos lados
-  let sy = ly - 26;
+  let sy = corteY - 26;
   cor(GRAFITE, false);
   texto(42, sy, 11, 'F2', 'Lados do galpão');
   sy -= 16;
@@ -441,8 +396,8 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   }
 
   cor(CINZA, false);
-  texto(42, 52, 9, 'F1', 'Esquema ilustrativo a partir da ficha de solicitação. Não é projeto: medidas e estrutura são confirmadas pelo engenheiro.');
-  texto(42, 38, 9, 'F1', `Gerado em ${new Date().toLocaleDateString('pt-BR')} pelo Renovar Sistema.`);
+  texto(42, 42, 9, 'F1', 'Esquema ilustrativo a partir da ficha de solicitação. Não é projeto: medidas e estrutura são confirmadas pelo engenheiro.');
+  texto(42, 28, 9, 'F1', `Gerado em ${new Date().toLocaleDateString('pt-BR')} pelo Renovar Sistema.`);
 
   const conteudo = ops.join('\n');
   const objetos = [

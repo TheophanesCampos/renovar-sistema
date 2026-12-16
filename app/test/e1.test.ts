@@ -8,7 +8,8 @@ import app from '../src/index';
 import { calcularDesconto, podeAcaoRevisao } from '../src/orcamento';
 import { ladosPendentes } from '../src/obra-base';
 import { resolverPermissoes } from '../src/permissoes';
-import { gerarResumoPdf } from '../src/resumo-pdf';
+import { gerarResumoPdf, LOGO_RENOVAR_SVG } from '../src/resumo-pdf';
+import { resumoDaFicha, svgPlanta, svgPortico } from '../public/previa/desenho.js';
 import type { Env } from '../src/types';
 
 // E1 (issue #2): link do cliente com sugestão revisável, arquivos por pasta
@@ -80,30 +81,65 @@ describe('regras puras da E1', () => {
     expect(ladosPendentes({})).toEqual(['frente', 'fundo', 'esquerda', 'direita']);
   });
 
-  it('PDF do resumo: planta/corte no padrão do site, com acentos e legenda', () => {
-    const pdf = gerarResumoPdf({
-      codigo: '2026-099',
-      dados: {
-        cliente: { nome: 'João Ribeiro' },
-        obra: { cidade: 'Eunápolis', terrenoLargura: 30, terrenoComprimento: 60 },
-        galpao: { largura: 20, comprimento: 40, peDireito: 7, telhado: { aguas: 2, inclinacaoPct: 20, telha: 'galvanizada' } },
-        adicionais: { mezanino: true },
-        mezanino: { tipo: 'parcial', de: 0, ate: 12 },
-        lados: {
-          frente: { divisa: false, alvenaria: 'blocos', portoes: [{ qtd: 1, largura: 5, altura: 5 }], beiral: 0, marquise: 1.5, platibanda: true, calha: true },
-          fundo: { divisa: true, alvenaria: 'blocos', portoes: [], beiral: 0, marquise: 0, platibanda: false, calha: true },
-          esquerda: { divisa: true, alvenaria: 'placas', portoes: [], beiral: 0.8, marquise: 0, platibanda: false, calha: true },
-          direita: { divisa: false, alvenaria: 'blocos', portoes: [], beiral: 0.8, marquise: 0, platibanda: false, calha: true },
-        },
+  it('desenho do galpão: viga pré-moldada maciça, sem treliça, fonte única prévia/PDF', () => {
+    const fichaUmaAgua = {
+      galpao: { largura: 20, comprimento: 40, peDireito: 7, telhado: { aguas: 1, inclinacaoPct: 20 } },
+      lados: {}, adicionais: {}, mezanino: { tipo: 'nao' },
+    };
+    const corte = svgPortico(resumoDaFicha(fichaUmaAgua));
+    // Viga maciça inclinada (polígono cheio), pilares com cálice/sapata,
+    // apoios lado baixo/alto, topo do cálice, inclinação e vão cotados.
+    expect(corte).toContain('class="d-tes"');
+    expect(corte).toContain('Apoio (lado baixo)');
+    expect(corte).toContain('Apoio (lado alto)');
+    expect(corte).toContain('Topo do cálice');
+    expect(corte).toContain('20,00 %');
+    expect(corte).toContain('1 × 20,00 m');
+    expect(corte).not.toMatch(/treli/i);
+    const corteDuas = svgPortico(resumoDaFicha({
+      ...fichaUmaAgua,
+      galpao: { ...fichaUmaAgua.galpao, telhado: { aguas: 2, inclinacaoPct: 20 } },
+    }));
+    expect(corteDuas).toContain('Apoio da viga');
+    expect(corteDuas.match(/class="d-tes"/g)).toHaveLength(2); // duas vigas maciças
+    const planta = svgPlanta(resumoDaFicha(fichaUmaAgua));
+    expect(planta).toContain('7 módulos de 5,71 m = 40,00 m · 8 pórticos');
+  });
+
+  it('PDF do resumo: planta/corte EXATAMENTE os da prévia, com acentos', () => {
+    const dados = {
+      cliente: { nome: 'João Ribeiro' },
+      obra: { cidade: 'Eunápolis', terrenoLargura: 30, terrenoComprimento: 60 },
+      galpao: { largura: 20, comprimento: 40, peDireito: 7, telhado: { aguas: 1, inclinacaoPct: 20, telha: 'galvanizada' } },
+      adicionais: { mezanino: true },
+      mezanino: { tipo: 'parcial', de: 0, ate: 12 },
+      lados: {
+        frente: { divisa: false, alvenaria: 'blocos', portoes: [{ qtd: 1, largura: 5, altura: 5 }], beiral: 0, marquise: 1.5, platibanda: true, calha: true },
+        fundo: { divisa: true, alvenaria: 'blocos', portoes: [], beiral: 0, marquise: 0, platibanda: false, calha: true },
+        esquerda: { divisa: true, alvenaria: 'placas', portoes: [], beiral: 0.8, marquise: 0, platibanda: false, calha: true },
+        direita: { divisa: false, alvenaria: 'blocos', portoes: [], beiral: 0.8, marquise: 0, platibanda: false, calha: true },
       },
-    });
+    };
+    const pdf = gerarResumoPdf({ codigo: '2026-099', dados });
     const texto = Buffer.from(pdf).toString('latin1');
     expect(texto.startsWith('%PDF-')).toBe(true);
-    for (const trecho of ['Planta', 'Corte', 'FUNDO', 'FRENTE', 'ESQUERDA', 'DIREITA', 'RUA', 'Legenda',
-      'Divisa', 'Portão', 'Beiral/marquise', 'Calha', 'Mezanino', 'Pé-direito 7 m', 'Vão 20 m',
+    for (const trecho of ['Planta - prévia geométrica', 'Corte - prévia geométrica',
       'Resumo da solicitação de orçamento', 'João Ribeiro', 'Eunápolis', 'Não é projeto']) {
       expect(texto).toContain(trecho);
     }
+    // Todo rótulo de texto da planta/corte da prévia aparece no PDF:
+    // é o mesmo desenho, da mesma fonte, não um esquema paralelo.
+    const resumo = resumoDaFicha(dados);
+    const rotulos = [svgPlanta(resumo), svgPortico(resumo)]
+      .flatMap((svg: string) => [...svg.matchAll(/<text[^>]*>([^<]+)<\/text>/g)].map((m) => m[1]));
+    expect(rotulos.length).toBeGreaterThan(15);
+    for (const rotulo of rotulos) expect(texto).toContain(rotulo.replace(/([()\\])/g, '\\$1'));
+    expect(texto).not.toMatch(/treli/i);
+  });
+
+  it('PDF traz a logotipo oficial da Renovar, idêntica ao arquivo', () => {
+    const oficial = readFileSync('public/logo/renovar-logo-dark.svg', 'utf8').trim();
+    expect(LOGO_RENOVAR_SVG).toBe(oficial);
   });
 });
 

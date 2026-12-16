@@ -1202,6 +1202,7 @@ async function mostrarObra(id,aba){
     <h1>${esc(o.codigo||'Sem número')} · ${esc(o.cliente||'Sem nome')}</h1>
     <p class="lead">${esc(o.cidade||'sem cidade')}${OBRA_DADOS.solicitacao?' · '+esc(ROT_SOL[OBRA_DADOS.solicitacao.status]||OBRA_DADOS.solicitacao.status):''}</p>
     <div class="note"><b>Próxima ação:</b> ${esc(OBRA_DADOS.proxima_acao)}</div>
+    ${temPerm('ficha.editar')?'<div style="margin:0 0 14px"><button type="button" class="btn pri" data-act="editar-solicitacao">Editar solicitação</button></div>':''}
     ${(OBRA_DADOS.lado_a_lado_pendente&&OBRA_DADOS.lado_a_lado_pendente.length)?`<div class="note" style="border-color:var(--accent)"><b>Pendência:</b> completar o Lado a lado da ficha (${OBRA_DADOS.lado_a_lado_pendente.map(l=>LN[l].toLowerCase()).join(', ')}). <button type="button" class="link" data-act="abrir-ficha">Abrir a ficha</button></div>`:''}
     ${abasHTML()}<div id="aba-conteudo"><p class="lead">Carregando…</p></div></main>`;
   window.scrollTo(0,0);
@@ -1232,7 +1233,7 @@ async function abaVisao(){
   </div>
   <div class="card"><h2>Resumo da solicitação</h2>
     <p class="hint" style="margin:0 0 10px">PDF com os dados da ficha e o esquema do galpão em planta e corte.</p>
-    <button type="button" class="btn pri full" data-act="baixar-pdf-obra">Baixar resumo em PDF</button></div>`;
+    <div class="sol-row">${temPerm('ficha.editar')?'<button type="button" class="btn pri" data-act="editar-solicitacao" style="flex:1">Editar solicitação</button>':''}<button type="button" class="btn${temPerm('ficha.editar')?'':' pri'} full" data-act="baixar-pdf-obra" style="flex:1">Baixar resumo em PDF</button></div></div>`;
   if(temPerm('cliente.link_gerar')){
     const links=(await api('GET','/api/v1/obras/'+OBRA+'/links-cliente').catch(()=>({links:[]}))).links;
     html+=`<div class="card"><h2>Link do cliente</h2>
@@ -1279,6 +1280,7 @@ function abaSolicitacao(){
     <p class="hint" style="margin:0 0 10px">Confirme o prazo desejado ou contraproponha. Ciência e início da elaboração são um clique só.</p>
     <div class="sol-row"><input type="date" id="ciencia-prazo" value="${esc(s.prazo_desejado||'')}" aria-label="Prazo combinado">
     <button type="button" class="btn pri" data-act="ciencia-obra" data-id="${esc(s.id)}">Dar ciência e elaborar</button></div></div>`:''}
+  ${temPerm('ficha.editar')?'<button type="button" class="btn pri full" data-act="editar-solicitacao" style="margin-bottom:8px">Editar solicitação</button>':''}
   <button type="button" class="btn full" data-act="abrir-ficha">Abrir o resumo da ficha</button>`;
 }
 
@@ -1415,6 +1417,7 @@ app.addEventListener('click',async e=>{
     if(act==='obra'){location.hash='#obra/'+a.dataset.id+'/visao'}
     else if(act==='aba-obra'){location.hash='#obra/'+OBRA+'/'+a.dataset.aba}
     else if(act==='abrir-ficha'){location.hash='#f/'+OBRA+'/resumo'}
+    else if(act==='editar-solicitacao'){location.hash='#f/'+OBRA}
     else if(act==='ciencia-obra'){
       await api('POST','/api/v1/solicitacoes/'+a.dataset.id+'/ciencia',{prazo_combinado:val('ciencia-prazo')||null});
       toast('Ciência registrada: em elaboração.');recarregarObra()}
