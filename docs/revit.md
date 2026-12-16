@@ -181,3 +181,10 @@ Todas as cotas em mm, Z absoluto (piso = 0).
 | `profundidadeBasePilar` (1,75) | cota da base | **ainda não lido**: constante −1750 |
 | `platibanda` por lado (`frente.platibanda`, `fundo.platibanda`) | pilares | **necessário se um lado tem platibanda e o outro não** (como na referência ADEVANIA); hoje só existe o global |
 | `cobertura.espacamentoMaxTercas` (1,85) | terças (etapa 5) | ainda não usado |
+
+### Regras de nível (decisão de 16/12/2026) **[D]**
+- Galpão sem pavimento intermediário na ficha: só `00-FUNDAÇÃO`, `01-PAV TERREO` e `COBERTURA` (= pé-direito). Com platibanda entra o nível `PLATIBANDA` (7835 no gabarito com viga; 7800 na referência). Ao rodar a ficha, os níveis são atualizados e os que sobram são excluídos (script `niveis.cs`). Mezanino fica para depois.
+- O pilar trava o nível superior sempre na `COBERTURA` (com deslocamento: console 0, ponta do lado com viga +740, ponta com platibanda +335), salvo pilar de mezanino (futuro).
+- Pilar de oitão é o `PILAR RETANGULAR` 30x30 normal, nunca o de platibanda; com platibanda ele morre no nível `PLATIBANDA`.
+- Todo pilar no eixo 2 (y = largura) gira 180° (inclui os pilares de ponta do lado com viga).
+- Tesouras e vigas inclinadas ficam no nível `COBERTURA` com deslocamentos 770 e 740, como no projeto de referência.
