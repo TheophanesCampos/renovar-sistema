@@ -96,7 +96,7 @@ Arquivo `schema/galpao-gabarito.json`. Primeira versão lida de arquivo local; a
 | 1 | Níveis e eixos | Cotas entre eixos iguais às do JSON |
 | 2 | Sapatas e cálices | Posição e cota corretas, sem avisos |
 | 3 | Pilares | Base em −1,75, pé-direito conferido, numeração P/S |
-| 4 | Tesouras e vigas de oitão | Apoios corretos, recuo de 15 cm, inclinação |
+| 4 | Tesouras e vigas de oitão | Apoios corretos, recuo de 15 cm, inclinação (feita em 16/12/2026) |
 | 5 | Terças | Hospedadas, beiral e intermediárias corretas |
 | 6 | Quantitativos | JSON com volume por família, contagem de peças, área de cobertura |
 | 7 | Comparação | Diferenças para o orçamento do gabarito explicadas |
@@ -160,3 +160,24 @@ Todas as cotas em mm, Z absoluto (piso = 0).
 - **Rotação:** o console sai para +Y local (balanço 350). Pilar no eixo 1 (y = 0) com rotação 0; no eixo 2 (y = largura) com rotação 180° (console para −Y, medido). Pilares sem console (oitão, lado com viga) ficam sem rotação.
 - Botão **Galpão** (eixos, sapatas e pilares num grupo de transação) testado pelo usuário em cópia limpa do template e conferido por leitura em 16/12/2026; etapa 3 aprovada.
 
+### Etapa 4 (tesouras e vigas de oitão), feita em 16/12/2026 na cópia do template **[R]**
+- Script `scripts/anteprojeto/tesouras.cs` (revit-claude, branch `anteprojeto`). Medido em `PROJ-PROD-ADEVANIA-10X30` e reproduzido na cópia, com leitura independente (geometria real, não a caixa, que na tesoura vem inflada).
+- **Tesoura** (`TESOURA DELTA H90 - SIMÉTRICA`, um nível): origem no centro do pórtico (x do eixo, y = largura/2), girada 90°, nível `02-PAV 02` com deslocamento = pé-direito + 770 − 3700 (cota 6770). **Vão (`PC_Comprimento`) = largura − 150** (tesoura termina a 75 do eixo do pilar, sobre o console). Se não existir tipo com esse vão, o script duplica o tipo mais próximo e cria `T <vão/10>` (ex.: `T 985`); a aba da tesoura acompanha (fórmula da família) e a geometria vai a 9850 de comprimento.
+- **Viga inclinada** (`VIGA INCLINADA COM DENTE` 15X60, um nível): cota da origem = pé-direito + 740; começa a 175 da linha do pilar de ponta (meia profundidade do pilar) e termina na face do pilar de oitão (`Horizontal` = largura/2 − 175 − 150); inclinação `i_input` = 0,2; em y = 0 gira 90°, em y = largura gira 270°. **Recuo decidido em 16/12/2026:** viga de 15 cm na metade interna do pilar (centro a 75 do eixo para dentro), a referência foi corrigida pelo usuário para isso.
+- **Pilares do lado com viga** (ajustados nesta etapa, pois a etapa 3 os fazia com 6000): sem platibanda, ponta com topo do corpo 6740 e intermediário 6740 + inclinação × Horizontal (7675 no gabarito); com platibanda, o topo da platibanda fica 160 acima do topo da viga no intermediário (7835 no gabarito, 7800 na referência) e a família sobe 1500 acima do corpo, então o corpo vai a esse topo − 1500.
+- **Limite:** viga inclinada só com 1 pilar intermediário no oitão (duas águas); outro número dá erro. Sem viga na ficha o script só cria tesouras (gabarito: 6, nos eixos A a F).
+- **Testes na cópia:** tesoura nos dois lados (6 tesouras); frente e fundo em viga (4 tesouras e 4 vigas); frente em viga e fundo em tesoura (5 e 2); frente e fundo em viga com platibanda. Todos sem avisos do Revit nas peças novas.
+- **Fora do escopo:** as vigas `VIGA RETANGULAR COM DENTE` 15x40 a 4400 (nível `VIGA OITÃO`) do projeto de referência não são geradas; entram se a ficha pedir.
+
+## 4.1 Campos do JSON usados pelo gerador (situação em 16/12/2026)
+| Campo | Usado em | Situação |
+|---|---|---|
+| `largura`, `vaosPorticos`, `peDireito` | eixos, sapatas, pilares, tesouras | lido |
+| `frente.apoio`, `fundo.apoio` (`tesoura` ou `viga...`) | pilares, tesouras e vigas | lido; frente = primeiro eixo, fundo = último |
+| `oitao.pilaresIntermediarios` | sapatas, pilares, vigas | lido; com viga só vale 1 |
+| `platibanda` (booleano) | pilares, alturas | lido; **global**: vale para todos os lados ao mesmo tempo |
+| `oitao.recuoViga` (0,15) | posição da viga | **ainda não lido**: o script usa 75 mm fixo; fórmula do centro a partir do eixo = recuo − profundidade do pilar/2 + largura da viga/2 |
+| `cobertura.inclinacaoPct` (20) | inclinação da viga | **ainda não lido**: o script usa 0,2 fixo |
+| `profundidadeBasePilar` (1,75) | cota da base | **ainda não lido**: constante −1750 |
+| `platibanda` por lado (`frente.platibanda`, `fundo.platibanda`) | pilares | **necessário se um lado tem platibanda e o outro não** (como na referência ADEVANIA); hoje só existe o global |
+| `cobertura.espacamentoMaxTercas` (1,85) | terças (etapa 5) | ainda não usado |
