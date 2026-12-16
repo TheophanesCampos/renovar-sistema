@@ -188,3 +188,8 @@ Todas as cotas em mm, Z absoluto (piso = 0).
 - Pilar de oitão é o `PILAR RETANGULAR` 30x30 normal, nunca o de platibanda; com platibanda ele morre no nível `PLATIBANDA`.
 - Todo pilar no eixo 2 (y = largura) gira 180° (inclui os pilares de ponta do lado com viga).
 - Tesouras e vigas inclinadas ficam no nível `COBERTURA` com deslocamentos 770 e 740, como no projeto de referência.
+
+### Ajustes do usuário na cópia (16/12/2026) **[D]**
+- Nomes dos níveis em sequência pelos que existem: `00-FUNDAÇÃO`, `01-PAV TERREO`, `02-COBERTURA`, `03-PLATIBANDA` (com pavimento intermediário no futuro, a numeração cresce). O gerador renomeia ao rodar.
+- O banzo superior da tesoura e o da viga inclinada têm a mesma cota: tesoura na cobertura +770; viga na cobertura +706, começando em y = 182 da linha do pilar de ponta (valores lidos da cópia corrigida pelo usuário).
+- Pilares de ponta do lado com viga: deslocamento superior +725 para casar com a viga. Com platibanda, a altura é ajustada pelo parâmetro de instância `Altura Platibanda` (nível PLATIBANDA − topo do corpo); o nível PLATIBANDA no gabarito fica em 7801 (topo da viga no intermediário 7641 + 160).
