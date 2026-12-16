@@ -1,12 +1,12 @@
 import { Hono } from 'hono';
 import { conectado, cifrar, criarState, emailDaConta, estadoValido, trocarCodigo, urlAutorizacao } from './drive';
-import { exigir } from './fichas';
+import { exigirPermissao } from './v1';
 import type { Env, Usuario } from './types';
 
 export const driveRotas = new Hono<{ Bindings: Env; Variables: { usuario: Usuario } }>();
 
 // Só o engenheiro liga o Drive (conta dele; o app só enxerga o que ele mesmo criar).
-driveRotas.use('*', exigir('engenheiro'));
+driveRotas.use('*', exigirPermissao('drive.gerenciar'));
 
 driveRotas.get('/status', async (c) => c.json({ conectado: !!(await conectado(c.env)), conta: (await conectado(c.env))?.conta ?? null }));
 

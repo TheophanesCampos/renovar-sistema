@@ -1,9 +1,20 @@
-export type Perfil = 'dono' | 'engenheiro' | 'encarregado';
+import type { Funcao, Permissao } from './permissoes';
+
+/** Antes era 'dono' | 'engenheiro' | 'encarregado'; dono virou diretor na E0. */
+export type Perfil = Funcao;
 
 export interface Usuario {
-  email: string;
+  email: string; // identidade real de quem entrou
   nome: string;
-  perfil: Perfil;
+  perfil: Perfil; // função efetiva (a atuada, no modo desenvolvedor)
+  telefone: string | null;
+  administrador: boolean;
+  permissoes: Permissao[];
+  /** Preenchido só quando o desenvolvedor está atuando como outra função. */
+  atuando_como: Funcao | null;
+  perfil_real: Perfil;
+  /** 'agente' quando a chamada veio por chave de serviço do agente de IA. */
+  ator_tipo: 'usuario' | 'agente';
 }
 
 export interface Env {
