@@ -3,9 +3,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import app from '../src/index';
 import {
-  calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor,
-  MODELO_PRECOS, validarQuantitativos, type PrecoTabela,
+  calcularDistancia, calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor,
+  embutirAcrescimo, INSUMOS_PADRAO, MODELO_PRECOS, naoIncluiDoEscopo, pesoPecasToneladas,
+  validarEntradaDistancia, validarQuantitativos, type PrecoTabela,
 } from '../src/motor-calculo';
+import { documentoValido, rotuloDocumento } from '../src/cliente-dados';
+import { montarBlocoFinal, TEXTOS_V1 } from '../src/motor-textos';
 import { gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx } from '../src/motor-planilha';
 import { podeUsarMotor } from '../src/motor';
 import { resolverPermissoes } from '../src/permissoes';
@@ -127,25 +130,27 @@ describe('cálculo do motor (regra pura)', () => {
       cliente: 'Cliente Exemplo', cidade: 'Eunápolis', codigoObra: '2026-010',
       variante: 'Padrão', revisaoRotulo: 'Rev. 00', dataEmissao: '2026-12-16T12:00:00.000Z',
       validadeDias: 15, largura: 20, comprimento: 40, peDireito: 6, areaM2: 800,
-      prazoDias: 90, pagamento: '30/60/90', condicoes: '',
+      prazoDias: 90, pagamento: '30/60/90', condicoes: '', naoInclui: ['piso', 'fechamento lateral', 'portões'],
     };
     const xlsx = Buffer.from(gerarPlanilhaValorXlsx(cab, r.itens)).toString('utf8');
     // Fiel às planilhas dele: cabeçalho, medidas, resumo e bloco final.
     for (const trecho of [
-      'PLANILHA ORÇAMENTÁRIA', 'CLIENTE: CLIENTE EXEMPLO', 'CPF/CNPJ:',
+      'PLANILHA ORÇAMENTÁRIA', 'CLIENTE: CLIENTE EXEMPLO',
       'CONTRATADO: RENOVAR PREMOLDADOS E CONSTRUÇÕES LTDA', 'LOCAL DA OBRA: EUNÁPOLIS/BA',
       'MEDIDAS DO GALPÃO', 'Galpão pré-moldado térreo - h=6.00m',
       'ÁREA DAS CONSTRUÇÕES', 'ÁREA DA COBERTURA', 'ESTRUTURA GERAL',
       'Fundação em terreno com resistência igual ou superior a 2.0 kgf/cm²',
       'VALOR TOTAL', 'RESUMO DOS VALORES', 'PREÇO TOTAL',
       'Condições', 'Prazo de entrega: 90 DIAS', 'Pagamentos: 30/60/90',
-      'Validade do orçamento: 15 dias', 'Obrigações do contratante',
+      'Validade do orçamento: 15 dias, até 31/12/2026', 'Não inclui:', 'Garantia de fabricação', 'Obrigações do contratante',
       'Obrigações do contratado:', 'Considerações importantes:',
       'No aguardo de um parecer favorável', 'Cordialmente,',
       'Eunápolis/BA,  16 de dezembro de 2026',
       'Rua Padre João Galberto, 365', 'renovarconstrutora@gmail.com', 'Aptos',
     ]) expect(xlsx).toContain(trecho);
     expect(xlsx).not.toMatch(/faixa|margem|tabela de pre/i);
+    expect(xlsx).not.toContain('CPF/CNPJ:'); // sem documento, sem rótulo vazio
+    expect(xlsx).not.toContain('CONTATO:');
     const pdf = Buffer.from(gerarPlanilhaValorPdf(cab, r.itens)).toString('latin1');
     expect(pdf.startsWith('%PDF-')).toBe(true);
     for (const trecho of [
@@ -155,6 +160,99 @@ describe('cálculo do motor (regra pura)', () => {
       'Eunápolis/BA,  16 de dezembro de 2026',
     ]) expect(pdf).toContain(trecho);
     expect(pdf).not.toMatch(/faixa|margem/i);
+  });
+});
+
+
+describe('pacote ficha→planilha + distância (regra pura)', () => {
+  it('CPF/CNPJ valida, formata e some sem documento', () => {
+    expect(documentoValido('529.982.247-25', 'fisica')).toBe(true);
+    expect(documentoValido('529.982.247-24', 'fisica')).toBe(false);
+    expect(documentoValido('11.222.333/0001-81', 'juridica')).toBe(true);
+    expect(documentoValido('11.222.333/0001-82', 'juridica')).toBe(false);
+    expect(rotuloDocumento('fisica', '52998224725')).toBe('CPF: 529.982.247-25');
+    expect(rotuloDocumento('fisica', '')).toBeNull();
+    expect(rotuloDocumento(null, null)).toBeNull();
+  });
+
+  it('distância incremental: Porto Seguro 62 km, 80 t, já incluso desconta', () => {
+    const q = validarQuantitativos({ areas: { projecao_m2: 1000 }, peso_total_t: 80 })!;
+    const entrada = validarEntradaDistancia({
+      distanciaKm: 62, jaInclusoCentavos: 200_000, pessoasEquipe: 6, diasMontagem: 10,
+      noitesFora: 0, viagensCarro: 10, empresaExigente: false,
+    })!;
+    const d = calcularDistancia(entrada, { ...INSUMOS_PADRAO, hospedagemCentavosPessoaNoite: 12_000 }, pesoPecasToneladas(q));
+    expect(d.viagensCaminhao).toBe(10);
+    // viagem: 250 + 62/3,5*8 + 62/4,5*8 = 501,94 → transporte 5.019,40
+    expect(d.custoPorViagemCentavos).toBe(50_194);
+    expect(d.transporteCentavos).toBe(501_940);
+    // equipe voltar todo dia: marmita 6*10*25=1.500 + carro 10*124/10*6,5=806
+    expect(d.equipeCentavos).toBe(230_600);
+    expect(d.segurancaCentavos).toBe(0);
+    expect(d.brutoCentavos).toBe(732_540);
+    expect(d.acrescimoCentavos).toBe(732_540 - 200_000);
+    expect(d.avisos.some((a) => a.includes('voltando todo dia'))).toBe(true);
+  });
+
+  it('aproveitamento menor gera viagem extra; hospedagem e segurança somam', () => {
+    const q = validarQuantitativos({ areas: { projecao_m2: 1000 }, peso_total_t: 80 })!;
+    const entrada = validarEntradaDistancia({
+      distanciaKm: 62, pessoasEquipe: 6, diasMontagem: 10, noitesFora: 9,
+      viagensCarro: 2, empresaExigente: true, diasTecnicoSeguranca: 10,
+    })!;
+    const insumos = { ...INSUMOS_PADRAO, aproveitamentoCargaPct: 90, hospedagemCentavosPessoaNoite: 12_000,
+      tecnicoSegurancaCentavosDia: 40_000, certificadosCentavos: 150_000, epiCentavosPessoa: 30_000, examesCentavosPessoa: 20_000 };
+    const d = calcularDistancia(entrada, insumos, pesoPecasToneladas(q));
+    expect(d.viagensCaminhao).toBe(12); // teto(80 / (8*0,9))
+    expect(d.segurancaCentavos).toBe((10 * 400 + 1500 + 6 * 500) * 100);
+    expect(d.equipeCentavos).toBeGreaterThan(6 * 9 * 120 * 100);
+    // já incluso maior que o bruto: acréscimo zero, com aviso
+    const d2 = calcularDistancia({ ...entrada, jaInclusoCentavos: 99_000_000 }, insumos, pesoPecasToneladas(q));
+    expect(d2.acrescimoCentavos).toBe(0);
+    expect(d2.avisos.some((a) => a.includes('Já incluso'))).toBe(true);
+  });
+
+  it('acréscimo embutido soma no total sem memória', () => {
+    const itens = [
+      { codigo: 'a', secao: 'S', descricao: 'A', unidade: 'm2' as const, quantidade: 100, preco_unit_centavos: 10_000, origem: 'tabela' as const, total_centavos: 1_000_000 },
+      { codigo: 'b', secao: 'S', descricao: 'B', unidade: 'm2' as const, quantidade: 100, preco_unit_centavos: 10_000, origem: 'tabela' as const, total_centavos: 1_000_000 },
+    ];
+    const novos = embutirAcrescimo(itens, 100_001);
+    expect(novos.reduce((s, i) => s + i.total_centavos, 0)).toBe(2_100_001);
+  });
+
+  it('não inclui automático; item especial manual sai da lista', () => {
+    const fichaSem = dadosFichaMotor({ adicionais: {}, lados: {} });
+    const lista = naoIncluiDoEscopo(fichaSem, [], false);
+    expect(lista).toContain('piso');
+    expect(lista).toContain('fechamento lateral');
+    expect(lista).toContain('muro de arrimo/contenção');
+    expect(lista).toContain('fundação especial (estacas)');
+    const comEspecial = naoIncluiDoEscopo(fichaSem, [
+      { codigo: 'manual', secao: 'S', descricao: 'Muro de arrimo', unidade: 'vb', quantidade: 1, preco_unit_centavos: 1, total_centavos: 1, origem: 'manual' as const },
+      { codigo: 'manual2', secao: 'S', descricao: 'Fundação especial em estacas', unidade: 'vb', quantidade: 1, preco_unit_centavos: 1, total_centavos: 1, origem: 'manual' as const },
+    ], false);
+    expect(comEspecial.some((x) => x.includes('arrimo'))).toBe(false);
+    expect(comEspecial.some((x) => x.includes('estacas'))).toBe(false);
+  });
+
+  it('interruptores e bloco final com garantia e CNO/INSS', () => {
+    const linhas = montarBlocoFinal(TEXTOS_V1, {
+      prazoDias: 90, pagamento: 'a combinar', validadeDias: 15,
+      validadeData: '31/12/2026', contratado: 'RENOVAR', naoInclui: ['piso'],
+      interruptores: { hospedagem: false, materiaisFundacao: true, canteiro: false, placa: false },
+    });
+    const texto = linhas.map((l) => l.texto).join('\n');
+    expect(texto).toContain('Não inclui: piso.');
+    expect(texto).toContain('mais tarde entre a assinatura do contrato e o pagamento inicial');
+    expect(texto).toContain('Pagamentos: a combinar');
+    expect(texto).toContain('15 dias, até 31/12/2026');
+    expect(texto).toContain('CNO');
+    expect(texto).toContain('Garantia de fabricação');
+    expect(texto).not.toContain('Fornecer hospedagem');
+    expect(texto).not.toContain('Canteiro de obras');
+    expect(texto).not.toContain('placa de publicidade');
+    expect(texto).toContain('Fornecer materiais');
   });
 });
 
@@ -276,7 +374,42 @@ describe('motor de ponta a ponta + fronteira no servidor', () => {
       expect((await chamar('POST', '/api/v1/obras/obra-motor/motor/calcular', {}, funcao)).status).toBe(403);
       expect((await chamar('GET', `/api/v1/motor/orcamentos/${calculoId}/planilha.xlsx`, undefined, funcao)).status).toBe(403);
       expect((await chamar('GET', `/api/v1/motor/orcamentos/${calculoId}/planilha.pdf`, undefined, funcao)).status).toBe(403);
+      expect((await chamar('GET', '/api/v1/motor/insumos', undefined, funcao)).status).toBe(403);
+      expect((await chamar('PUT', '/api/v1/motor/insumos', { insumos: {} }, funcao)).status).toBe(403);
+      expect((await chamar('GET', '/api/v1/motor/textos', undefined, funcao)).status).toBe(403);
+      expect((await chamar('PUT', '/api/v1/motor/textos', { textos: {} }, funcao)).status).toBe(403);
     }
+  });
+
+
+  it('insumos/textos versionados e cálculo com distância embutida', async () => {
+    const ins = await chamar('GET', '/api/v1/motor/insumos', undefined, 'engenheiro');
+    expect(ins.status).toBe(200);
+    expect(ins.corpo.insumos.capacidadeCaminhaoT).toBe(8);
+    const salvo = await chamar('PUT', '/api/v1/motor/insumos',
+      { insumos: { ...ins.corpo.insumos, responsavelTecnico: 'Engenheiro Exemplo (teste)', creaResponsavel: '000000/D-BA (teste)' } }, 'engenheiro');
+    expect(salvo.status).toBe(201);
+    expect(salvo.corpo.versao).toBe(ins.corpo.versao + 1);
+    const txt = await chamar('GET', '/api/v1/motor/textos', undefined, 'engenheiro');
+    expect(txt.status).toBe(200);
+    const calc = await chamar('POST', '/api/v1/obras/obra-motor/motor/calcular', {
+      tabela_id: tabelaId, quantitativo_id: quantId, prazo_dias: 90, pagamento: 'a combinar',
+      validade_dias: 15,
+      itens_manuais: [{ descricao: 'Muro de arrimo', unidade: 'vb', quantidade: 1, preco: 30000 }],
+      distancia: { distanciaKm: 62, pesoPecasT: 80, jaInclusoCentavos: 200_000,
+        pessoasEquipe: 6, diasMontagem: 10, noitesFora: 0, viagensCarro: 10, empresaExigente: false },
+      interruptores: { hospedagem: false, materiaisFundacao: true, canteiro: true, placa: true },
+    }, 'engenheiro');
+    expect(calc.status).toBe(201);
+    expect(calc.corpo.distancia.viagensCaminhao).toBe(10);
+    expect(calc.corpo.distancia.acrescimoCentavos).toBeGreaterThan(0);
+    expect(calc.corpo.nao_inclui.some((x: string) => x.includes('arrimo'))).toBe(false);
+    const xlsx = await chamar('GET', `/api/v1/motor/orcamentos/${calc.corpo.id}/planilha.xlsx`, undefined, 'engenheiro');
+    expect(xlsx.status).toBe(200);
+    expect(xlsx.texto).toContain('Muro de arrimo');
+    expect(xlsx.texto).toContain('Não inclui:');
+    expect(xlsx.texto).not.toMatch(/acréscimo|viagens|motorista|marmita/i);
+    expect(xlsx.texto).toContain('Responsável técnico: Engenheiro Exemplo (teste)');
   });
 
   it('exportação geral do diretor não traz tabelas do motor', async () => {

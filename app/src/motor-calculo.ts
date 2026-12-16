@@ -73,6 +73,7 @@ export interface Quantitativos {
   volumes: { baldrame_m3?: number | null };
   pecas: PecaQuantitativo[];
   itens: ItemQuantitativo[];
+  peso_total_t?: number | null; // peso das peças p/ transporte (Revit ou manual)
   avisos: string[];
   // Contrato v1.1 (decisões de 16/12/2026): campos aceitos quando vierem,
   // nunca exigidos. esquerda = de quem olha da rua; pé-direito = início do
@@ -157,6 +158,7 @@ export function validarQuantitativos(corpo: unknown): Quantitativos | null {
     volumes: { baldrame_m3: numPos(volBrutos.baldrame_m3, 100_000) },
     pecas,
     itens,
+    peso_total_t: numPos(b.peso_total_t ?? b.pesoTotalT, 100_000),
     avisos: Array.isArray(b.avisos) ? b.avisos.map((a) => texto(a, 500)).filter(Boolean).slice(0, 50) : [],
     tecnico: (() => {
       const t = obj(b.tecnico);
@@ -381,4 +383,257 @@ export const brl = (centavos: number): string =>
 export function resumoPublico(r: ResultadoMotor, varianteNome: string): string {
   const linhas = r.secoes.map((s) => `${s.secao}: ${brl(s.total_centavos)}`);
   return `Variante "${varianteNome}". ${linhas.join(' · ')}. Total ${brl(r.total_centavos)}${r.area_m2 ? ` para ${String(r.area_m2).replace('.', ',')} m²` : ''}. Planilha com valor em anexo; anteprojeto conforme solicitação.`;
+}
+
+// ---------- Insumos e custo de distância (só engenheiro) ----------
+// Preço padrão Eunápolis já inclui fabricação, entrega e montagem LOCAL.
+// Outra cidade entra só como ACRÉSCIMO incremental, descontando o campo
+// "já incluso no preço padrão" para não cobrar duas vezes. O acréscimo é
+// embutido no preço final (distribuído nos itens); a memória (viagens,
+// diesel, equipe, segurança) nunca vai para a planilha com valor.
+
+export interface InsumosMotor {
+  capacidadeCaminhaoT: number;
+  aproveitamentoCargaPct: number; // peça longa/volume pode gerar viagem extra
+  motoristaPorViagemCentavos: number;
+  dieselCentavosLitro: number;
+  consumoIdaCarregadoKmL: number;
+  consumoVoltaVazioKmL: number;
+  desgasteCentavosKm: number;
+  pedagioPorViagemCentavos: number;
+  marmitaCentavos: number;
+  refeicoesPorDia: number;
+  hospedagemCentavosPessoaNoite: number;
+  carroConsumoKmL: number;
+  carroCombustivelCentavosLitro: number;
+  carroAluguelCentavosDia: number;
+  tecnicoSegurancaCentavosDia: number;
+  certificadosCentavos: number;
+  epiCentavosPessoa: number;
+  examesCentavosPessoa: number;
+  responsavelTecnico: string;
+  creaResponsavel: string;
+}
+
+export const INSUMOS_PADRAO: InsumosMotor = {
+  capacidadeCaminhaoT: 8,
+  aproveitamentoCargaPct: 100,
+  motoristaPorViagemCentavos: 25_000, // R$ 250/viagem (número dele)
+  dieselCentavosLitro: 800,           // R$ 8/l (número dele)
+  consumoIdaCarregadoKmL: 3.5,        // toco carregado 3,5–5,0; ANTT 3,95
+  consumoVoltaVazioKmL: 4.5,
+  desgasteCentavosKm: 0,
+  pedagioPorViagemCentavos: 0,
+  marmitaCentavos: 2_500,
+  refeicoesPorDia: 1,
+  hospedagemCentavosPessoaNoite: 0,   // 0 = equipe volta todo dia
+  carroConsumoKmL: 10,
+  carroCombustivelCentavosLitro: 650,
+  carroAluguelCentavosDia: 0,
+  tecnicoSegurancaCentavosDia: 0,
+  certificadosCentavos: 0,
+  epiCentavosPessoa: 0,
+  examesCentavosPessoa: 0,
+  responsavelTecnico: '',
+  creaResponsavel: '',
+};
+
+export function validarInsumos(v: unknown, base: InsumosMotor = INSUMOS_PADRAO): InsumosMotor {
+  const o = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
+  const n = (k: keyof InsumosMotor, min: number, max: number): number => {
+    const valor = Number(o[k]);
+    return Number.isFinite(valor) && valor >= min && valor <= max ? valor : (base[k] as number);
+  };
+  const cent = (k: keyof InsumosMotor): number => Math.round(n(k, 0, 100_000_000));
+  return {
+    capacidadeCaminhaoT: n('capacidadeCaminhaoT', 0.1, 100),
+    aproveitamentoCargaPct: n('aproveitamentoCargaPct', 1, 100),
+    motoristaPorViagemCentavos: cent('motoristaPorViagemCentavos'),
+    dieselCentavosLitro: cent('dieselCentavosLitro'),
+    consumoIdaCarregadoKmL: n('consumoIdaCarregadoKmL', 0.1, 30),
+    consumoVoltaVazioKmL: n('consumoVoltaVazioKmL', 0.1, 30),
+    desgasteCentavosKm: cent('desgasteCentavosKm'),
+    pedagioPorViagemCentavos: cent('pedagioPorViagemCentavos'),
+    marmitaCentavos: cent('marmitaCentavos'),
+    refeicoesPorDia: n('refeicoesPorDia', 0, 4),
+    hospedagemCentavosPessoaNoite: cent('hospedagemCentavosPessoaNoite'),
+    carroConsumoKmL: n('carroConsumoKmL', 0.1, 40),
+    carroCombustivelCentavosLitro: cent('carroCombustivelCentavosLitro'),
+    carroAluguelCentavosDia: cent('carroAluguelCentavosDia'),
+    tecnicoSegurancaCentavosDia: cent('tecnicoSegurancaCentavosDia'),
+    certificadosCentavos: cent('certificadosCentavos'),
+    epiCentavosPessoa: cent('epiCentavosPessoa'),
+    examesCentavosPessoa: cent('examesCentavosPessoa'),
+    responsavelTecnico: String(o.responsavelTecnico ?? base.responsavelTecnico).trim().slice(0, 160),
+    creaResponsavel: String(o.creaResponsavel ?? base.creaResponsavel).trim().slice(0, 80),
+  };
+}
+
+export interface EntradaDistancia {
+  distanciaKm: number | null;      // só ida, fábrica -> obra; editável
+  pesoPecasT: number | null;       // dos quantitativos ou manual
+  jaInclusoCentavos: number;       // já cobrado no preço padrão Eunápolis
+  pessoasEquipe: number;
+  diasMontagem: number;
+  noitesFora: number;              // 0 = volta todo dia
+  viagensCarro: number | null;     // null = 1 por dia de montagem
+  empresaExigente: boolean;
+  diasTecnicoSeguranca: number | null; // null = dias de montagem
+}
+
+export interface ResultadoDistancia {
+  distanciaKm: number;
+  pesoPecasT: number;
+  viagensCaminhao: number;
+  custoPorViagemCentavos: number;
+  transporteCentavos: number;
+  equipeCentavos: number;
+  segurancaCentavos: number;
+  brutoCentavos: number;
+  jaInclusoCentavos: number;
+  acrescimoCentavos: number; // o que embute no preço, sem aparecer
+  avisos: string[];
+}
+
+const numOu = (v: unknown, padrao: number, min = 0, max = 1_000_000): number => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? n : padrao;
+};
+
+export function validarEntradaDistancia(v: unknown): EntradaDistancia {
+  const o = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
+  const opcional = (k: string, max: number): number | null => {
+    if (o[k] == null || o[k] === '') return null;
+    const n = Number(o[k]);
+    return Number.isFinite(n) && n >= 0 && n <= max ? n : null;
+  };
+  return {
+    distanciaKm: opcional('distanciaKm', 5000),
+    pesoPecasT: opcional('pesoPecasT', 100_000),
+    jaInclusoCentavos: Math.round(numOu(o.jaInclusoCentavos, 0, 0, 1_000_000_000)),
+    pessoasEquipe: Math.round(numOu(o.pessoasEquipe, 0, 0, 200)),
+    diasMontagem: Math.round(numOu(o.diasMontagem, 0, 0, 730)),
+    noitesFora: Math.round(numOu(o.noitesFora, 0, 0, 730)),
+    viagensCarro: opcional('viagensCarro', 1000),
+    empresaExigente: o.empresaExigente === true,
+    diasTecnicoSeguranca: opcional('diasTecnicoSeguranca', 730),
+  };
+}
+
+/** Peso das peças: quantitativo explícito ou volume de concreto x 2,5 t/m³. */
+export function pesoPecasToneladas(q: Quantitativos): number | null {
+  const explicito = (q as unknown as { peso_total_t?: number | null }).peso_total_t;
+  if (explicito && explicito > 0) return explicito;
+  const volume = q.pecas.reduce((s, p) => s + (p.volume_m3 ?? 0), 0)
+    + (q.volumes.baldrame_m3 ?? 0);
+  return volume > 0 ? Math.round(volume * 2.5 * 100) / 100 : null;
+}
+
+/**
+ * Custo de distância INCREMENTAL sobre o preço padrão Eunápolis.
+ * Sem distância ou sem peso, acréscimo zero com aviso (nunca inventa).
+ */
+export function calcularDistancia(
+  entrada: EntradaDistancia,
+  insumos: InsumosMotor,
+  pesoDosQuantitativos: number | null,
+): ResultadoDistancia {
+  const avisos: string[] = [];
+  const distanciaKm = entrada.distanciaKm ?? 0;
+  const pesoPecasT = entrada.pesoPecasT ?? pesoDosQuantitativos ?? 0;
+  if (!entrada.distanciaKm) avisos.push('Distância não informada: custo de distância fora do preço. Informe os km de ida para embutir.');
+  if (entrada.distanciaKm && !pesoPecasT) avisos.push('Sem peso das peças (quantitativos sem volume/peso): transporte não calculado.');
+  if (entrada.pesoPecasT && pesoDosQuantitativos
+    && Math.abs(entrada.pesoPecasT - pesoDosQuantitativos) / pesoDosQuantitativos > 0.1) {
+    avisos.push(`Peso manual (${entrada.pesoPecasT} t) difere do anteprojeto (${pesoDosQuantitativos} t). Conferir.`);
+  }
+  const capacidadeUtil = insumos.capacidadeCaminhaoT * (insumos.aproveitamentoCargaPct / 100);
+  const viagensCaminhao = distanciaKm > 0 && pesoPecasT > 0 && capacidadeUtil > 0
+    ? Math.ceil(pesoPecasT / capacidadeUtil) : 0;
+  if (viagensCaminhao && insumos.aproveitamentoCargaPct < 100) {
+    avisos.push(`Aproveitamento de ${insumos.aproveitamentoCargaPct}% da carga: ${viagensCaminhao} viagens (peça longa/volume pode gerar viagem extra).`);
+  }
+  const custoPorViagemCentavos = Math.round(
+    insumos.motoristaPorViagemCentavos
+    + (distanciaKm / insumos.consumoIdaCarregadoKmL) * insumos.dieselCentavosLitro
+    + (distanciaKm / insumos.consumoVoltaVazioKmL) * insumos.dieselCentavosLitro
+    + 2 * distanciaKm * insumos.desgasteCentavosKm
+    + insumos.pedagioPorViagemCentavos,
+  );
+  const transporteCentavos = viagensCaminhao * custoPorViagemCentavos;
+
+  const viagensCarro = entrada.viagensCarro ?? entrada.diasMontagem;
+  const equipeCentavos = distanciaKm > 0 ? Math.round(
+    entrada.pessoasEquipe * entrada.diasMontagem * insumos.refeicoesPorDia * insumos.marmitaCentavos
+    + entrada.pessoasEquipe * entrada.noitesFora * insumos.hospedagemCentavosPessoaNoite
+    + viagensCarro * 2 * distanciaKm / insumos.carroConsumoKmL * insumos.carroCombustivelCentavosLitro
+    + entrada.diasMontagem * insumos.carroAluguelCentavosDia,
+  ) : 0;
+  if (distanciaKm > 0 && entrada.diasMontagem > 0 && entrada.noitesFora === 0
+    && insumos.hospedagemCentavosPessoaNoite > 0) {
+    avisos.push('Equipe voltando todo dia (sem hospedagem). Se dormir fora, informe as noites.');
+  }
+
+  const diasTecnico = entrada.diasTecnicoSeguranca ?? entrada.diasMontagem;
+  const segurancaCentavos = entrada.empresaExigente ? Math.round(
+    diasTecnico * insumos.tecnicoSegurancaCentavosDia
+    + insumos.certificadosCentavos
+    + entrada.pessoasEquipe * (insumos.epiCentavosPessoa + insumos.examesCentavosPessoa),
+  ) : 0;
+
+  const brutoCentavos = transporteCentavos + equipeCentavos + segurancaCentavos;
+  const acrescimoCentavos = Math.max(brutoCentavos - entrada.jaInclusoCentavos, 0);
+  if (entrada.jaInclusoCentavos > brutoCentavos && brutoCentavos > 0) {
+    avisos.push('Já incluso no preço padrão maior que o custo de distância: acréscimo zero, sem desconto automático.');
+  }
+  return {
+    distanciaKm, pesoPecasT, viagensCaminhao, custoPorViagemCentavos,
+    transporteCentavos, equipeCentavos, segurancaCentavos, brutoCentavos,
+    jaInclusoCentavos: entrada.jaInclusoCentavos, acrescimoCentavos, avisos,
+  };
+}
+
+/**
+ * Embute o acréscimo de distância nos itens públicos, proporcional ao
+ * valor de cada um (frete embutido no preço, como é regra da Renovar).
+ * A planilha soma o total final sem mostrar a memória.
+ */
+export function embutirAcrescimo(itens: ItemCalculado[], acrescimoCentavos: number): ItemCalculado[] {
+  if (!acrescimoCentavos || !itens.length) return itens;
+  const total = itens.reduce((s, i) => s + i.total_centavos, 0);
+  if (total <= 0) return itens;
+  let distribuido = 0;
+  return itens.map((item, idx) => {
+    const parte = idx === itens.length - 1
+      ? acrescimoCentavos - distribuido
+      : Math.round(acrescimoCentavos * item.total_centavos / total);
+    distribuido += parte;
+    const novoTotal = item.total_centavos + parte;
+    return {
+      ...item,
+      total_centavos: novoTotal,
+      preco_unit_centavos: item.quantidade > 0 ? Math.round(novoTotal / item.quantidade) : item.preco_unit_centavos,
+    };
+  });
+}
+
+/** Bloco "Não inclui" gerado do escopo marcado na ficha + itens vendidos. */
+export function naoIncluiDoEscopo(ficha: DadosFichaMotor, itens: ItemCalculado[], captacaoAgua: boolean | null): string[] {
+  const codigos = new Set(itens.map((i) => i.codigo));
+  const fora: string[] = [];
+  if (!ficha.adicionais.piso && !codigos.has('piso_m2')) fora.push('piso');
+  if (!codigos.has('fechamento_m2')) fora.push('fechamento lateral');
+  if (!ficha.adicionais.baldrame && !codigos.has('baldrame_m3')) fora.push('vigas baldrames');
+  if (!ficha.adicionais.marquise && !codigos.has('marquise_m2')) fora.push('marquise');
+  if (!ficha.adicionais.anexo && !codigos.has('anexo_m2')) fora.push('anexo');
+  if (!ficha.adicionais.mezanino && !codigos.has('laje_m2')) fora.push('mezanino/laje');
+  if (captacaoAgua !== true && !codigos.has('captacao_vb')) fora.push('captação de águas pluviais');
+  fora.push('terraplanagem/aterro');
+  // Itens especiais (muro de arrimo, fundação em estaca) entram na elaboração
+  // como item manual/verba: se já estão no orçamento, saem do "não inclui".
+  const textosItens = itens.map((i) => `${i.codigo} ${i.descricao}`.toLowerCase()).join(' ');
+  if (!/muro|arrimo|conten/.test(textosItens)) fora.push('muro de arrimo/contenção');
+  if (!/estaca|fundação especial|fundacao especial/.test(textosItens)) fora.push('fundação especial (estacas)');
+  fora.push('portões e instalações não listados nos itens');
+  return fora;
 }

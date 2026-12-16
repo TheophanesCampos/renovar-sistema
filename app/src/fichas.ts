@@ -4,6 +4,7 @@ import { conectado, sincronizarPasta } from './drive';
 import type { Env, Usuario } from './types';
 import { gerarSolicitacaoDaFicha, prazoDesejadoDaFicha, validarNovaFicha } from './solicitacoes';
 import { exigirPermissao } from './v1';
+import { documentoMascarado, documentoValido, ehTipoPessoa } from './cliente-dados';
 
 type Vars = { usuario: Usuario };
 type Ctx = { Bindings: Env; Variables: Vars };
@@ -127,9 +128,22 @@ fichas.put('/:id', exigirPermissao('ficha.editar'), async (c) => {
   }
 
   const corpo = await c.req.json<{ versao?: unknown; dados?: unknown }>().catch(() => null);
-  const d = corpo?.dados as { cliente?: { nome?: unknown }; obra?: { cidade?: unknown } } | undefined;
+  const d = corpo?.dados as {
+    cliente?: { nome?: unknown; tipoPessoa?: unknown; documento?: unknown };
+    obra?: { cidade?: unknown };
+  } | undefined;
   if (!corpo || typeof corpo.versao !== 'number' || !d || typeof d !== 'object' || Array.isArray(d)) {
     return c.json({ erro: 'corpo inválido' }, 400);
+  }
+  // Pessoa física/jurídica: caixinha na ficha, fácil de trocar até o
+  // contrato amarrar. Documento opcional; se informado, precisa ser válido.
+  const tipoPessoa = d.cliente?.tipoPessoa;
+  if (tipoPessoa != null && tipoPessoa !== '' && !ehTipoPessoa(tipoPessoa)) {
+    return c.json({ erro: 'tipo de pessoa deve ser física ou jurídica' }, 400);
+  }
+  const documento = String(d.cliente?.documento ?? '').trim();
+  if (documento && !documentoValido(documento, tipoPessoa)) {
+    return c.json({ erro: tipoPessoa === 'juridica' ? 'CNPJ inválido' : tipoPessoa === 'fisica' ? 'CPF inválido' : 'CPF/CNPJ inválido' }, 400);
   }
   const texto = JSON.stringify(d);
   if (new TextEncoder().encode(texto).length > MAX_DADOS) return c.json({ erro: 'ficha grande demais' }, 413);
@@ -153,6 +167,21 @@ fichas.put('/:id', exigirPermissao('ficha.editar'), async (c) => {
     const atual = await carregar(c, l.id);
     return c.json({ erro: 'conflito', versao: atual?.versao }, 409);
   }
+
+  // Troca de pessoa/documento fica no histórico (sem documento inteiro):
+  // orçamento pode nascer PF e o contrato sair PJ, sem perder a trilha.
+  try {
+    const antes = JSON.parse(l.dados)?.cliente ?? {};
+    const tipoAntes = antes.tipoPessoa ?? null;
+    const docAntes = String(antes.documento ?? '').trim();
+    if ((tipoAntes ?? '') !== (tipoPessoa ?? '') || docAntes !== documento) {
+      await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
+        .bind(l.id, u.email, agora,
+          `alterou contratante: ${tipoAntes ?? 'sem tipo'} -> ${tipoPessoa ?? 'sem tipo'}`
+          + (documento ? `, documento ${documentoMascarado(documento)}` : ', sem documento'))
+        .run();
+    }
+  } catch { /* ficha antiga sem JSON válido não trava a edição */ }
 
   // Depois do envio, a alteração fica registrada (no máximo uma vez a cada 10 minutos por pessoa).
   if (l.status !== 'rascunho') {

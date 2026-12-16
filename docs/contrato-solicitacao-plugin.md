@@ -1,11 +1,33 @@
 # Contrato solicitação ↔ plugin Revit
 
-Versão atual do contrato: **1.0** (`schema/solicitacao.schema.json`).
+Versão atual do contrato: **1.1** (exportações 1.0 antigas continuam válidas; campo novo é opcional) (`schema/solicitacao.schema.json`).
 Este documento é a fonte da verdade entre o renovar-sistema (quem produz o
 JSON) e o plugin do Revit (quem consome para gerar o anteprojeto). Ele nasce
 compatível com `schema/galpao-gabarito.json` (0.1) e `schema/ficha.exemplo.json`
 (0.2): o bloco `tecnico` da exportação tem os mesmos nomes e significados do
 gabarito, para o plugin não redigitar nada.
+
+## Registro de decisões — sugestões do agente do plugin (16/12/2026)
+
+Decidido por Theophanes em 16/12/2026, sobre as sugestões que o Claude
+(agente do plugin Revit) inseriu no repositório. Vale para os dois lados;
+o briefing copiável no fim deste documento já reflete tudo isto:
+
+- **Esquerda = de quem olha da rua para o galpão** (validado com galpão
+  assimétrico: platibanda/divisa só na esquerda, portão só na direita).
+- **Pórtico até 7,20 m**: vãos dos pórticos no máximo 7,20 m.
+- **Contrato v1.1** (campo novo opcional, sem quebrar a 1.0):
+  `caimentoUmaAgua` (sentido do caimento em uma água),
+  `tecnico.secoesPilares` e `tecnico.fundacao` (fundação/solo).
+- **Afastamentos na ficha**: `obra.afastamentos` opcionais e puláveis,
+  sem travar a solicitação.
+- **Pé-direito = início do console**: do piso acabado até o início do
+  console na lateral, não até a cumeeira.
+- **Bloco técnico do engenheiro** na ficha: vãos editáveis, seções e
+  fundação/solo, com avisos (vão > 7,20 m, soma ≠ comprimento, pilar
+  caindo em portão).
+- **`tecnico.obsGerador` recusado**: não existe; observação vai em
+  `observacoes`/`tecnico.observacoes`.
 
 ## Como obter o JSON
 
@@ -14,7 +36,9 @@ gabarito, para o plugin não redigitar nada.
   `ficha.ver`; diretor e engenheiro sim, encarregado não). Responde
   `application/json` com download `solicitacao-<codigo>.json`.
 - Exemplos prontos em `schema/fixtures/`: `galpao-simples.json`,
-  `mezanino-parcial-marquise.json`, `obra-em-andamento.json`.
+  `mezanino-parcial-marquise.json`, `obra-em-andamento.json` (1.0) e
+  `uma-agua-assimetrico-v1.1.json` (1.1: uma água, platibanda/divisa só na
+  esquerda, portão só na direita — caso assimétrico de referência).
 
 ## Unidades e convenções geométricas
 
@@ -25,8 +49,12 @@ gabarito, para o plugin não redigitar nada.
 - **Origem e eixos**: origem no canto **frente-esquerda** da projeção do
   galpão, no nível do piso acabado. Eixo X = largura (esquerda → direita,
   visto da frente), eixo Y = comprimento (frente → fundo), eixo Z = altura.
-- **Frente/fundo/esquerda/direita**: vistos de fora, olhando a fachada
-  principal (frente). Esquerda/direita são as laterais de quem olha a frente.
+- **Frente/fundo/esquerda/direita**: esquerda é a de quem olha **da rua
+  para o galpão** (decisão de Theophanes, 16/12/2026); direita é a oposta.
+  Vale para lados, afastamentos, caimento, platibanda, portões e para a
+  planta/corte da prévia: na planta (frente/rua à esquerda do desenho) a
+  esquerda fica em cima; no corte (visto da frente) a esquerda fica à
+  esquerda do desenho.
   `lados.frente` e `lados.fundo` são os oitões (largura); `lados.esquerda` e
   `lados.direita` são as laterais longas (comprimento).
 - **Largura × comprimento**: `galpao.largura` é o vão transversal (oitão a
@@ -37,9 +65,14 @@ gabarito, para o plugin não redigitar nada.
   console da tesoura na lateral (decidido em `docs/revit.md`), **não** até a
   cumeeira. A cumeeira sai da inclinação.
 - **Cobertura**: `aguas: 2` = duas águas com cumeeira no centro da largura;
-  `aguas: 1` = uma água descendo da esquerda para a direita (visto da
-  frente), salvo observação em `tecnico.observacoes`. `inclinacaoPct` é a
-  inclinação de cada água.
+  `aguas: 1` = uma água com sentido em `caimentoUmaAgua` (1.1, em
+  `galpao.telhado` e espelhado em `tecnico.cobertura`):
+  `esquerda_para_direita` = lado alto na esquerda, água cai para a direita;
+  `direita_para_esquerda` = o contrário. `null` = não informado (pergunte ou
+  use o padrão avisando). Exportação **1.0 sem o campo** valia
+  esquerda→direita. `inclinacaoPct` é a inclinação de cada água. O
+  pé-direito é o início do console no lado baixo; o lado alto sobe
+  `largura × inclinação`.
 - **Mezanino**: `adicionais.mezanino.tipo` = `nao` | `total` | `parcial`.
   No parcial, `de`/`ate` são distâncias em metros **a partir da frente**
   (eixo Y), faixa de largura cheia. `total` cobre todo o comprimento
@@ -64,8 +97,19 @@ gabarito, para o plugin não redigitar nada.
   fora); `alvenaria` = altura/material livre em texto quando preenchido;
   `telha: {tipo, de, ate}` = fechamento em telha da cota `de` até a cota
   `ate` (metros a partir do piso); `platibanda`/`calha` booleanos por lado.
-- **Bloco técnico** (compatível com o gabarito 0.1): `vaosPorticos` (lista de
-  vãos frente → fundo), `profundidadeBasePilar` (cota da base do pilar abaixo
+- **Afastamentos** (1.1): `obra.afastamentos.{frente,fundo,esquerda,direita}`
+  em metros, da face do galpão até a divisa do terreno. Opcionais e
+  puláveis na ficha: `null` = não informado, nunca zero presumido.
+- **Bloco técnico** (compatível com o gabarito 0.1; editado pelo engenheiro
+  na ficha, vãos editáveis): `vaosPorticos` (lista de vãos frente → fundo,
+  **cada vão até 7,20 m**; vazio na ficha = divisão derivada em módulos de
+  até 7,20 m), `secoesPilares.{lateral,oitao,intermediario}` (1.1:
+  `{largura, profundidade}` em metros — largura paralela à largura do
+  galpão (X), profundidade paralela ao comprimento (Y); `null` = a
+  dimensionar), `fundacao` (1.1: `tipo` `sapata|bloco|estaca|radier`,
+  `solo {tipo, descricao, resistenciaAdmissivelKpa, nivelAguaProfundidade}`,
+  `sapata {largura, comprimento, altura}`, `caliceAltura`; tudo opcional,
+  `null` = não informado), `profundidadeBasePilar` (cota da base do pilar abaixo
   do piso), `cobertura.espacamentoMaxTercas`, `frente.apoio`/`fundo.apoio`
   (`tesoura` | `viga` | `portico`; `viga` = viga inclinada de oitão, frente =
   primeiro eixo, fundo = último), `oitao.pilaresIntermediarios` (quantidade
@@ -75,7 +119,7 @@ gabarito, para o plugin não redigitar nada.
   `docs/revit.md` §4.1), `platibanda` global (true se algum lado tem; o
   detalhe por lado vai em `lados.<lado>.platibanda`, para o caso de um lado
   com e outro sem). Quando a ficha não traz esses
-  valores, a exportação deriva/padroniza (vãos iguais de até ~7 m,
+  valores, a exportação deriva/padroniza (vãos iguais de até 7,20 m,
   inclinação 20%, apoio `tesoura`, base 1,75 m, terças 1,85 m, 1 pilar
   intermediário, recuo 0,15 m — os mesmos do gabarito) e marca
   `tecnico.origemValores`: `ficha` | `derivado` | `padrao_tecnico`. O plugin
@@ -98,7 +142,10 @@ gabarito, para o plugin não redigitar nada.
 ## Enums fechados
 
 Valores fora destas listas são erro de contrato (o teste de fixtures falha):
-`versao: "1.0"`; `unidades: "m"`; `telhado.aguas`/`cobertura.aguas`: 1|2;
+`versao: "1.0"|"1.1"`; `unidades: "m"`; `telhado.aguas`/`cobertura.aguas`: 1|2;
+`caimentoUmaAgua`: `esquerda_para_direita|direita_para_esquerda`;
+`fundacao.tipo`: `sapata|bloco|estaca|radier`;
+`fundacao.solo.tipo`: `arenoso|argiloso|rochoso|aterro|desconhecido`;
 `telha`: `galvanizada|galvalume|termoacustica|fibrocimento|translucida`;
 `mezanino.tipo`: `nao|total|parcial`; `piso.trafego`: `leve|medio|pesado`;
 `baldrame.onde`: `perimetro|laterais|frente_fundo`;
@@ -149,11 +196,20 @@ revisão nova no sistema e uma exportação nova.
 > `docs/contrato-solicitacao-plugin.md` do repositório
 > `TheophanesCampos/renovar-sistema`, com schema em
 > `schema/solicitacao.schema.json` e exemplos em `schema/fixtures/`
-> (versão atual do contrato: **1.0**; baixe pela obra em "Baixar JSON
+> (versão atual do contrato: **1.1**, exportações 1.0 continuam válidas;
+> baixe pela obra em "Baixar JSON
 > (plugin Revit)" ou `GET /api/v1/obras/:fichaId/exportar-json`).
 > Regras que não pode quebrar: unidades sempre em metros (inclinação em %);
 > origem no canto frente-esquerda, X = largura, Y = frente→fundo;
-> pé-direito é até a face inferior da viga na lateral, não até a cumeeira;
+> esquerda é a de quem olha da rua para o galpão;
+> pé-direito é do piso acabado até o **início do console** na lateral, não
+> até a cumeeira; uma água traz `caimentoUmaAgua`
+> (`esquerda_para_direita` = lado alto na esquerda; 1.0 sem o campo valia
+> esquerda→direita; `null` = não informado); vãos dos pórticos até 7,20 m;
+> afastamentos (`obra.afastamentos`), seções de pilares
+> (`tecnico.secoesPilares`) e fundação/solo (`tecnico.fundacao`) são
+> opcionais da 1.1, `null` = não informado; **não existe
+> `tecnico.obsGerador`** (recusado — observação vai em `observacoes`);
 > mezanino parcial usa `de`/`ate` a partir da frente; `null` = não
 > informado (use padrão ou pergunte, não invente medida estrutural), `0` e
 > `false` são respostas de verdade; ignore campo desconhecido e trate enum

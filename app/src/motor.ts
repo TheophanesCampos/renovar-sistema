@@ -1,10 +1,14 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { registrarAuditoria } from './auditoria';
 import {
-  calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor, itensPublicos,
-  MODELO_PRECOS, resumoPublico, validarQuantitativos,
-  type ItemCalculado, type ItemQuantitativo, type PrecoTabela, type Quantitativos,
+  calcularDistancia, calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor,
+  embutirAcrescimo, INSUMOS_PADRAO, itensPublicos, MODELO_PRECOS, naoIncluiDoEscopo,
+  pesoPecasToneladas, resumoPublico, validarEntradaDistancia, validarInsumos,
+  validarQuantitativos,
+  type InsumosMotor, type ItemCalculado, type ItemQuantitativo, type PrecoTabela, type Quantitativos,
 } from './motor-calculo';
+import { TEXTOS_V1, validarInterruptores, validarTextos, type TextosBiblioteca } from './motor-textos';
+import { rotuloDocumento } from './cliente-dados';
 import { gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx, type CabecalhoPlanilha } from './motor-planilha';
 import { carregarFicha, dadosDaFicha } from './obra-base';
 import { rotuloRevisao } from './orcamento';
@@ -135,6 +139,66 @@ motor.put('/motor/tabelas/:id/precos', async (c) => {
   return c.json({ id, versao: tabela.versao + 1, precos: await precosDaTabela(c.env, id) }, 201);
 });
 
+// ---------- Insumos e biblioteca de textos (só engenheiro) ----------
+async function executarLote(env: Env, comandos: any[]): Promise<void> {
+  if (typeof (env.DB as any).batch === 'function') { await (env.DB as any).batch(comandos); return; }
+  for (const comando of comandos) await comando.run();
+}
+
+async function insumosAtuais(env: Env): Promise<{ versao: number; insumos: InsumosMotor }> {
+  const linha = await env.DB.prepare(
+    "SELECT versao, valores FROM motor_insumos WHERE status = 'ativa' ORDER BY versao DESC LIMIT 1",
+  ).first<{ versao: number; valores: string }>().catch(() => null);
+  if (!linha) return { versao: 0, insumos: INSUMOS_PADRAO };
+  return { versao: linha.versao, insumos: validarInsumos(JSON.parse(linha.valores || '{}')) };
+}
+
+motor.get('/motor/insumos', async (c) => c.json(await insumosAtuais(c.env)));
+
+motor.put('/motor/insumos', async (c) => {
+  const u = c.get('usuario');
+  const corpo = await c.req.json().catch(() => null);
+  const atual = await insumosAtuais(c.env);
+  const insumos = validarInsumos((corpo as any)?.insumos ?? corpo, atual.insumos);
+  const versao = atual.versao + 1;
+  const id = crypto.randomUUID();
+  await executarLote(c.env, [
+    c.env.DB.prepare("UPDATE motor_insumos SET status = 'arquivada' WHERE status = 'ativa'"),
+    c.env.DB.prepare(
+      "INSERT INTO motor_insumos (id, versao, valores, status, criado_por, criado_em) VALUES (?, ?, ?, 'ativa', ?, ?)",
+    ).bind(id, versao, JSON.stringify(insumos), u.email, new Date().toISOString()),
+  ]);
+  await registrarAuditoria(c.env.DB, u, 'motor.insumos_nova_versao', 'motor_insumos', id, { versao });
+  return c.json({ versao, insumos }, 201);
+});
+
+async function textosAtuais(env: Env): Promise<{ versao: number; textos: TextosBiblioteca }> {
+  const linha = await env.DB.prepare(
+    "SELECT versao, textos FROM motor_textos WHERE status = 'ativa' ORDER BY versao DESC LIMIT 1",
+  ).first<{ versao: number; textos: string }>().catch(() => null);
+  if (!linha) return { versao: 1, textos: TEXTOS_V1 };
+  return { versao: linha.versao, textos: validarTextos(JSON.parse(linha.textos || '{}')) };
+}
+
+motor.get('/motor/textos', async (c) => c.json(await textosAtuais(c.env)));
+
+motor.put('/motor/textos', async (c) => {
+  const u = c.get('usuario');
+  const corpo = await c.req.json().catch(() => null);
+  const atual = await textosAtuais(c.env);
+  const textos = validarTextos((corpo as any)?.textos ?? corpo, atual.textos);
+  const versao = atual.versao + 1;
+  const id = crypto.randomUUID();
+  await executarLote(c.env, [
+    c.env.DB.prepare("UPDATE motor_textos SET status = 'arquivada' WHERE status = 'ativa'"),
+    c.env.DB.prepare(
+      "INSERT INTO motor_textos (id, versao, textos, status, criado_por, criado_em) VALUES (?, ?, ?, 'ativa', ?, ?)",
+    ).bind(id, versao, JSON.stringify(textos), u.email, new Date().toISOString()),
+  ]);
+  await registrarAuditoria(c.env.DB, u, 'motor.textos_nova_versao', 'motor_textos', id, { versao });
+  return c.json({ versao, textos }, 201);
+});
+
 // ---------- Quantitativos (Revit ou manual assistido) ----------
 motor.post('/obras/:fichaId/motor/quantitativos', async (c) => {
   const u = c.get('usuario');
@@ -179,6 +243,8 @@ interface MotorOrcamentoLinha {
   tabela_id: string | null; quantitativo_id: string | null; itens: string; avisos: string;
   total_centavos: number; area_m2: number | null; prazo_dias: number | null;
   pagamento: string; validade_dias: number; condicoes: string; status: string;
+  distancia?: string; interruptores?: string; nao_inclui?: string;
+  textos_versao?: number; insumos_snapshot?: string;
   aplicado_em: string | null; criado_por: string; criado_em: string;
 }
 
@@ -219,9 +285,36 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
   }
   const manuaisBrutos = Array.isArray(corpo.itens_manuais) ? corpo.itens_manuais : [];
   const manuais: ItemQuantitativo[] = (validarQuantitativos({ itens: manuaisBrutos })?.itens ?? []);
-  const resultado = calcularOrcamentoMotor(
-    dadosFichaMotor(dadosDaFicha(ficha)), quantitativos, tabela, escolhidos, manuais,
-  );
+  const dadosFicha = dadosDaFicha(ficha);
+  const fichaMotor = dadosFichaMotor(dadosFicha);
+  const base = calcularOrcamentoMotor(fichaMotor, quantitativos, tabela, escolhidos, manuais);
+  // Custo de distância incremental sobre o preço padrão Eunápolis,
+  // embutido nos itens; memória fica só aqui (engenheiro).
+  const { insumos } = await insumosAtuais(c.env);
+  const entradaDistancia = validarEntradaDistancia(corpo.distancia);
+  if (entradaDistancia.distanciaKm == null) {
+    const obraDados = (dadosFicha.obra ?? {}) as Record<string, unknown>;
+    const km = Number(obraDados.distanciaKm);
+    if (Number.isFinite(km) && km > 0) entradaDistancia.distanciaKm = km;
+  }
+  const distancia = calcularDistancia(entradaDistancia, insumos, pesoPecasToneladas(quantitativos));
+  const itensFinais = embutirAcrescimo(base.itens, distancia.acrescimoCentavos);
+  const totalFinal = itensFinais.reduce((soma, i) => soma + i.total_centavos, 0);
+  const secoesMap = new Map<string, number>();
+  for (const i of itensFinais) secoesMap.set(i.secao, (secoesMap.get(i.secao) ?? 0) + i.total_centavos);
+  const resultado = {
+    ...base,
+    itens: itensFinais,
+    secoes: [...secoesMap.entries()].map(([secao, total_centavos]) => ({ secao, total_centavos })),
+    total_centavos: totalFinal,
+    avisos: [...new Set([...base.avisos, ...distancia.avisos])],
+  };
+  const interruptores = validarInterruptores(corpo.interruptores);
+  const naoInclui = Array.isArray(corpo.nao_inclui)
+    ? corpo.nao_inclui.map((x) => String(x).trim().slice(0, 120)).filter(Boolean).slice(0, 30)
+    : naoIncluiDoEscopo(fichaMotor, base.itens,
+        typeof dadosFicha.captacaoAgua === 'boolean' ? dadosFicha.captacaoAgua : null);
+  const textosInfo = await textosAtuais(c.env);
   const prazo = Number(corpo.prazo_dias);
   const validade = Number(corpo.validade_dias ?? 15);
   const id = crypto.randomUUID();
@@ -229,8 +322,9 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
   await c.env.DB.prepare(
     `INSERT INTO motor_orcamentos (id, ficha_id, variante_id, revisao_id, tabela_id, quantitativo_id,
        itens, avisos, total_centavos, area_m2, prazo_dias, pagamento, validade_dias, condicoes,
-       status, criado_por, criado_em, atualizado_em)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?)`,
+       status, criado_por, criado_em, atualizado_em,
+       distancia, interruptores, nao_inclui, textos_versao, insumos_snapshot)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(id, ficha.id,
     corpo.variante_id ? String(corpo.variante_id) : null,
     corpo.revisao_id ? String(corpo.revisao_id) : null,
@@ -241,10 +335,13 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
     String(corpo.pagamento ?? '').trim().slice(0, 500),
     Number.isInteger(validade) && validade > 0 && validade <= 365 ? validade : 15,
     String(corpo.condicoes ?? '').trim().slice(0, 2000),
-    u.email, agora, agora).run();
+    u.email, agora, agora,
+    JSON.stringify({ entrada: entradaDistancia, resultado: distancia }),
+    JSON.stringify(interruptores), JSON.stringify(naoInclui),
+    textosInfo.versao, JSON.stringify(insumos)).run();
   await registrarAuditoria(c.env.DB, u, 'motor.calculado', 'ficha', ficha.id,
     { total_centavos: resultado.total_centavos, completo: resultado.completo });
-  return c.json({ id, ...resultado }, 201);
+  return c.json({ id, ...resultado, distancia, nao_inclui: naoInclui, textos_versao: textosInfo.versao }, 201);
 });
 
 motor.get('/obras/:fichaId/motor/orcamentos', async (c) => {
@@ -254,6 +351,8 @@ motor.get('/obras/:fichaId/motor/orcamentos', async (c) => {
   return c.json({
     orcamentos: results.map((r) => ({
       ...r, itens: JSON.parse(r.itens || '[]'), avisos: JSON.parse(r.avisos || '[]'),
+      distancia: JSON.parse(r.distancia || '{}'), interruptores: JSON.parse(r.interruptores || '{}'),
+      nao_inclui: JSON.parse(r.nao_inclui || '[]'),
     })),
   });
 });
@@ -263,7 +362,14 @@ async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<Cabe
   if (!ficha) return null;
   const dados = dadosDaFicha(ficha);
   const motorFicha = dadosFichaMotor(dados);
-  const cliente = ((dados.cliente ?? {}) as Record<string, unknown>).nome;
+  const clienteDados = (dados.cliente ?? {}) as Record<string, unknown>;
+  const obraDados = (dados.obra ?? {}) as Record<string, unknown>;
+  const cliente = clienteDados.nome;
+  const insumosSnapshot = validarInsumos(JSON.parse(orc.insumos_snapshot || '{}'));
+  const textosLinha = orc.textos_versao
+    ? await env.DB.prepare('SELECT textos FROM motor_textos WHERE versao = ? ORDER BY criado_em DESC LIMIT 1')
+        .bind(orc.textos_versao).first<{ textos: string }>().catch(() => null)
+    : null;
   let varianteNome = 'Galpão';
   let revisaoRotulo = 'Rev. 00';
   if (orc.variante_id) {
@@ -278,7 +384,20 @@ async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<Cabe
   }
   return {
     cliente: String(cliente ?? ficha.cliente ?? 'Cliente'),
+    documentoRotulo: rotuloDocumento(clienteDados.tipoPessoa, clienteDados.documento),
+    telefone: String(clienteDados.telefone ?? '').trim() || null,
+    email: String(clienteDados.email ?? '').trim() || null,
     cidade: ficha.cidade,
+    uf: String(obraDados.uf ?? '').trim() || null,
+    ruaBairro: String(obraDados.ruaBairro ?? '').trim() || null,
+    quadraLote: String(obraDados.quadraLote ?? '').trim() || null,
+    referencia: String(obraDados.referencia ?? '').trim() || null,
+    naoInclui: JSON.parse(orc.nao_inclui || '[]'),
+    interruptores: validarInterruptores(JSON.parse(orc.interruptores || '{}')),
+    textos: textosLinha ? validarTextos(JSON.parse(textosLinha.textos || '{}')) : TEXTOS_V1,
+    textosVersao: orc.textos_versao ?? 1,
+    responsavelTecnico: insumosSnapshot.responsavelTecnico,
+    creaResponsavel: insumosSnapshot.creaResponsavel,
     codigoObra: ficha.codigo,
     variante: varianteNome,
     revisaoRotulo,
@@ -327,7 +446,7 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
   );
   const condicoes = [
     orc.pagamento ? `Pagamento: ${orc.pagamento}.` : '',
-    `Validade: ${orc.validade_dias} dias. Frete embutido no preço.`,
+    `Validade: ${orc.validade_dias} dias, até ${new Date(Date.now() + orc.validade_dias * 86_400_000).toLocaleDateString('pt-BR')}. Prazo em dias corridos da mais tarde entre assinatura e pagamento. Frete embutido no preço.`,
     orc.condicoes,
   ].filter(Boolean).join(' ');
   const agora = new Date().toISOString();

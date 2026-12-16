@@ -12,10 +12,24 @@
 // memória do engenheiro NUNCA vão no arquivo gerado (fronteira física).
 import { brl, ROTULO_UNIDADE, type ItemCalculado } from './motor-calculo';
 import { LOGO_RENOVAR_SVG } from './resumo-pdf';
+import { montarBlocoFinal, TEXTOS_V1, validarInterruptores, type InterruptoresTextos, type TextosBiblioteca } from './motor-textos';
 
 export interface CabecalhoPlanilha {
   cliente: string;
+  documentoRotulo?: string | null; // 'CPF: ...' só quando informado
+  telefone?: string | null;
+  email?: string | null;
   cidade: string;
+  uf?: string | null;
+  ruaBairro?: string | null;
+  quadraLote?: string | null;
+  referencia?: string | null;
+  naoInclui?: string[];
+  interruptores?: InterruptoresTextos;
+  textos?: TextosBiblioteca;
+  textosVersao?: number;
+  responsavelTecnico?: string;
+  creaResponsavel?: string;
   codigoObra: string | null;
   variante: string;
   revisaoRotulo: string;
@@ -116,7 +130,16 @@ function medidasDe(cab: CabecalhoPlanilha, itens: ItemCalculado[]):
 
 const localDaObra = (cab: CabecalhoPlanilha): string => {
   const cidade = (cab.cidade || 'EUNÁPOLIS').trim();
-  return cidade.includes('/') ? cidade.toUpperCase() : `${cidade.toUpperCase()}/BA`;
+  const cidadeUf = cidade.includes('/') ? cidade.toUpperCase()
+    : `${cidade.toUpperCase()}/${(cab.uf || 'BA').trim().toUpperCase()}`;
+  // Campos separados; em branco não aparece nada.
+  return [cab.ruaBairro, cab.quadraLote, cab.referencia, cidadeUf]
+    .map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ');
+};
+const validadeDataBR = (cab: CabecalhoPlanilha): string => {
+  const emissao = new Date(cab.dataEmissao);
+  const fim = new Date(emissao.getTime() + cab.validadeDias * 86_400_000);
+  return dataBR(fim.toISOString());
 };
 const descricaoObra = (cab: CabecalhoPlanilha): string => {
   const base = 'Galpão pré-moldado com medidas e especificações conforme anteprojeto apresentado.';
@@ -126,39 +149,17 @@ const descricaoObra = (cab: CabecalhoPlanilha): string => {
   return ref ? `${base} (${ref})` : base;
 };
 
-/** Bloco final dele, inteiro: condições, obrigações e considerações. */
+/** Bloco final da biblioteca de textos versionada + interruptores. */
 function blocoFinal(cab: CabecalhoPlanilha): { numero: string; texto: string; titulo?: boolean }[] {
-  return [
-    { numero: '1', texto: 'Condições', titulo: true },
-    { numero: '1.1', texto: `Prazo de entrega: ${cab.prazoDias ? `${cab.prazoDias} DIAS` : 'Á combinar'}` },
-    { numero: '1.2', texto: `Pagamentos: ${cab.pagamento || 'Á combinar'}` },
-    { numero: '1.3', texto: `Validade do orçamento: ${cab.validadeDias} dias` },
-    { numero: '2', texto: 'Obrigações do contratante', titulo: true },
-    { numero: '2.1', texto: 'Terraplanagem da área e quaisquer movimentações de terra.' },
-    { numero: '2.2', texto: 'Sondagem e fundações especiais se necessário.' },
-    { numero: '2.3', texto: 'Projetos e taxas para regularização da obra junto aos órgãos competentes (municipais, estaduais e/ou federais), bem como, abertura e fechamento de CNO e comunicação ao TEM sobre o início das obras.' },
-    { numero: '2.4', texto: 'Encaminhar ao CONTRATADO, no prazo de 15 dias após a assinatura do contrato, a matrícula CNO (cadastro nacional da obra), para que seja feita a vinculação junto ao INSS dos funcionários que trabalharão na obra. Caso o CNO não seja encaminhado no prazo acima, os funcionários permanecerão vinculados junto ao CNPJ da CONTRATADA.' },
-    { numero: '2.5', texto: 'Canteiro de obras dotado de: água, energia, banheiro, almoxarifado e vigilância.' },
-    { numero: '2.6', texto: 'Limpeza de excedentes de terra e entulhos (bota-fora)' },
-    { numero: '2.7', texto: 'Liberar o local para montagem, com acessos livres ao pessoal e equipamento e terreno adequado para movimentação de carretas e guindastes. O local deve estar livre também de redes públicas ou privadas que possam dificultar a montagem.' },
-    { numero: '2.8', texto: 'Fornecer hospedagem e alimentação para os montadores.' },
-    { numero: '2.9', texto: 'Fornecer materiais (areia, cimento e brita) para fundação.' },
-    { numero: '3', texto: 'Obrigações do contratado:', titulo: true },
-    { numero: '3.1', texto: 'Projeto executivo.' },
-    { numero: '3.2', texto: 'Industrialização, transporte, descarga e montagem da estrutura e cobertura.' },
-    { numero: '3.3', texto: 'ART (Anotação de Responsabilidade Técnica) referente a fabricação e montagem.' },
-    { numero: '3.4', texto: 'Fornecer mão de obra qualificada para execução dos serviços.' },
-    { numero: '3.5', texto: 'Manter na obra o número suficiente de funcionários ao bom andamento dos serviços e de acordo com as solicitações da CONTRATANTE.' },
-    { numero: '3.6', texto: "Certificar-se de que todos os seus funcionários e os de suas possíveis subcontratadas façam o uso dos Equipamentos de Proteção Individual (EPI's)." },
-    { numero: '3.7', texto: 'Atender e respeitar normas de segurança e de conduta interna imposta pelo contratante.' },
-    { numero: '3.8', texto: 'Responsabilidade trabalhista de acordo com a legislação vigente.' },
-    { numero: '4', texto: 'Considerações importantes:', titulo: true },
-    { numero: '4.1', texto: 'As fundações diretas são calculadas considerando a resistência do terreno igual ou superior a 2 kgf/cm², com terreno coeso, cota de apoio das fundações acima do nível da água e sem obstáculos que possam dificultar a escavação (redes de água/esgoto, pisos de concreto, sapatas existentes, calçadas, terrenos rochosos ou com incidência de pedras e entulhos, etc.). Em caso da necessidade de fundações especiais (estaqueadas, sapatas/bloco excêntricos, tubulões, etc.), o preço deverá ser reavaliado.' },
-    { numero: '4.2', texto: 'A produção e montagem das peças, bem como a contagem do prazo de entrega, se iniciarão somente após a aprovação do projeto de montagem.' },
-    { numero: '4.3', texto: 'Na elaboração desta proposta foram consideradas as condições normais de montagem dentro de uma sequência lógica, sem interrupções e com acesso de guindastes e carretas em todo o interior e contorno da obra. Para condições especiais o preço e prazo deverão ser reavaliados.' },
-    { numero: '4.4', texto: 'Serviços extras, condutas ou prazos estendidos, por influência direta ou indireta de normas específicas de empresas, serão inseridos num orçamento complementar, não inclusos no presente.' },
-    { numero: '4.5', texto: `A ${CONTRATADO} reserva-se o direito de instalar na obra placa de publicidade durante a execução de seus serviços.` },
-  ];
+  return montarBlocoFinal(cab.textos ?? TEXTOS_V1, {
+    prazoDias: cab.prazoDias,
+    pagamento: cab.pagamento,
+    validadeDias: cab.validadeDias,
+    validadeData: validadeDataBR(cab),
+    contratado: CONTRATADO,
+    interruptores: validarInterruptores(cab.interruptores),
+    naoInclui: cab.naoInclui ?? [],
+  });
 }
 
 // ---------------- XLSX (OOXML mínimo, sem dependência) ----------------
@@ -298,10 +299,12 @@ export function gerarPlanilhaValorXlsx(cab: CabecalhoPlanilha, itens: ItemCalcul
   add([{ v: 'PLANILHA ORÇAMENTÁRIA', s: 1 }], mesclaLinha('A', 'I'), 21);
   vazia();
   add([
-    { v: `CLIENTE: ${cab.cliente.toUpperCase()}      CPF/CNPJ: `, s: 2 },
+    { v: `CLIENTE: ${cab.cliente.toUpperCase()}${cab.documentoRotulo ? `      ${cab.documentoRotulo}` : ''}`, s: 2 },
     {}, {}, {}, {}, {}, {}, {},
     { v: serialExcel(cab.dataEmissao), s: 9 },
   ], mesclaLinha('A', 'H'));
+  const contatoCliente = [cab.telefone, cab.email].map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ');
+  if (contatoCliente) add([{ v: `CONTATO: ${contatoCliente}`, s: 2 }], mesclaLinha('A', 'I'));
   add([{ v: `CONTRATADO: ${CONTRATADO}`, s: 2 }], mesclaLinha('A', 'I'));
   add([{ v: `LOCAL DA OBRA: ${localDaObra(cab)}`, s: 2 }], mesclaLinha('A', 'I'));
   const obra = `OBRA: ${descricaoObra(cab)}`;
@@ -404,6 +407,9 @@ export function gerarPlanilhaValorXlsx(cab: CabecalhoPlanilha, itens: ItemCalcul
   add([{}, { v: 'Cordialmente,', s: 10 }], mesclaLinha('B', 'I'));
   vazia(2);
   add([{}, { v: `${CONTRATADO}.`, s: 2 }], mesclaLinha('B', 'I'));
+  const respXlsx = [cab.responsavelTecnico, cab.creaResponsavel ? `CREA ${cab.creaResponsavel}` : '']
+    .map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ');
+  if (respXlsx) add([{}, { v: `Responsável técnico: ${respXlsx} · ART de fabricação e montagem`, s: 10 }], mesclaLinha('B', 'I'));
   add([{}, {}, { v: dataExtenso(cab.dataEmissao), s: 10 }], mesclaLinha('C', 'I'));
 
   const mesclar = linhas.flatMap((l) => l.mesclas ?? []);
@@ -492,7 +498,7 @@ function opsLogo(x: number, y: number, w: number): string[] {
 export function gerarPlanilhaValorPdf(cab: CabecalhoPlanilha, itens: ItemCalculado[]): Uint8Array {
   // A4 retrato, colunas A–I nas proporções da planilha dele.
   const X0 = 36; const LARG = 523;
-  const COLS = [28, 235, 40, 45, 85, 90]; // A · B–E · F · G · H · I
+  const COLS = [34, 229, 40, 45, 85, 90]; // A · B–E · F · G · H · I
   const xs: number[] = [X0];
   for (const w of COLS) xs.push(xs[xs.length - 1] + w);
   const CINZA = '0.851 0.851 0.851';
@@ -554,7 +560,9 @@ export function gerarPlanilhaValorPdf(cab: CabecalhoPlanilha, itens: ItemCalcula
     if (direita) textoDir(X0 + LARG, y - 10, 10, true, direita);
     y -= linhasTexto.length * 13 + 2;
   };
-  linhaCab(`CLIENTE: ${cab.cliente.toUpperCase()}      CPF/CNPJ:`, dataBR(cab.dataEmissao));
+  linhaCab(`CLIENTE: ${cab.cliente.toUpperCase()}${cab.documentoRotulo ? `      ${cab.documentoRotulo}` : ''}`, dataBR(cab.dataEmissao));
+  const contatoPdf = [cab.telefone, cab.email].map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ');
+  if (contatoPdf) linhaCab(`CONTATO: ${contatoPdf}`);
   linhaCab(`CONTRATADO: ${CONTRATADO}`);
   linhaCab(`LOCAL DA OBRA: ${localDaObra(cab)}`);
   linhaCab(`OBRA: ${descricaoObra(cab)}`);
@@ -683,7 +691,10 @@ export function gerarPlanilhaValorPdf(cab: CabecalhoPlanilha, itens: ItemCalcula
   y -= 22;
   garantir(32);
   texto(xs[1], y - 10, 10, true, `${CONTRATADO}.`);
-  texto(xs[1] + 40, y - 26, 10, false, dataExtenso(cab.dataEmissao));
+  const respPdf = [cab.responsavelTecnico, cab.creaResponsavel ? `CREA ${cab.creaResponsavel}` : '']
+    .map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ');
+  if (respPdf) texto(xs[1], y - 24, 9.5, false, `Responsável técnico: ${respPdf} · ART de fabricação e montagem`);
+  texto(xs[1] + 40, y - (respPdf ? 40 : 26), 10, false, dataExtenso(cab.dataEmissao));
 
   // Monta o PDF (objetos simples, fontes padrão).
   const objetos: string[] = [];

@@ -1,5 +1,5 @@
 // Contrato solicitação ↔ plugin Revit (docs/contrato-solicitacao-plugin.md,
-// schema/solicitacao.schema.json, versão 1.0). Monta o JSON de exportação a
+// schema/solicitacao.schema.json, versão 1.1). Monta o JSON de exportação a
 // partir da ficha salva, sem redigitação. Valores técnicos que a ficha não
 // traz são derivados/padrão e marcados em tecnico.origemValores.
 import { Hono } from "hono";
@@ -7,7 +7,7 @@ import type { Env, Usuario } from "./types";
 import { carregarFicha, dadosDaFicha, solicitacaoDaFicha } from "./obra-base";
 import { gerarResumoPdf } from "./resumo-pdf";
 
-export const VERSAO_CONTRATO = "1.0";
+export const VERSAO_CONTRATO = "1.1";
 
 type Obj = Record<string, unknown>;
 const num = (v: unknown): number | null => {
@@ -16,10 +16,10 @@ const num = (v: unknown): number | null => {
 };
 const txt = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
-// Vãos iguais mirando módulo de até 7 m (soma = comprimento, 2 casas).
+// Vãos iguais mirando módulo de até 7,20 m (soma = comprimento, 2 casas).
 export function vaosDerivados(comprimento: number): number[] {
   if (!(comprimento > 0)) return [];
-  const n = Math.max(1, Math.ceil(comprimento / 7));
+  const n = Math.max(1, Math.ceil(comprimento / 7.2));
   const base = Math.round((comprimento / n) * 100) / 100;
   const vaos = Array.from({ length: n }, () => base);
   const soma = vaos.reduce((a, b) => a + b, 0);
@@ -85,6 +85,22 @@ export function montarExportacao(
     ? (mezanino.tipo === "total" ? "total" : "parcial")
     : "nao";
 
+  const caimentoBruto = txt(telhado.caimentoUmaAgua) ?? txt(tecnicoFicha.caimentoUmaAgua);
+  const caimentoUmaAgua = aguas === 1 && (caimentoBruto === "esquerda_para_direita" || caimentoBruto === "direita_para_esquerda")
+    ? caimentoBruto : null;
+  const afastBrutos = (obra.afastamentos ?? {}) as Obj;
+  const afastamentos = {
+    frente: num(afastBrutos.frente), fundo: num(afastBrutos.fundo),
+    esquerda: num(afastBrutos.esquerda), direita: num(afastBrutos.direita),
+  };
+  const secao = (v: unknown): Obj => {
+    const o = (v ?? {}) as Obj;
+    return { largura: num(o.largura), profundidade: num(o.profundidade) };
+  };
+  const secoesBrutas = (tecnicoFicha.secoesPilares ?? {}) as Obj;
+  const fundBruta = (tecnicoFicha.fundacao ?? {}) as Obj;
+  const soloBruto = (fundBruta.solo ?? {}) as Obj;
+  const sapataBruta = (fundBruta.sapata ?? {}) as Obj;
   const vaosFicha = Array.isArray(tecnicoFicha.vaosPorticos)
     ? (tecnicoFicha.vaosPorticos as unknown[]).map(num).filter((v): v is number => v !== null && v > 0)
     : [];
@@ -104,14 +120,16 @@ export function montarExportacao(
         ? { ...varianteRevisao.revisao, rotulo: `Rev. ${String(varianteRevisao.revisao.numero).padStart(2, "0")}` }
         : null,
     },
+    // Documento (CPF/CNPJ), e-mail e tipo de pessoa NÃO vão para o plugin:
+    // o anteprojeto não precisa de dado sensível do contratante.
     cliente: {
       nome: txt(cliente.nome) ?? "",
       telefone: txt(cliente.telefone),
-      email: txt(cliente.email),
       contato: txt(cliente.contato),
     },
     obra: {
       cidade: txt(obra.cidade),
+      uf: txt(obra.uf),
       endereco: txt(obra.endereco),
       lat: num(obra.lat),
       lng: num(obra.lng),
@@ -119,6 +137,7 @@ export function montarExportacao(
       distanciaKm: num(obra.distanciaKm),
       terrenoLargura: num(obra.terrenoLargura),
       terrenoComprimento: num(obra.terrenoComprimento),
+      afastamentos,
       prazoDesejadoDias: num(obra.prazoDesejadoDias),
     },
     galpao: {
@@ -130,6 +149,7 @@ export function montarExportacao(
       vaoLivreDesejado: num(galpao.vaoLivreDesejado),
       telhado: {
         aguas,
+        caimentoUmaAgua,
         inclinacaoPct: inclinacao,
         cobertura: typeof telhado.cobertura === "boolean" ? telhado.cobertura : null,
         telha: txt(telhado.telha),
@@ -175,6 +195,7 @@ export function montarExportacao(
       profundidadeBasePilar: num(tecnicoFicha.profundidadeBasePilar) ?? 1.75,
       cobertura: {
         aguas,
+        caimentoUmaAgua,
         inclinacaoPct: inclinacao,
         telha: txt(telhado.telha),
         espacamentoMaxTercas: num(tecnicoFicha.espacamentoMaxTercas) ?? 1.85,
@@ -184,6 +205,26 @@ export function montarExportacao(
       oitao: {
         pilaresIntermediarios: num(tecnicoFicha.pilaresIntermediarios) ?? 1,
         recuoViga: num(tecnicoFicha.recuoViga) ?? 0.15,
+      },
+      secoesPilares: {
+        lateral: secao(secoesBrutas.lateral),
+        oitao: secao(secoesBrutas.oitao),
+        intermediario: secao(secoesBrutas.intermediario),
+      },
+      fundacao: {
+        tipo: txt(fundBruta.tipo),
+        solo: {
+          tipo: txt(soloBruto.tipo),
+          descricao: txt(soloBruto.descricao),
+          resistenciaAdmissivelKpa: num(soloBruto.resistenciaAdmissivelKpa),
+          nivelAguaProfundidade: num(soloBruto.nivelAguaProfundidade),
+        },
+        sapata: {
+          largura: num(sapataBruta.largura),
+          comprimento: num(sapataBruta.comprimento),
+          altura: num(sapataBruta.altura),
+        },
+        caliceAltura: num(fundBruta.caliceAltura),
       },
       platibanda: ["frente", "fundo", "esquerda", "direita"].some(
         (n) => lados[n as keyof typeof lados].platibanda === true,

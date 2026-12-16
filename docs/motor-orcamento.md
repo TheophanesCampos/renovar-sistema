@@ -76,3 +76,59 @@ bordas finas; sem faixa escura. A data é a da emissão/revisão (fixa, não
 ```
 
 Campo desconhecido é ignorado; ausente/nulo = não informado (não inventar).
+
+## Pacote ficha → planilha + custo de distância (16/12/2026)
+
+Decisões do Theophanes aplicadas sobre a primeira fatia:
+
+- **Contratante na ficha:** caixinha pessoa física/jurídica (obrigatória na
+  ficha, fácil de trocar depois — orçamento PF pode virar contrato PJ, com
+  histórico mascarado da troca), CPF/CNPJ opcional validado, e-mail opcional.
+  O link do cliente pede os mesmos dados e tudo chega como sugestão
+  revisável. Na planilha, documento/telefone/e-mail só aparecem quando
+  informados (sem rótulo vazio). Documento é obrigatório só no contrato e
+  **não** entra no JSON do Revit nem na tela do encarregado.
+- **Local da obra em campos separados:** cidade/UF, rua/bairro, quadra/lote e
+  referência; campo em branco não aparece na planilha.
+- **Condições:** prazo em dias corridos contados da mais tarde entre
+  assinatura e pagamento inicial; pagamento "a combinar" aceitável;
+  validade de 15 dias com a data final impressa.
+- **Bloco "Não inclui" automático** a partir do escopo marcado/vendido
+  (piso, fechamento, baldrame, marquise, anexo, mezanino/laje, captação,
+  terraplanagem, muro de arrimo/contenção, fundação especial em estacas,
+  portões/instalações não listados), editável no cálculo.
+- **Itens especiais depois, não na ficha:** muro de arrimo, fundação em
+  estaca, secador e obras civis entram na elaboração como item
+  manual/verba/quantitativo próprio no motor; quando entram, saem do
+  "Não inclui" e aparecem como item na planilha.
+- **Interruptores por obra** no motor: hospedagem, materiais de fundação,
+  canteiro e placa de publicidade entram/saem das obrigações/considerações.
+  CNO/INSS segue detalhado como nas planilhas dele; garantia resumida já na
+  proposta; responsável técnico/CREA/ART aparecem na assinatura quando
+  preenchidos nos insumos (nascem vazios — não inventar).
+- **Biblioteca de textos versionada** (`motor_textos`): condições,
+  obrigações, considerações e garantia num lugar só; cada orçamento guarda
+  a versão usada e a planilha antiga continua com o texto da versão dela.
+- **Custo de distância incremental:** preço padrão é Eunápolis (fabricação,
+  entrega e montagem local já inclusos). Outra cidade entra só como
+  acréscimo: transporte (peso das peças dos quantitativos `peso_total_t` ou
+  estimativa por volume, caminhão 8 t editável, aproveitamento real da
+  carga — peça longa pode gerar viagem extra —, viagens por teto, motorista
+  R$ 250/viagem, diesel R$ 8/l, consumo ida carregado 3,5 km/l e volta vazio
+  4,5 km/l editáveis, desgaste/km e pedágio), equipe (marmita/refeições,
+  hospedagem × voltar todo dia, carro/combustível/aluguel, dias de
+  montagem) e empresa exigente em segurança (técnico, certificados, EPI
+  reforçado, exames/treinamentos). Do bruto desconta o campo **"já incluso
+  no preço padrão"** para não cobrar duas vezes; o acréscimo é distribuído
+  nos itens da planilha com valor, sem memória visível.
+- **Insumos versionados** (`motor_insumos`), editáveis só pelo engenheiro no
+  cartão interno do motor; cada cálculo guarda a foto dos insumos, dos
+  interruptores, do "não inclui" e da memória de distância. Diretor,
+  encarregado e agente de IA recebem 403 em todas as rotas do motor,
+  incluindo `GET/PUT /motor/insumos` e `GET/PUT /motor/textos`.
+- Distância é campo editável no cálculo, sugerida de `obra.distanciaKm` da
+  ficha quando houver (sem cálculo automático de rota nesta fatia).
+- Migração `0010_motor_distancia_textos.sql` (tabelas `motor_insumos` e
+  `motor_textos` + colunas de distância/interruptores/textos no orçamento).
+  Para publicar: merge, migrações `0009` e `0010` em produção, deploy,
+  preencher tabela real e insumos/responsável técnico.

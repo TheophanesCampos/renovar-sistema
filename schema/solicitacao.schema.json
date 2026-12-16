@@ -17,7 +17,8 @@
     "versao": {
       "type": "string",
       "enum": [
-        "1.0"
+        "1.0",
+        "1.1"
       ]
     },
     "unidades": {
@@ -184,6 +185,39 @@
             "null"
           ],
           "minimum": 0
+        },
+        "afastamentos": {
+          "type": "object",
+          "properties": {
+            "frente": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "fundo": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "esquerda": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "direita": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
         }
       }
     },
@@ -265,6 +299,17 @@
                 "termoacustica",
                 "fibrocimento",
                 "translucida",
+                null
+              ]
+            },
+            "caimentoUmaAgua": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "esquerda_para_direita",
+                "direita_para_esquerda",
                 null
               ]
             }
@@ -895,6 +940,17 @@
                 "null"
               ],
               "minimum": 0
+            },
+            "caimentoUmaAgua": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "esquerda_para_direita",
+                "direita_para_esquerda",
+                null
+              ]
             }
           }
         },
@@ -959,6 +1015,158 @@
             "string",
             "null"
           ]
+        },
+        "secoesPilares": {
+          "type": "object",
+          "properties": {
+            "lateral": {
+              "type": "object",
+              "properties": {
+                "largura": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "profundidade": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            },
+            "oitao": {
+              "type": "object",
+              "properties": {
+                "largura": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "profundidade": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            },
+            "intermediario": {
+              "type": "object",
+              "properties": {
+                "largura": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "profundidade": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        "fundacao": {
+          "type": "object",
+          "properties": {
+            "tipo": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "sapata",
+                "bloco",
+                "estaca",
+                "radier",
+                null
+              ]
+            },
+            "solo": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "arenoso",
+                    "argiloso",
+                    "rochoso",
+                    "aterro",
+                    "desconhecido",
+                    null
+                  ]
+                },
+                "descricao": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "resistenciaAdmissivelKpa": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "nivelAguaProfundidade": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            },
+            "sapata": {
+              "type": "object",
+              "properties": {
+                "largura": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "comprimento": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "altura": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            },
+            "caliceAltura": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
         }
       }
     },
