@@ -7,6 +7,28 @@ compatível com `schema/galpao-gabarito.json` (0.1) e `schema/ficha.exemplo.json
 (0.2): o bloco `tecnico` da exportação tem os mesmos nomes e significados do
 gabarito, para o plugin não redigitar nada.
 
+## Registro de decisões — sugestões do agente do plugin (16/12/2026)
+
+Decidido por Theophanes em 16/12/2026, sobre as sugestões que o Claude
+(agente do plugin Revit) inseriu no repositório. Vale para os dois lados;
+o briefing copiável no fim deste documento já reflete tudo isto:
+
+- **Esquerda = de quem olha da rua para o galpão** (validado com galpão
+  assimétrico: platibanda/divisa só na esquerda, portão só na direita).
+- **Pórtico até 7,20 m**: vãos dos pórticos no máximo 7,20 m.
+- **Contrato v1.1** (campo novo opcional, sem quebrar a 1.0):
+  `caimentoUmaAgua` (sentido do caimento em uma água),
+  `tecnico.secoesPilares` e `tecnico.fundacao` (fundação/solo).
+- **Afastamentos na ficha**: `obra.afastamentos` opcionais e puláveis,
+  sem travar a solicitação.
+- **Pé-direito = início do console**: do piso acabado até o início do
+  console na lateral, não até a cumeeira.
+- **Bloco técnico do engenheiro** na ficha: vãos editáveis, seções e
+  fundação/solo, com avisos (vão > 7,20 m, soma ≠ comprimento, pilar
+  caindo em portão).
+- **`tecnico.obsGerador` recusado**: não existe; observação vai em
+  `observacoes`/`tecnico.observacoes`.
+
 ## Como obter o JSON
 
 - Interface: página da obra → Visão geral → **Baixar JSON (plugin Revit)**.
