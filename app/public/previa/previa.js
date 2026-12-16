@@ -39,7 +39,7 @@ export function montarPrevia(el, pegarFicha) {
     const svg = vista === 'planta' ? previaPlanta(S) : vista === 'corte' ? previaCorte(S) : previa3d(S, az, el3d);
     el.innerHTML = `<div class="previa-botoes">${botoes}</div>
       <div class="previa-svg" ${vista === '3d' ? 'style="touch-action:none;cursor:grab" title="Arraste para girar"' : ''}>${svg}</div>
-      <p class="hint">Prévia geométrica a partir da ficha: viga pré-moldada maciça sobre os pilares, como no resumo em PDF. Só ilustra; o projeto é do engenheiro.${vista === '3d' ? ' Arraste para girar.' : ''}</p>`;
+      <p class="hint">Prévia em estilo de peças a partir da ficha: eixos, pilares, sapatas, vigas e terças, como no resumo em PDF. Só ilustra; seções e fundação são dimensionadas no anteprojeto.${vista === '3d' ? ' Arraste para girar.' : ''}</p>`;
     el.querySelectorAll('[data-vista]').forEach((b) => {
       b.addEventListener('click', () => { vista = b.dataset.vista; desenhar(); });
     });

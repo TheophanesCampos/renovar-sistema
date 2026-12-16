@@ -87,23 +87,84 @@ describe('regras puras da E1', () => {
       lados: {}, adicionais: {}, mezanino: { tipo: 'nao' },
     };
     const corte = svgPortico(resumoDaFicha(fichaUmaAgua));
-    // Viga maciça inclinada (polígono cheio), pilares com cálice/sapata,
-    // apoios lado baixo/alto, topo do cálice, inclinação e vão cotados.
+    // Estilo de peças: viga maciça VT, pilares/sapatas identificados,
+    // fundação abaixo do térreo, níveis e cotas vermelhas.
     expect(corte).toContain('class="d-tes"');
-    expect(corte).toContain('Apoio (lado baixo)');
-    expect(corte).toContain('Apoio (lado alto)');
-    expect(corte).toContain('Topo do cálice');
-    expect(corte).toContain('20,00 %');
+    expect(corte).toContain('VT1');
+    expect(corte).toContain('INÍCIO DO CONSOLE');
+    expect(corte).toContain('LADO ALTO');
+    expect(corte).toContain('TÉRREO');
+    expect(corte).toContain('0,00 m');
+    expect(corte).toContain('FUNDAÇÃO');
+    expect(corte).toContain('abaixo do térreo');
+    expect(corte).toContain('topo do cálice junto ao térreo');
+    expect(corte).toContain('inclinação 20,00 %');
     expect(corte).toContain('1 × 20,00 m');
+    expect(corte).toContain('class="d-cota-vermelha"');
     expect(corte).not.toMatch(/treli/i);
     const corteDuas = svgPortico(resumoDaFicha({
       ...fichaUmaAgua,
       galpao: { ...fichaUmaAgua.galpao, telhado: { aguas: 2, inclinacaoPct: 20 } },
     }));
-    expect(corteDuas).toContain('Apoio da viga');
+    expect(corteDuas).toContain('CUMEEIRA');
+    expect(corteDuas).toContain('VT1');
+    expect(corteDuas).toContain('VT2');
     expect(corteDuas.match(/class="d-tes"/g)).toHaveLength(2); // duas vigas maciças
-    const planta = svgPlanta(resumoDaFicha(fichaUmaAgua));
-    expect(planta).toContain('7 módulos de 5,71 m = 40,00 m · 8 pórticos');
+    const planta = svgPlanta(resumoDaFicha({
+      ...fichaUmaAgua,
+      adicionais: { baldrame: true },
+      baldrame: { onde: 'perimetro' },
+      tecnico: { vaosPorticos: [6, 6, 6, 6, 6, 5, 5], profundidadeBasePilar: 1.75 },
+    }));
+    expect(planta).toContain('PLANTA DE LOCAÇÃO / COBERTURA — ESQUEMA DE PEÇAS');
+    expect(planta).toContain('P1 · S1');
+    expect(planta).toContain('V1');
+    expect(planta).toContain('VT1');
+    expect(planta).toContain('T1');
+    expect(planta).toContain('FRENTE');
+    expect(planta).toContain('RUA');
+    expect(planta).toContain('FUNDO');
+    expect(planta).toContain('class="d-cota-vermelha"');
+    expect(planta).toContain('vãos de 6,00, 5,00 m = 40,00 m · 8 pórticos');
+    const corteComFundacao = svgPortico(resumoDaFicha({
+      ...fichaUmaAgua,
+      adicionais: { baldrame: true },
+      baldrame: { onde: 'perimetro' },
+      tecnico: { profundidadeBasePilar: 1.75 },
+    }));
+    expect(corteComFundacao).toContain('-1,75 m');
+    expect(corteComFundacao).toContain('V1 · BALDRAME');
+    // Assimétrico: esquerda = de quem olha da rua. Platibanda só na
+    // esquerda aparece à esquerda do corte e em cima na planta
+    // (frente/rua à esquerda do desenho); caimento direita→esquerda
+    // põe o lado alto na direita.
+    const assimetrico = {
+      galpao: { largura: 12, comprimento: 36, peDireito: 6, telhado: { aguas: 1, inclinacaoPct: 20, caimentoUmaAgua: 'direita_para_esquerda' } },
+      lados: {
+        esquerda: { platibanda: true, divisa: true, portoes: [] },
+        direita: { platibanda: false, divisa: false, portoes: [{ qtd: 1, largura: 5, altura: 5 }] },
+      },
+      adicionais: {}, mezanino: { tipo: 'nao' },
+      tecnico: { vaosPorticos: [7.2, 7.2, 7.2, 7.2, 7.2] },
+    };
+    const resumoAs = resumoDaFicha(assimetrico);
+    expect(resumoAs.ladoAlto).toBe('dir');
+    expect(resumoAs.caimentoUmaAgua).toBe('direita_para_esquerda');
+    expect(resumoAs.espacos).toEqual([7.2, 7.2, 7.2, 7.2, 7.2]);
+    const corteAs = svgPortico(resumoAs);
+    const plat = /<text x="([\d.]+)"[^>]*>platibanda/.exec(corteAs);
+    expect(plat).not.toBeNull();
+    expect(Number(plat![1])).toBeLessThan(410); // metade esquerda do corte
+    expect(corteAs.match(/platibanda/g)).toHaveLength(1);
+    const plantaAs = svgPlanta(resumoAs);
+    expect(plantaAs).toContain('ESQUERDA');
+    expect(plantaAs).toContain('DIREITA');
+    // Sem caimento informado, uma água cai da esquerda para a direita
+    // (padrão da v1.0): lado alto na esquerda.
+    expect(resumoDaFicha(fichaUmaAgua).ladoAlto).toBe('esq');
+    // Módulos esquemáticos de até 7,20 m.
+    expect(resumoDaFicha({ galpao: { largura: 10, comprimento: 36, peDireito: 6, telhado: { aguas: 2 } }, lados: {}, adicionais: {} }).espacos)
+      .toEqual([7.2, 7.2, 7.2, 7.2, 7.2]);
   });
 
   it('PDF do resumo: planta/corte EXATAMENTE os da prévia, com acentos', () => {
@@ -123,7 +184,7 @@ describe('regras puras da E1', () => {
     const pdf = gerarResumoPdf({ codigo: '2026-099', dados });
     const texto = Buffer.from(pdf).toString('latin1');
     expect(texto.startsWith('%PDF-')).toBe(true);
-    for (const trecho of ['Planta - prévia geométrica', 'Corte - prévia geométrica',
+    for (const trecho of ['Planta de locação / cobertura - esquema de peças', 'Corte do pórtico - esquema de peças', 'Página 1 de 2', 'Página 2 de 2',
       'Resumo da solicitação de orçamento', 'João Ribeiro', 'Eunápolis', 'Não é projeto']) {
       expect(texto).toContain(trecho);
     }
@@ -133,7 +194,7 @@ describe('regras puras da E1', () => {
     const rotulos = [svgPlanta(resumo), svgPortico(resumo)]
       .flatMap((svg: string) => [...svg.matchAll(/<text[^>]*>([^<]+)<\/text>/g)].map((m) => m[1]));
     expect(rotulos.length).toBeGreaterThan(15);
-    for (const rotulo of rotulos) expect(texto).toContain(rotulo.replace(/([()\\])/g, '\\$1'));
+    for (const rotulo of rotulos) expect(texto).toContain(rotulo.replace(/[–—]/g, '-').replace(/([()\\])/g, '\\$1'));
     expect(texto).not.toMatch(/treli/i);
   });
 
