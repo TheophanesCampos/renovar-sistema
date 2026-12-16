@@ -193,3 +193,7 @@ Todas as cotas em mm, Z absoluto (piso = 0).
 - Nomes dos níveis em sequência pelos que existem: `00-FUNDAÇÃO`, `01-PAV TERREO`, `02-COBERTURA`, `03-PLATIBANDA` (com pavimento intermediário no futuro, a numeração cresce). O gerador renomeia ao rodar.
 - O banzo superior da tesoura e o da viga inclinada têm a mesma cota: tesoura na cobertura +770; viga na cobertura +706, começando em y = 182 da linha do pilar de ponta (valores lidos da cópia corrigida pelo usuário).
 - Pilares de ponta do lado com viga: deslocamento superior +725 para casar com a viga. Com platibanda, a altura é ajustada pelo parâmetro de instância `Altura Platibanda` (nível PLATIBANDA − topo do corpo); o nível PLATIBANDA no gabarito fica em 7801 (topo da viga no intermediário 7641 + 160).
+
+### Correções de 16/12/2026 (tarde) **[D]**
+- A viga inclinada nasce na face do pilar de ponta (y = 175) e morre na face do pilar de oitão (y = 4850 no gabarito); `Horizontal` = largura/2 − 175 − 150. Para o banzo superior seguir na mesma linha do da tesoura, o deslocamento na cobertura é 704,6 (706 a 7 mm da face). Com isso o nível PLATIBANDA do gabarito dá 7800, igual à referência.
+- A platibanda de **todo** pilar com platibanda (de tesoura ou de ponta) morre no nível PLATIBANDA: `Altura Platibanda` = nível PLATIBANDA − (cobertura + deslocamento superior).
