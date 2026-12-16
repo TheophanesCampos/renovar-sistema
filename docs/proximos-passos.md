@@ -9,6 +9,16 @@ Estado em 2026-12-16: app no ar, login funcionando, fichas salvas no banco, núm
 - [ ] Opcional: aumentar o tempo de sessão global em Zero Trust > Settings > Authentication.
 - [ ] Apagar o token de API da Cloudflare quando a fase terminar (vence em 2026-12-22). Fica no arquivo `.renovar-cf-token`, na pasta do usuário, fora do repositório.
 
+## Fluxo da obra e documentos (decidido em 2026-12-16)
+- A solicitação nasce de duas formas: o Ivanildo (dono da empresa) envia ou o engenheiro cria. Os dois veem **todas** as fichas e podem editá-las.
+- Depois da solicitação, o engenheiro cria o orçamento, que aparece na pasta do cliente dentro do sistema.
+- Todos os documentos entram **pelo sistema**, não direto no Drive. Motivo: com `drive.file` o app só enxerga o que ele mesmo criou. O dono não precisa de acesso ao Drive: baixa pelo sistema, e o servidor confere o perfil.
+- Pastas da obra: `Cliente` (ficha.json e arquivos do cliente), `Arquitetonico`, `Comercial` (orçamento, contrato), `Tecnico/Montagem` e `Tecnico/Fabricacao`. Vários arquivos por pasta.
+- Arquivos grandes (Revit, DWG): o servidor abre uma sessão de upload resumável no Drive e o navegador envia direto, em partes (o Worker limita a requisição a cerca de 100 MB).
+- Ordem de trabalho: (1) testar o envio com pasta; (2) lista completa para o dono e cadastro do Ivanildo; (3) enviar, listar e baixar arquivos por pasta.
+
+- [ ] Tela para ver e restaurar fichas excluídas (a exclusão é lógica: colunas `excluida_em` e `excluida_por`; a pasta no Drive permanece).
+
 ## Próximas etapas (docs/ficha.md §12)
 - [ ] Etapa 4: tela técnica do engenheiro e conversão da ficha para o formato do gerador (`schema/galpao-gabarito.json`), feita no servidor.
 - [ ] Etapa 5: anexos (fotos do celular) para a pasta da obra no Drive; a tabela `anexos` já existe.

@@ -546,6 +546,9 @@ app.addEventListener('click',e=>{
   else if(act==='drive'){toast('Criando a pasta no Drive…');
     api('POST','/api/fichas/'+FICHA.id+'/drive',{ficha:buildJSON()}).then(r=>{FICHA.drive=r.drive;FICHA.drive_url=r.drive_url;render();
       toast(r.drive==='ok'?'Pasta criada no Drive.':r.drive==='desconectado'?'Ligue o Drive na lista de fichas.':'Não deu certo. Tente de novo.')}).catch(e=>toast(e.message))}
+  else if(act==='excluir'){const id=a.dataset.id;
+    ask('Excluir a ficha de '+a.dataset.nome+'? Ela some do sistema, mas a pasta no Drive continua.','Excluir',()=>{
+      api('DELETE','/api/fichas/'+id).then(()=>{toast('Ficha excluída.');mostrarLista()}).catch(e=>toast(e.message))})}
   else if(act==='lista'){if(location.hash==='#lista')rota();else location.hash='#lista'}
   else if(act==='abrir')location.hash='#f/'+a.dataset.id;
   else if(act==='nova'){api('POST','/api/fichas').then(r=>{location.hash='#f/'+r.id}).catch(e=>toast(e.message))}
@@ -610,9 +613,9 @@ async function mostrarLista(){
   <main class="wrap"><h1>Minhas fichas</h1><p class="lead">${rows.length?'Toque numa ficha para continuar.':'Você ainda não tem fichas.'}</p>
   ${drv&&!drv.conectado?'<div class="note">O Drive ainda não está ligado. <a href="/api/drive/autorizar">Ligar o Drive</a></div>':''}
   <button type="button" class="btn pri full" data-act="nova" style="margin-bottom:16px">Nova ficha</button>
-  ${rows.map(r=>`<button type="button" class="card" data-act="abrir" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block">
+  ${rows.map(r=>`<div class="cardwrap" style="margin:0 0 14px"><button type="button" class="card" data-act="abrir" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block;margin:0">
     <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.cliente||'Sem nome')}</b><span class="tag">${esc(STAT[r.status]||r.status)}</span></div>
-    <div style="color:var(--muted);padding-bottom:10px">${esc(r.codigo||'sem número')} · ${esc(r.cidade||'sem cidade')} · ${esc(dataBR(r.atualizado_em))}</div></button>`).join('')}</main>`;
+    <div style="color:var(--muted);padding-bottom:10px">${esc(r.codigo||'sem número')} · ${esc(r.cidade||'sem cidade')} · ${esc(dataBR(r.atualizado_em))}</div></button><div style="text-align:right"><button type="button" class="link" data-act="excluir" data-id="${esc(r.id)}" data-nome="${esc(r.cliente||r.codigo||'esta ficha')}">Excluir</button></div></div>`).join('')}</main>`;
   window.scrollTo(0,0)}
 async function rota(){
   if(FICHA&&!CONFLITO)await gravar();

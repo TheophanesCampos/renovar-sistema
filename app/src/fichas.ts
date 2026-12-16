@@ -28,9 +28,8 @@ export const exigir =
     await next();
   };
 
-/** O dono só enxerga as próprias fichas; o engenheiro enxerga todas. */
-const pode = (u: Usuario, l: Pick<Linha, 'criado_por'>): boolean =>
-  u.perfil === 'engenheiro' || l.criado_por === u.email;
+/** Dono e engenheiro enxergam todas as fichas (decidido em 2026-12-16). */
+const pode = (_u: Usuario, _l: Pick<Linha, 'criado_por'>): boolean => true;
 
 
 const urlPasta = (id: string | null): string | null => (id ? `https://drive.google.com/drive/folders/${id}` : null);
@@ -59,13 +58,9 @@ export const fichas = new Hono<Ctx>();
 fichas.use('*', exigir('dono', 'engenheiro'));
 
 fichas.get('/', async (c) => {
-  const u = c.get('usuario');
-  const base = 'SELECT id, codigo, status, cliente, cidade, atualizado_em FROM fichas';
-  const q =
-    u.perfil === 'engenheiro'
-      ? c.env.DB.prepare(`${base} ORDER BY atualizado_em DESC LIMIT 200`)
-      : c.env.DB.prepare(`${base} WHERE criado_por = ? ORDER BY atualizado_em DESC LIMIT 200`).bind(u.email);
-  const { results } = await q.all();
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, codigo, status, cliente, cidade, atualizado_em FROM fichas WHERE excluida_em IS NULL ORDER BY atualizado_em DESC LIMIT 200',
+  ).all();
   return c.json({ fichas: results });
 });
 
@@ -83,7 +78,7 @@ fichas.post('/', async (c) => {
 });
 
 async function carregar(c: { env: Env }, id: string): Promise<Linha | null> {
-  return c.env.DB.prepare('SELECT * FROM fichas WHERE id = ?').bind(id).first<Linha>();
+  return c.env.DB.prepare('SELECT * FROM fichas WHERE id = ? AND excluida_em IS NULL').bind(id).first<Linha>();
 }
 
 fichas.get('/:id', async (c) => {
@@ -173,6 +168,22 @@ fichas.post('/:id/enviar', async (c) => {
     .run();
   const drive = nova ? await tentarDrive(c.env, nova, corpo.ficha) : { drive: 'pendente' as const, drive_url: null };
   return c.json({ status: 'enviada', codigo: nova?.codigo ?? null, versao: l.versao + 1, atualizado_em: agora, ...drive });
+});
+
+// Exclusão lógica: some do sistema; a linha no banco e a pasta no Drive continuam.
+fichas.delete('/:id', async (c) => {
+  const u = c.get('usuario');
+  const agora = new Date().toISOString();
+  const r = await c.env.DB.prepare(
+    'UPDATE fichas SET excluida_em = ?, excluida_por = ? WHERE id = ? AND excluida_em IS NULL',
+  )
+    .bind(agora, u.email, c.req.param('id'))
+    .run();
+  if (r.meta.changes === 0) return c.json({ erro: 'ficha não encontrada' }, 404);
+  await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
+    .bind(c.req.param('id'), u.email, agora, 'excluiu a ficha')
+    .run();
+  return c.json({ ok: true });
 });
 
 // Tentar de novo (ou atualizar o ficha.json) quando a pasta ficou pendente.
