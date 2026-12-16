@@ -251,8 +251,19 @@ orcamento.put('/orcamento/revisoes/:id', exigirPermissao('orcamento.elaborar'), 
   const pode = podeAcaoRevisao(revisao.status, 'editar');
   if (!pode.ok) return c.json({ erro: pode.erro }, 409);
   const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
-  const resumo = validarResumo(corpo);
-  if (!resumo) return c.json({ erro: 'informe valor, área, prazo e resumo válidos' }, 400);
+  // Valor/área/prazo nascem do cálculo do motor: se a tela não manda,
+  // preserva os que já estão na revisão (não se digita na mão).
+  const entrada = corpo ?? {};
+  const mesclado = {
+    condicoes: revisao.condicoes, resumo: revisao.resumo,
+    ...entrada,
+    ...(entrada.valor == null && entrada.valor_centavos == null
+      ? { valor_centavos: revisao.valor_centavos ?? undefined } : {}),
+    ...(entrada.area_m2 == null ? { area_m2: revisao.area_m2 ?? undefined } : {}),
+    ...(entrada.prazo_dias == null ? { prazo_dias: revisao.prazo_dias ?? undefined } : {}),
+  };
+  const resumo = validarResumo(mesclado);
+  if (!resumo) return c.json({ erro: 'complete o cálculo no motor (valor, área e prazo) e o resumo antes de salvar' }, 400);
   const planilhaId = corpo?.planilha_arquivo_id ? String(corpo.planilha_arquivo_id) : revisao.planilha_arquivo_id;
   const anteprojetoId = corpo?.anteprojeto_arquivo_id ? String(corpo.anteprojeto_arquivo_id) : revisao.anteprojeto_arquivo_id;
   for (const [arquivoId, tipo] of [[planilhaId, 'planilha_orcamento'], [anteprojetoId, 'anteprojeto']] as const) {

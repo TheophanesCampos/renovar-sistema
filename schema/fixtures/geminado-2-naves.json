@@ -64,8 +64,6 @@
     "baldrame": {
       "tem": true,
       "onde": "perimetro",
-      "desnivel": null,
-      "cotaTopo": -0.1,
       "espessuraPiso": 0.1,
       "largura": 0.15,
       "vaoMaximo": 7.2,
@@ -273,25 +271,25 @@
           "x": 33.5
         },
         {
-          "rotulo": "T1",
+          "rotulo": "T5",
           "lado": "fundo",
           "nave": 1,
           "x": 5
         },
         {
-          "rotulo": "T2",
+          "rotulo": "T6",
           "lado": "fundo",
           "nave": 1,
           "x": 15
         },
         {
-          "rotulo": "T3",
+          "rotulo": "T7",
           "lado": "fundo",
           "nave": 2,
           "x": 24.5
         },
         {
-          "rotulo": "T4",
+          "rotulo": "T8",
           "lado": "fundo",
           "nave": 2,
           "x": 33.5

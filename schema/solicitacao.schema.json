@@ -403,20 +403,6 @@
                 null
               ]
             },
-            "desnivel": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "description": "Desnível do bloco técnico (m, positivo sobe o topo). null = regra padrão."
-            },
-            "cotaTopo": {
-              "type": [
-                "number",
-                "null"
-              ],
-              "description": "Cota do topo do baldrame em relação ao térreo: -espessuraPiso + desnivel."
-            },
             "espessuraPiso": {
               "type": "number",
               "minimum": 0,
@@ -1151,7 +1137,7 @@
         },
         "baldrame": {
           "type": "object",
-          "description": "Baldrame derivado pela regra do cap. 8.1: vão máx. 7,20 m eixo a eixo, H=vao/12 arredondado a 0,10 m, largura 0,15 m. Frente/fundo um por nave com espaçamento igual (k múltiplo de n+1); toco só reduz o vão, fundação igual à do oitão; laterais e divisa sem toco, entre pórticos.",
+          "description": "Eixo dos apoios: x cresce da esquerda para a direita de quem olha da rua (origem frente-esquerda); no Revit, x=0 é o eixo 2 e a conversão espelha para o eixo 1 na direita. Baldrame derivado pela regra do cap. 8.1: vão máx. 7,20 m eixo a eixo, H=vao/12 arredondado a 0,10 m, largura 0,15 m. Frente/fundo um por nave com espaçamento igual (k múltiplo de n+1); toco só reduz o vão, fundação igual à do oitão; laterais e divisa sem toco, entre pórticos.",
           "required": [
             "tem",
             "cotaTopo",

@@ -63,8 +63,6 @@
     "baldrame": {
       "tem": false,
       "onde": null,
-      "desnivel": null,
-      "cotaTopo": null,
       "espessuraPiso": 0.1,
       "largura": 0.15,
       "vaoMaximo": 7.2,

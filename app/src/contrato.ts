@@ -195,10 +195,7 @@ export function montarExportacao(
       baldrame: {
         tem: temBaldrame,
         onde: temBaldrame ? txt(baldrame.onde) : null,
-        // Topo = térreo − espessura do piso (+ desnível do bloco
-        // técnico do engenheiro, quando definido; positivo sobe).
-        desnivel: temBaldrame ? desnivelBaldrame : null,
-        cotaTopo: temBaldrame ? cotaTopoBaldrame : null,
+        // desnivel/cotaTopo moram só em tecnico.baldrame (fonte única).
         espessuraPiso: espPiso,
         largura: 0.15,
         vaoMaximo: 7.2,
@@ -246,8 +243,9 @@ export function montarExportacao(
       fundo: { apoio: apoio(tecnicoFicha.apoioFundo) },
       oitao: {
         // Por nave (segmento de oitão), igualmente espaçados na nave.
-        // Vários pilares valem; com viga em duas águas, número par só
-        // avisa na ficha, não trava.
+        // Vários pilares valem; com viga em duas águas, número par é
+        // barrado na ficha técnica (nenhum apoio na cumeeira) e o
+        // plugin recusa — alinhado dos dois lados (16/12/2026).
         pilaresIntermediarios: pilaresOitao,
         recuoViga: num(tecnicoFicha.recuoViga) ?? 0.15,
       },

@@ -180,8 +180,15 @@ describe('contrato solicitação ↔ plugin Revit', () => {
         { rotulo: 'T1', lado: 'frente', nave: 1, x: 5 },
         { rotulo: 'T2', lado: 'frente', nave: 1, x: 15 },
       ]);
+    // Rótulos únicos na obra: fundo continua T3, T4 (não reinicia).
+    expect(tecnico.baldrame.tocos.map((t: any) => t.rotulo)).toEqual(['T1', 'T2', 'T3', 'T4']);
+    expect(tecnico.baldrame.tocos.filter((t: any) => t.lado === 'fundo').map((t: any) => t.x)).toEqual([5, 15]);
     // Topo = térreo − espessura do piso médio (12 cm), sem desnível.
+    // Fonte única: cotaTopo/desnivel só em tecnico.baldrame.
     expect(tecnico.baldrame.cotaTopo).toBe(-0.12);
+    const adBaldrame = (saida.adicionais as Record<string, any>).baldrame;
+    expect('cotaTopo' in adBaldrame).toBe(false);
+    expect('desnivel' in adBaldrame).toBe(false);
     expect(tecnico.baldrame.fundacaoToco).toBe('igual_oitao');
     const lados = saida.lados as Record<string, any>;
     expect(lados.esquerda.alvenaria).toEqual({ tipo: 'blocos', altura: 3 });

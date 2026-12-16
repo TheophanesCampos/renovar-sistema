@@ -63,8 +63,6 @@
     "baldrame": {
       "tem": false,
       "onde": null,
-      "desnivel": null,
-      "cotaTopo": null,
       "espessuraPiso": 0.1,
       "largura": 0.15,
       "vaoMaximo": 7.2,
@@ -232,13 +230,13 @@
           "x": 15
         },
         {
-          "rotulo": "T1",
+          "rotulo": "T3",
           "lado": "fundo",
           "nave": 1,
           "x": 5
         },
         {
-          "rotulo": "T2",
+          "rotulo": "T4",
           "lado": "fundo",
           "nave": 1,
           "x": 15

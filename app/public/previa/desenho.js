@@ -87,7 +87,8 @@ export function apoiosBaldrameNave(larguraNave, pilaresOitao = 1) {
 /**
  * Baldrame frente/fundo de todas as naves: um baldrame por nave, o
  * pilar geminado (divisa) é apoio compartilhado das duas naves e os
- * tocos vêm identificados (T1, T2...) por lado, na ordem da largura.
+ * tocos vêm identificados T1..Tn únicos na obra inteira (frente
+ * primeiro, depois fundo; dentro do lado, na ordem da largura).
  */
 export function baldrameFrenteFundo(largurasNaves, pilaresOitao = 1) {
   const naves = [];
@@ -106,8 +107,8 @@ export function baldrameFrenteFundo(largurasNaves, pilaresOitao = 1) {
     x0 += w;
   });
   const tocos = [];
+  let t = 0; // rótulo único na obra: frente T1.., fundo continua a sequência
   for (const lado of ['frente', 'fundo']) {
-    let t = 0;
     for (const nave of naves) {
       for (const a of nave.apoios) {
         if (a.tipo === 'toco') tocos.push({ rotulo: `T${++t}`, lado, nave: nave.nave, x: a.xGlobal });

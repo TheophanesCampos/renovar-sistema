@@ -36,8 +36,8 @@ o contrato completo, o schema e os exemplos são a fonte da verdade.
 > 3. **Viga inclinada com vários pilares de oitão.** Acabou a trava
 >    de exatamente 1: `tecnico.oitao.pilaresIntermediarios` é a
 >    quantidade **por nave**, igualmente espaçados na nave, e vale
->    qualquer número com viga (duas águas com número par só gera
->    aviso na ficha, não trava). Gere os trechos de viga entre
+>    qualquer número com viga (duas águas com número par é
+>    barrado na ficha técnica e o plugin recusa: sem apoio na cumeeira). Gere os trechos de viga entre
 >    canto/oitões.
 > 4. **Seção do pilar corrigida no texto** (valores não mudam):
 >    `tecnico.secoesPilares.<grupo>.largura` é **ao longo do
@@ -69,7 +69,7 @@ o contrato completo, o schema e os exemplos são a fonte da verdade.
 >    vãos de 5 m, tocos a 5 m e 15 m, H=0,40 m. A exportação já traz
 >    isso derivado em `tecnico.baldrame.naves[].apoios`
 >    (`tipo: canto|geminado|oitao|toco`, `x` na largura total) e
->    `tecnico.baldrame.tocos` identificados (T1, T2... por lado) —
+>    `tecnico.baldrame.tocos` identificados T1..Tn únicos na obra (frente primeiro, fundo continua a sequência) —
 >    confira com a sua conta, não redigite. **Toco só reduz o vão do
 >    baldrame**: não recebe tesoura/viga nem vira pilar de pórtico;
 >    a fundação dele é **igual à do pilar de oitão** (cálice
@@ -79,7 +79,7 @@ o contrato completo, o schema e os exemplos são a fonte da verdade.
 >    **térreo − espessura do piso** (leve 10 cm, médio 12 cm, pesado
 >    15 cm; sem piso 10 cm), mais `tecnico.baldrame.desnivel` quando
 >    o engenheiro definir (positivo sobe). A cota pronta vem em
->    `tecnico.baldrame.cotaTopo` (e em `adicionais.baldrame`).
+>    `tecnico.baldrame.cotaTopo` (fonte única; não existe em `adicionais.baldrame`).
 >    `adicionais.baldrame.nivel` **não existe mais**.
 > 8. **Topo do pilar de oitão:** com tesoura, 15 cm acima do fundo da
 >    tesoura no centro dela; com platibanda na lateral, nível

@@ -22,15 +22,19 @@ campo depreciado convivendo. Vale para os dois lados:
   múltiplo de `nº de oitões + 1` com `larguraDaNave/k ≤ 7,20`). Toco só
   reduz o vão, aparece identificado na prévia/planta (T1, T2...) e a
   fundação dele é igual à do oitão (cálice 150×150, sapata reta padrão).
+  Rótulos T1..Tn são únicos na obra inteira: frente primeiro, fundo
+  continua a sequência (não reinicia por lado).
   Laterais e divisa sem toco, baldrame entre pórticos. Topo do baldrame
   = térreo − espessura do piso (leve 10, médio 12, pesado 15 cm; sem
   piso 10 cm); desnível diferente só no bloco técnico do engenheiro
-  (`tecnico.baldrameDesnivel` na ficha, `desnivel`/`cotaTopo` na
-  exportação). `adicionais.baldrame.nivel` não existe mais.
+  (`tecnico.baldrameDesnivel` na ficha; na exportação,
+  `tecnico.baldrame.desnivel`/`cotaTopo` são a **fonte única** —
+  `adicionais.baldrame` não traz desnivel/cotaTopo).
 - **Pilar de oitão:** tesoura → 15 cm acima do fundo da tesoura no
   centro; platibanda → nível PLATIBANDA; viga → topo da viga. Vários
-  pilares de oitão valem, inclusive com viga inclinada (duas águas com
-  número par só avisa na ficha).
+  pilares de oitão valem, inclusive com viga inclinada; em duas
+  águas com viga, número par é **barrado na ficha técnica** (nenhum
+  apoio cai na cumeeira) e o plugin recusa — alinhado dos dois lados.
 - **Platibanda só nas laterais:** `lados.frente/fundo.platibanda`
   removidos; quem manda é esquerda/direita e `tecnico.platibanda` é o
   resumo das laterais.
@@ -42,7 +46,8 @@ campo depreciado convivendo. Vale para os dois lados:
   intermediários do oitão; `intermediario` = apoio do mezanino.
 - **Apoio sem `portico`:** só `tesoura|viga`; galpão pequeno (nave até
   7,20 m) com viga comum 15×60 é decisão do gerador.
-- **Vão de 7,20 m vale para pórtico, baldrame e terça.**
+- **Vão de 7,20 m vale para pórtico, baldrame e terça**
+  (confirmado por Theophanes em 16/12/2026; terça não é 7,00 m).
 - **Alvenaria:** solicitação simples (não/blocos/placas + telha sim/não
   e tipo); o engenheiro define alturas e faixas por lado na
   revisão/bloco técnico (`tecnico.fechamentoLados` na ficha), e a
@@ -84,6 +89,14 @@ continua valendo na 2.0.
   galpão, no nível do piso acabado. Eixo X = largura (esquerda → direita,
   visto da frente), eixo Y = comprimento (frente → fundo), eixo Z = altura.
   Eixos numerados da largura são os das naves (1..n+1).
+- **Eixo dos apoios frente/fundo** (`tecnico.baldrame.naves[].apoios[].x`
+  e `tocos[].x`): x cresce da **esquerda para a direita** de quem olha
+  da rua, a partir da origem frente-esquerda (x=0 na esquerda,
+  x=largura total na direita). **Conversão no Revit:** x=0 do JSON é o
+  **eixo 2** do template e x=largura é o eixo 1 — ou seja, o plugin
+  espelha (xRevit a partir do eixo 2, crescendo para o eixo 1). Não
+  inverter lados/platibanda/portões ao espelhar: esquerda do JSON
+  continua sendo a esquerda da rua.
 - **Frente/fundo/esquerda/direita**: esquerda é a de quem olha **da rua
   para o galpão**; direita é a oposta. Vale para lados, afastamentos,
   caimento, platibanda, portões e para a planta/corte da prévia: na
@@ -174,7 +187,7 @@ continua valendo na 2.0.
   `fundacaoToco: "igual_oitao"`, `naves[]` com `{nave, largura, k,
   vao, altura, apoios[{x, tipo}]}` (x na largura total; tipo
   `canto|geminado|oitao|toco`) e `tocos[]` identificados
-  (`{rotulo, lado, nave, x}`, T1, T2... por lado). Regra: frente/fundo
+  (`{rotulo, lado, nave, x}`, T1..Tn únicos na obra, frente primeiro). Regra: frente/fundo
   um baldrame por nave, espaçamento igual, `k` menor múltiplo de
   `nº de oitões + 1` com vão ≤ 7,20 m, H = vão/12 arredondado a
   0,10 m. Toco só reduz o vão; fundação igual à do oitão. Laterais
@@ -289,8 +302,8 @@ edita revisão publicada: gera revisão nova no sistema e uma exportação nova.
 > 3. **Viga inclinada com vários pilares de oitão.** Acabou a trava
 >    de exatamente 1: `tecnico.oitao.pilaresIntermediarios` é a
 >    quantidade **por nave**, igualmente espaçados na nave, e vale
->    qualquer número com viga (duas águas com número par só gera
->    aviso na ficha, não trava). Gere os trechos de viga entre
+>    qualquer número com viga (duas águas com número par é
+>    barrado na ficha técnica e o plugin recusa: sem apoio na cumeeira). Gere os trechos de viga entre
 >    canto/oitões.
 > 4. **Seção do pilar corrigida no texto** (valores não mudam):
 >    `tecnico.secoesPilares.<grupo>.largura` é **ao longo do
@@ -322,7 +335,7 @@ edita revisão publicada: gera revisão nova no sistema e uma exportação nova.
 >    vãos de 5 m, tocos a 5 m e 15 m, H=0,40 m. A exportação já traz
 >    isso derivado em `tecnico.baldrame.naves[].apoios`
 >    (`tipo: canto|geminado|oitao|toco`, `x` na largura total) e
->    `tecnico.baldrame.tocos` identificados (T1, T2... por lado) —
+>    `tecnico.baldrame.tocos` identificados T1..Tn únicos na obra (frente primeiro, fundo continua a sequência) —
 >    confira com a sua conta, não redigite. **Toco só reduz o vão do
 >    baldrame**: não recebe tesoura/viga nem vira pilar de pórtico;
 >    a fundação dele é **igual à do pilar de oitão** (cálice
@@ -332,7 +345,7 @@ edita revisão publicada: gera revisão nova no sistema e uma exportação nova.
 >    **térreo − espessura do piso** (leve 10 cm, médio 12 cm, pesado
 >    15 cm; sem piso 10 cm), mais `tecnico.baldrame.desnivel` quando
 >    o engenheiro definir (positivo sobe). A cota pronta vem em
->    `tecnico.baldrame.cotaTopo` (e em `adicionais.baldrame`).
+>    `tecnico.baldrame.cotaTopo` (fonte única; não existe em `adicionais.baldrame`).
 >    `adicionais.baldrame.nivel` **não existe mais**.
 > 8. **Topo do pilar de oitão:** com tesoura, 15 cm acima do fundo da
 >    tesoura no centro dela; com platibanda na lateral, nível

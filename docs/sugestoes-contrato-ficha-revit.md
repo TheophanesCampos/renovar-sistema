@@ -137,7 +137,7 @@ desnível só no bloco técnico do engenheiro. Fundação do toco = oitão
 (cálice 150×150, sapata reta padrão). Pilar de oitão: tesoura → 15 cm
 acima do fundo da tesoura no centro; platibanda → nível PLATIBANDA;
 viga → topo da viga. Vários oitões valem com viga (par em duas águas
-só avisa). Toco identificado na prévia/planta (T1, T2...).
+é barrado na ficha técnica — ver §10). Toco identificado na prévia/planta (T1..Tn únicos na obra).
 
 ### 8.2 Contrato 2.0 (sem depreciação)
 Platibanda só nas laterais (frente/fundo removidos da ficha, schema e
@@ -163,3 +163,28 @@ pilar compartilhado uma vez só no motor/transporte
 (quantitativos/conferência); duas calhas em cada divisa; prévia/PDF
 com n naves já nesta fatia (planta com eixos internos, corte com n
 tesouras/vigas e calhas internas).
+
+## 10. Resposta do sistema (16/12/2026)
+
+Correções confirmadas por Theophanes e aplicadas no renovar-sistema
+(contrato 2.0, schema, fixtures, prévia e briefing):
+
+1. **Main trazida para a branch do motor**: os conflitos com a main
+   (prévia estilo peças + contrato 1.1, merge #11) estão resolvidos
+   no conteúdo da branch — vale a versão da branch nos arquivos em
+   conflito, porque ela já contém a main mais motor/contrato 2.0.
+2. **Terça também é 7,20 m** (confirmado por Theophanes; não 7,00 m).
+   Vão máximo de 7,20 m vale para pórtico, baldrame e terça.
+3. **`cotaTopo` com fonte única**: só `tecnico.baldrame.cotaTopo`
+   (e `desnivel` idem). `adicionais.baldrame` não traz mais
+   desnivel/cotaTopo duplicados.
+4. **Tocos com rótulo único na obra**: T1..Tn sem reiniciar por lado
+   (frente primeiro, fundo continua a sequência), na prévia/planta,
+   no PDF e em `tecnico.baldrame.tocos`.
+5. **Oitões em número par com viga em duas águas: barrado.** A ficha
+   técnica bloqueia o envio (nenhum apoio cai na cumeeira), alinhado
+   com o plugin recusar. Não é mais só aviso.
+6. **Eixo dos apoios frente/fundo**: `apoios[].x`/`tocos[].x` crescem
+   da esquerda para a direita de quem olha da rua (x=0 na esquerda).
+   No Revit, x=0 do JSON é o eixo 2 e x=largura é o eixo 1: o plugin
+   espelha na conversão, sem inverter lados.
