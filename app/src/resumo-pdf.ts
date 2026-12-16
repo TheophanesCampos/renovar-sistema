@@ -267,12 +267,14 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   const comprimento = num(galpao.comprimento) ?? 35;
   const peDireito = num(galpao.peDireito) ?? 6;
   const aguas = num(telhado.aguas) === 1 ? 1 : 2;
-  const inclinacao = num(telhado.inclinacaoPct) ?? 20;
+  const tecnico = obj(d.tecnico);
+  // Inclinação que vale é a técnica (engenheiro).
+  const inclinacao = num(tecnico.inclinacaoPct) ?? num(telhado.inclinacaoPct) ?? 20;
   const temMezanino = adicionais.mezanino === true || (mezanino.tipo != null && mezanino.tipo !== 'nao');
 
   // Lado a lado pendente: pulado ou com resposta faltando (sem "não sei").
   const ladosPendentes = LADOS.filter((l) =>
-    ['divisa', 'alvenaria', 'platibanda', 'calha'].some(
+    ['divisa', 'alvenaria', 'calha', ...(l === 'esquerda' || l === 'direita' ? ['platibanda'] : [])].some(
       (f) => ladoDe(l)[f] == null && ns[`lados.${l}.${f}`] !== true,
     ),
   );
@@ -304,7 +306,11 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
         : txt(obra.tamanhoTerreno),
     ],
     ['Localização', txt(obra.endereco ?? obra.localizacao)],
-    ['Galpão', `${m(galpao.largura)} x ${m(galpao.comprimento)} · pé-direito ${m(galpao.peDireito)}`],
+    ['Galpão', `${m(galpao.largura)} x ${m(galpao.comprimento)}${(() => {
+      const naves = obj(galpao.naves);
+      const larguras = Array.isArray(naves.larguras) ? naves.larguras.map(num).filter((v) => v) : [];
+      return larguras.length > 1 ? ` · ${larguras.length} naves (${larguras.map((v) => String(v).replace('.', ',')).join('+')})` : '';
+    })()} · pé-direito ${m(galpao.peDireito)}`],
     ['Uso', usoTxt ?? txt(galpao.usoOutro ?? galpao.uso)],
     ['Pavimentos', galpao.pavimentos === 3 ? '3 ou mais' : txt(galpao.pavimentos)],
     ['Telhado', `${aguas} água(s), inclinação ${inclinacao}%${telhado.telha ? ', telha ' + txt(telhado.telha) : ''}`],
@@ -388,7 +394,7 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   cor(GRAFITE, false);
   texto(42, plantaY - 28, 11, 'F2', 'Leitura das peças');
   cor(CINZA, false);
-  texto(42, plantaY - 46, 9.5, 'F1', 'P = pilar · S = sapata · V = viga de baldrame/contorno · VT = viga do pórtico · T = terça.');
+  texto(42, plantaY - 46, 9.5, 'F1', 'P = pilar · S = sapata · V = viga de baldrame/contorno · VT = viga do pórtico · TE = terça · T = toco do baldrame.');
   texto(42, plantaY - 62, 9.5, 'F1', 'Eixos por letra ao longo do comprimento e por número na largura. Frente/rua à esquerda.');
   texto(42, plantaY - 78, 9.5, 'F1', 'Peças esquemáticas da solicitação: seções, armação e fundação são dimensionadas no anteprojeto.');
   texto(42, 34, 9, 'F1', 'Página 1 de 2 · Planta em estilo de peças: eixos, pilares, sapatas, vigas e terças.');
@@ -417,8 +423,10 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
     if (qtdPortoes) bits.push(`${qtdPortoes} portão(ões)`);
     if ((num(d.beiral) ?? 0) > 0) bits.push(`beiral ${m(d.beiral)}`);
     if ((num(d.marquise) ?? 0) > 0) bits.push(`marquise ${m(d.marquise)}`);
-    if (d.telha) bits.push('fechamento com telha');
-    bits.push(`platibanda ${campo('platibanda', simNao(d.platibanda).toLowerCase())}`);
+    const fech = obj(obj(tecnico.fechamentoLados)[l]);
+    if (num(fech.alvenariaAltura)) bits.push(`altura ${m(fech.alvenariaAltura)}`);
+    if (d.telha) bits.push(`fechamento com telha${num(fech.telhaDe) || num(fech.telhaAte) ? ` de ${m(fech.telhaDe)} até ${m(fech.telhaAte)}` : ''}`);
+    if (l === 'esquerda' || l === 'direita') bits.push(`platibanda ${campo('platibanda', simNao(d.platibanda).toLowerCase())}`);
     bits.push(`calha ${campo('calha', simNao(d.calha).toLowerCase())}`);
     cor(CINZA, false);
     texto(42, sy, 9.5, 'F2', LN[l]);

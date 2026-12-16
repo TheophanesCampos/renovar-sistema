@@ -1,5 +1,5 @@
 {
-  "versao": "0.2",
+  "versao": "0.4",
   "status": "rascunho",
   "unidades": "m",
   "cliente": {
@@ -16,6 +16,12 @@
   "galpao": {
     "uso": "deposito",
     "largura": 10.0,
+    "naves": {
+      "quantidade": 1,
+      "larguras": [
+        10.0
+      ]
+    },
     "comprimento": 35.0,
     "peDireito": 6.0,
     "pavimentos": 1,
@@ -41,7 +47,7 @@
   "lados": {
     "frente": {
       "divisa": false,
-      "alvenaria": null,
+      "alvenaria": "nao",
       "telha": null,
       "portoes": [
         {
@@ -52,17 +58,15 @@
       ],
       "beiral": 0,
       "marquise": 0,
-      "platibanda": false,
       "calha": false
     },
     "fundo": {
       "divisa": false,
-      "alvenaria": null,
+      "alvenaria": "nao",
       "telha": null,
       "portoes": [],
       "beiral": 0,
       "marquise": 0,
-      "platibanda": false,
       "calha": false
     },
     "esquerda": {
@@ -77,7 +81,7 @@
     },
     "direita": {
       "divisa": false,
-      "alvenaria": null,
+      "alvenaria": "nao",
       "telha": {
         "tipo": "galvanizada",
         "de": 3.0,
@@ -106,8 +110,54 @@
     "protensao": null,
     "fundacao": null,
     "secador": null,
-    "observacoes": ""
+    "observacoes": "",
+    "pilaresIntermediarios": 1,
+    "baldrameDesnivel": null,
+    "fechamentoLados": {
+      "frente": {
+        "alvenariaAltura": null,
+        "telhaDe": null,
+        "telhaAte": null
+      },
+      "fundo": {
+        "alvenariaAltura": null,
+        "telhaDe": null,
+        "telhaAte": null
+      },
+      "esquerda": {
+        "alvenariaAltura": null,
+        "telhaDe": null,
+        "telhaAte": null
+      },
+      "direita": {
+        "alvenariaAltura": null,
+        "telhaDe": null,
+        "telhaAte": null
+      }
+    },
+    "secoesPilares": {
+      "lateral": {
+        "largura": null,
+        "profundidade": null
+      },
+      "oitao": {
+        "largura": null,
+        "profundidade": null
+      },
+      "intermediario": {
+        "largura": null,
+        "profundidade": null
+      }
+    }
   },
   "anexos": [],
-  "observacoes": ""
+  "observacoes": "",
+  "baldrame": null,
+  "adicionais": {
+    "piso": false,
+    "baldrame": false,
+    "marquise": false,
+    "anexo": false,
+    "mezanino": false
+  }
 }

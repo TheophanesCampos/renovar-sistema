@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import app from '../src/index';
 import {
   calcularDistancia, calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor,
-  embutirAcrescimo, INSUMOS_PADRAO, MODELO_PRECOS, naoIncluiDoEscopo, pesoPecasToneladas,
+  embutirAcrescimo, geometriaEsperada, INSUMOS_PADRAO, MODELO_PRECOS, naoIncluiDoEscopo, pesoPecasToneladas,
   validarEntradaDistancia, validarQuantitativos, type PrecoTabela,
 } from '../src/motor-calculo';
 import { documentoValido, rotuloDocumento } from '../src/cliente-dados';
@@ -97,7 +97,7 @@ describe('cálculo do motor (regra pura)', () => {
     expect(avisos.some((a) => a.includes('Baldrame marcado'))).toBe(true);
   });
 
-  it('quantitativos aceitam campos do contrato v1.1 sem exigir', () => {
+  it('quantitativos aceitam campos do contrato 2.0 sem exigir', () => {
     const q = validarQuantitativos({
       areas: { projecao_m2: 800 },
       tecnico: {
@@ -111,6 +111,48 @@ describe('cálculo do motor (regra pura)', () => {
     expect(q.tecnico.vaosPorticos).toEqual([7.2]);
     expect(validarQuantitativos({ areas: { projecao_m2: 800 } })!.tecnico.vaosPorticos).toEqual([]);
     expect(validarQuantitativos('lixo')).toBeNull();
+  });
+
+  it('geminado: uma obra, pilar compartilhado uma vez, tocos e calhas da divisa na conferência', () => {
+    const fichaGeminado = dadosFichaMotor({
+      galpao: { largura: 38, naves: { quantidade: 2, larguras: [20, 18] }, comprimento: 35, peDireito: 6, telhado: { aguas: 2 } },
+      adicionais: { baldrame: true },
+      baldrame: { onde: 'perimetro' },
+      lados: {},
+      tecnico: { pilaresIntermediarios: 1, inclinacaoPct: 20 },
+    });
+    const esperado = geometriaEsperada(fichaGeminado);
+    // 6 pórticos (5 vãos de 7 m): laterais 12, geminados 6 (uma vez),
+    // oitões 4, tocos 8 (4 por lado), cálices/sapatas 30, tesouras 12.
+    expect(esperado).toMatchObject({
+      nPorticos: 6, pilaresLaterais: 12, pilaresGeminados: 6,
+      pilaresOitao: 4, tocos: 8, calices: 30, sapatas: 30, tesouras: 12,
+      calhaDivisaM: 70,
+    });
+    expect(esperado.baldrameVolumeM3).toBeGreaterThan(0);
+    // Quantitativo com geminado em dobro (12 = 2 naves x 6) avisa.
+    const qDobro = validarQuantitativos({
+      areas: { projecao_m2: 1330 },
+      comprimentos: { calha_m: 50 },
+      volumes: { baldrame_m3: esperado.baldrameVolumeM3 },
+      pecas: [
+        { tipo: 'pilar_geminado', descricao: 'Pilares geminados', quantidade: 12, volume_m3: 10 },
+        { tipo: 'toco_baldrame', descricao: 'Tocos', quantidade: 8, volume_m3: 1 },
+      ],
+    })!;
+    const avisos = conferirQuantitativos(fichaGeminado, qDobro);
+    expect(avisos.some((a) => a.includes('uma vez só'))).toBe(true);
+    expect(avisos.some((a) => a.includes('duas calhas'))).toBe(true);
+    // Correto: sem aviso de duplicidade nem de volume de baldrame.
+    const qCerto = validarQuantitativos({
+      areas: { projecao_m2: 1330 },
+      comprimentos: { calha_m: 140 },
+      volumes: { baldrame_m3: esperado.baldrameVolumeM3 },
+      pecas: [{ tipo: 'pilar_geminado', descricao: 'Pilares geminados', quantidade: 6, volume_m3: 5 }],
+    })!;
+    const avisosCerto = conferirQuantitativos(fichaGeminado, qCerto);
+    expect(avisosCerto.some((a) => a.includes('uma vez só'))).toBe(false);
+    expect(avisosCerto.some((a) => a.includes('H=vao/12'))).toBe(false);
   });
 
   it('preço fora da faixa e item sem preço avisam; completo=false', () => {

@@ -19,6 +19,20 @@ const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 
 app.get('/api/health', (c) => c.json({ ok: true }));
 
+// Raiz da ficha: servida pelo Worker forçando text/html. Sem isto, o
+// ambiente de teste já respondeu / como text/plain (abre como código).
+// O Access continua na frente em produção; aqui só o tipo é corrigido.
+// Os demais estáticos têm Content-Type em app/public/_headers.
+const servirIndex = async (c: { env: Env; req: { url: string } }) => {
+  const asset = await c.env.ASSETS.fetch(new Request(new URL('/', c.req.url)));
+  const headers = new Headers(asset.headers);
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.delete('Content-Length');
+  return new Response(asset.body, { status: asset.status, headers });
+};
+app.get('/', servirIndex);
+app.get('/index.html', servirIndex);
+
 // Página pública do cliente (link único com validade): sem login, fora do
 // Access. É o único prefixo público além de /privacidade e /termos; em
 // produção, liberar só renovar.camposeng.com.br/cliente/* no Access.

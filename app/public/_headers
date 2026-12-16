@@ -1,0 +1,17 @@
+# Content-Type explícito dos arquivos estáticos (Workers Assets).
+# A raiz também é servida pelo Worker (src/index.ts) forçando text/html,
+# para o ambiente de teste nunca abrir a ficha como código (text/plain).
+/
+  Content-Type: text/html; charset=utf-8
+/index.html
+  Content-Type: text/html; charset=utf-8
+/privacidade.html
+  Content-Type: text/html; charset=utf-8
+/termos.html
+  Content-Type: text/html; charset=utf-8
+/previa/*.js
+  Content-Type: text/javascript; charset=utf-8
+/logo/*.svg
+  Content-Type: image/svg+xml
+/*.css
+  Content-Type: text/css; charset=utf-8

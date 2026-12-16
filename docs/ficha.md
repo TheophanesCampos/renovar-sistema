@@ -53,7 +53,9 @@ Barra de progresso, voltar sem perder dados, salvamento automático a cada campo
 | 3 | `obra.localizacao` | link ou "usar minha posição" | não | |
 | 3 | `obra.prazoDesejadoDias` | número | não | |
 | 4 | `galpao.uso` | comercial, academia, depósito, secador, oficina, galpão rural/máquinas, indústria, igreja/eventos, outro | sim | |
-| 4 | `galpao.largura`, `comprimento`, `peDireito` | m | sim | |
+| 4 | `galpao.naves.quantidade` | 1, 2, 3, 4 | sim | geminado = uma obra só |
+| 4 | `galpao.naves.larguras[]` | m, editáveis, soma conferida = largura total | sim | só com mais de 1 nave; cada nave até 23 m |
+| 4 | `galpao.largura`, `comprimento`, `peDireito` | m | sim | largura = soma das naves |
 | 4 | `galpao.pavimentos` | 1, 2, 3+ | sim | |
 | 4 | `galpao.vaoLivreDesejado` | m | não | |
 | 4 | `galpao.telhado.aguas` | 2, 1, não sei | sim | |
@@ -61,13 +63,13 @@ Barra de progresso, voltar sem perder dados, salvamento automático a cada campo
 | 5 | `mezanino.tipo` (um só por galpão **[D]**; casos diferentes vão em observações) | total, parcial, não | sim | |
 | 5 | `mezanino.de`, `mezanino.ate` | m a partir da frente | sim | parcial |
 | 5 | `escada`, `esperaLaje` | sim/não | sim | |
-| 5 | `piso.tem`, `piso.trafego` | sim/não; pedestres, carros, empilhadeira, caminhões | sim | tráfego só com piso |
+| 5 | `piso.tem`, `piso.trafego` | sim/não; leve (pedestres/carros), medio (empilhadeira), pesado (caminhões) | sim | tráfego só com piso; espessura 10/12/15 cm |
 | 6 | `lados.<lado>.divisa` | sim/não | sim | |
-| 6 | `lados.<lado>.alvenaria` | não, blocos, placas | sim | |
-| 6 | `lados.<lado>.telha` | tipo, de, até (m) | não | |
+| 6 | `lados.<lado>.alvenaria` | não, blocos, placas (só o tipo) | sim | altura é do engenheiro, no bloco técnico |
+| 6 | `lados.<lado>.telha` | sim/não + tipo | não | faixa de/até é do engenheiro, no bloco técnico |
 | 6 | `lados.<lado>.portoes[]` | qtd, largura, altura | não | |
 | 6 | `lados.<lado>.beiral`, `marquise` | m (0 = não tem) | não | |
-| 6 | `lados.<lado>.platibanda`, `calha` | sim/não | sim | |
+| 6 | `lados.esquerda/direita.platibanda`, `lados.<lado>.calha` | sim/não | sim | platibanda só nas laterais; frente/fundo são oitões |
 | 7 | `captacaoAgua` | sim/não | sim | |
 | 7 | `anexos[]` | foto, croqui, áudio, arquivo | não | |
 | 7 | `observacoes` | texto | não | |
@@ -77,9 +79,13 @@ Lados: frente, fundo, esquerda, direita, **olhando da rua**. Botão "copiar para
 ### Técnico (E)
 | Chave | Conteúdo |
 |---|---|
-| `tecnico.vaosPorticos[]` | vãos entre pórticos, em m (avisar acima de 7) |
-| `tecnico.apoioFrente`, `apoioFundo` | tesoura ou viga inclinada |
-| `tecnico.inclinacaoPct` | padrão 20 |
+| `tecnico.vaosPorticos[]` | vãos entre pórticos, em m (avisar acima de 7,20) |
+| `tecnico.apoioFrente`, `apoioFundo` | tesoura ou viga inclinada (sem `portico`) |
+| `tecnico.pilaresIntermediarios` | pilares de oitão por nave; vários valem com viga, par em duas águas só avisa |
+| `tecnico.inclinacaoPct` | inclinação técnica, é a que vale; padrão 20 |
+| `tecnico.baldrameDesnivel` | desnível opcional do baldrame (positivo sobe); vazio = topo logo abaixo do piso |
+| `tecnico.fechamentoLados.<lado>` | altura da alvenaria e faixa da telha (de/até) por lado |
+| `tecnico.secoesPilares` | largura ao longo do comprimento, profundidade atravessando o galpão; lateral incl. cantos/geminado, oitão, intermediário (mezanino) |
 | `tecnico.mezanino` | pé-direito e sobrecarga |
 | `tecnico.protensao` | sim/não e em quais peças |
 | `tecnico.fundacao` | solo, cálice, sapata |
@@ -89,11 +95,14 @@ Lados: frente, fundo, esquerda, direita, **olhando da rua**. Botão "copiar para
 ## 7. Avisos (não bloqueiam o envio)
 | Condição | Aviso |
 |---|---|
-| Platibanda e beiral no mesmo lado | Conferir |
+| Platibanda e beiral na mesma lateral | Conferir |
+| Soma das naves ≠ largura total, ou nave acima de 23 m | Conferir |
+| Viga em duas águas com nº par de pilares de oitão | Conferir (não trava) |
+| Pilar/toco/geminado caindo em portão (posição estimada) | Ajustar vão, portão ou apoio |
 | Beiral em lado de divisa | Invade o vizinho |
 | Portão mais largo que o lado ou mais alto que o pé-direito | Conferir medidas |
 | Captação sem calha em nenhum lado | Falta calha |
-| Tráfego de caminhões | Revisar espessura e armação do piso |
+| Tráfego pesado (caminhões) | Revisar espessura e armação do piso |
 | Largura acima de 23 m | Fora do padrão da tesoura Delta |
 | Mezanino parcial fora do comprimento ou "de" maior que "até" | Conferir |
 
@@ -125,15 +134,19 @@ A ficha inteira fica no JSON; só o que a lista filtra vira coluna. O código é
 - App OAuth em modo "Teste" expira o acesso em poucos dias; publicar antes de usar de verdade. **[V]**
 
 ## 11. Ligação com o Revit
-O gerador lê o formato de `schema/galpao-gabarito.json`. O app converte a ficha:
+A exportação é o contrato **2.0** (`docs/contrato-solicitacao-plugin.md`,
+briefing em `docs/briefing-agente-plugin.md`). A ficha simples traz o
+pedido; o bloco técnico do engenheiro traz o que o gerador usa:
 
-| Ficha | Gerador |
+| Ficha | Exportação 2.0 |
 |---|---|
-| `galpao.largura`, `peDireito` | `largura`, `peDireito` |
-| `tecnico.vaosPorticos` (soma = comprimento) | `vaosPorticos` |
-| `tecnico.inclinacaoPct`, `galpao.telhado` | `cobertura` |
-| `tecnico.apoioFrente`, `apoioFundo` | `frente.apoio`, `fundo.apoio` |
-| `lados.*.platibanda` | `platibanda` |
+| `galpao.naves` (quantidade + larguras) | `galpao.naves`, soma = `galpao.largura` |
+| `tecnico.vaosPorticos` (soma = comprimento) | `tecnico.vaosPorticos`, cada vão até 7,20 m |
+| `tecnico.inclinacaoPct` | `tecnico.cobertura.inclinacaoPct` (é a que vale) |
+| `tecnico.apoioFrente`, `apoioFundo` | `tecnico.frente/fundo.apoio` (`tesoura\|viga`) |
+| `lados.esquerda/direita.platibanda` | idem + resumo `tecnico.platibanda` (só laterais) |
+| `lados.<lado>.alvenaria` (tipo) + `tecnico.fechamentoLados` | `lados.<lado>.alvenaria {tipo, altura}`, `telha {tipo, de, ate}` |
+| `baldrame.onde` + `tecnico.baldrameDesnivel` | `adicionais.baldrame` + `tecnico.baldrame` derivado (tocos T#, H=vao/12) |
 
 ## 12. Etapas e aceite
 | # | Etapa | Pronto quando |

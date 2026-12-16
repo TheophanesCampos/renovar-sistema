@@ -117,3 +117,49 @@ Com a resposta, o plugin passa a ler o contrato 1.0 e os fixtures, e eu ajusto e
 - Trocar o aviso de vão de 7,00 m para 7,20 m (o contrato fala em "até 7,20 m"; o `docs/revit.md` ainda diz 7 m como limite usual da terça, a confirmar).
 - Passar a usar `secoesPilares`, `fundacao.sapata`, `caliceAltura`, `caimentoUmaAgua` (uma água ainda não é gerada) e a platibanda por lado.
 - Fixtures de teste: `schema/fixtures/*.json` (1.0), `uma-agua-assimetrico-v1.1.json` e os dois de formato plano em `schema/galpao-*.json`.
+
+## 8. Baldrame, tocos e pilar de oitão + ajustes de contrato/ficha (decisão do dono, 16/12/2026) **[D]**
+
+Registrado a partir da decisão de Theophanes sobre os caps. 8 e 9
+propostos pelo lado do plugin. **Resposta do sistema: aceito, com
+contrato 2.0 em quebra limpa, sem depreciação** (ninguém usa a 1.x
+ainda). Implementado no renovar-sistema; briefing completo em
+`docs/briefing-agente-plugin.md` e registro datado no início de
+`docs/contrato-solicitacao-plugin.md`.
+
+### 8.1 Baldrame/tocos/oitão
+Vão máx. 7,20 m eixo a eixo, H = vão/12 arredondada a 10 cm, largura
+15 cm. Frente/fundo um baldrame por nave, canto + oitão(ões) + tocos
+com espaçamento igual (`k` menor múltiplo de `n+1` com vão ≤ 7,20;
+20 m/1 oitão → k=4, vãos de 5 m). Laterais e divisa sem toco. Topo =
+térreo − espessura do piso (leve 10/médio 12/pesado 15/sem piso 10 cm),
+desnível só no bloco técnico do engenheiro. Fundação do toco = oitão
+(cálice 150×150, sapata reta padrão). Pilar de oitão: tesoura → 15 cm
+acima do fundo da tesoura no centro; platibanda → nível PLATIBANDA;
+viga → topo da viga. Vários oitões valem com viga (par em duas águas
+só avisa). Toco identificado na prévia/planta (T1, T2...).
+
+### 8.2 Contrato 2.0 (sem depreciação)
+Platibanda só nas laterais (frente/fundo removidos da ficha, schema e
+exportação); inclinação técnica manda; seção do pilar com largura ao
+longo do comprimento e profundidade atravessando o galpão, grupos
+lateral (incl. cantos/geminado) / oitão / intermediário (mezanino);
+apoio sem `portico`; 7,20 m para pórtico, baldrame e terça; alvenaria
+estruturada `{tipo, altura}` + telha `{tipo, de, ate}` com alturas e
+faixas do engenheiro no bloco técnico; `baldrame.nivel` removido.
+
+### 8.3 Ficha leve
+Solicitação simples: alvenaria bloco/placa/não e telha sim/não+tipo,
+sem alturas; baldrame só "onde", sem nível; platibanda só nas
+laterais; tráfego do piso leve/medio/pesado. Engenheiro define
+alturas/faixas, apoios, oitões, inclinação técnica e desnível do
+baldrame no bloco técnico da revisão.
+
+## 9. Galpões geminados (decisão do dono, 16/12/2026) **[D]**
+
+Uma ficha com "quantas naves" e larguras editáveis com soma conferida;
+`galpao.naves {quantidade, larguras[]}`; **uma obra e um orçamento**;
+pilar compartilhado uma vez só no motor/transporte
+(quantitativos/conferência); duas calhas em cada divisa; prévia/PDF
+com n naves já nesta fatia (planta com eixos internos, corte com n
+tesouras/vigas e calhas internas).

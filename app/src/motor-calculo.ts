@@ -8,6 +8,13 @@
 // O multiplicador comercial específico das planilhas antigas fica fora,
 // por decisão dele. Nada daqui (tabela, faixa, composição) vai para a
 // planilha com valor do diretor/cliente.
+//
+// Contrato 2.0 (caps. 8/9, 16/12/2026): geminado é UMA obra e um
+// orçamento; o pilar compartilhado entra uma vez só nos quantitativos
+// e no peso de transporte. A conferência recalcula a geometria
+// esperada (naves, tocos do baldrame, calhas da divisa) e avisa
+// divergência — inclusive pilar geminado contado em dobro.
+import { alturaBaldrame, baldrameFrenteFundo, normalizarNaves } from '../public/previa/desenho.js';
 
 export type Unidade = 'm2' | 'm3' | 'm' | 'un' | 'vb';
 export const UNIDADES: Unidade[] = ['m2', 'm3', 'm', 'un', 'vb'];
@@ -75,10 +82,10 @@ export interface Quantitativos {
   itens: ItemQuantitativo[];
   peso_total_t?: number | null; // peso das peças p/ transporte (Revit ou manual)
   avisos: string[];
-  // Contrato v1.1 (decisões de 16/12/2026): campos aceitos quando vierem,
+  // Contrato 2.0 (decisões de 16/12/2026): campos aceitos quando vierem,
   // nunca exigidos. esquerda = de quem olha da rua; pé-direito = início do
-  // console; pórtico até 7,20 m; caimento, seções de pilares, fundação/solo
-  // e afastamentos opcionais alimentam conferência por peça.
+  // console; pórtico/baldrame/terça até 7,20 m; naves do geminado e
+  // baldrame com tocos alimentam a conferência por peça.
   tecnico: {
     caimento?: string | null;
     secoesPilares?: unknown;
@@ -86,6 +93,8 @@ export interface Quantitativos {
     solo?: unknown;
     afastamentos?: unknown;
     vaosPorticos?: number[];
+    naves?: unknown;
+    baldrame?: unknown;
   };
 }
 
@@ -171,6 +180,8 @@ export function validarQuantitativos(corpo: unknown): Quantitativos | null {
         vaosPorticos: Array.isArray(t.vaosPorticos)
           ? t.vaosPorticos.map((v) => numPos(v, 100)).filter((v): v is number => v != null).slice(0, 200)
           : [],
+        naves: t.naves ?? null,
+        baldrame: t.baldrame ?? null,
       };
     })(),
   };
@@ -184,6 +195,12 @@ export interface DadosFichaMotor {
   inclinacaoPct: number | null;
   adicionais: Record<string, boolean>;
   calhaLados: number;
+  naves: { quantidade: number; larguras: number[] };
+  vaosPorticos: number[];
+  pilaresOitao: number;
+  baldrameOnde: string | null;
+  apoioFrente: string;
+  apoioFundo: string;
 }
 
 /** Extrai da ficha (dados JSON da solicitação) o que o motor confere. */
@@ -193,13 +210,23 @@ export function dadosFichaMotor(dados: Obj): DadosFichaMotor {
   const ad = obj(dados.adicionais);
   const mez = obj(ad.mezanino ?? dados.mezanino);
   const lados = obj(dados.lados);
-  const tem = (v: unknown): boolean => obj(v).tem === true;
+  const tecnico = obj(dados.tecnico);
+  const tem = (v: unknown): boolean => v === true || obj(v).tem === true;
+  const naves = normalizarNaves(galpao as Record<string, unknown>);
+  const comprimento = numPos(galpao.comprimento, 1000);
+  const vaosFicha = Array.isArray(tecnico.vaosPorticos)
+    ? tecnico.vaosPorticos.map((v) => numPos(v, 100)).filter((v): v is number => v != null)
+    : [];
+  const vaosPorticos = vaosFicha.length ? vaosFicha
+    : comprimento ? Array.from({ length: Math.max(1, Math.ceil(comprimento / 7.2)) },
+        () => comprimento / Math.max(1, Math.ceil(comprimento / 7.2))) : [];
   return {
     largura: numPos(galpao.largura, 500),
-    comprimento: numPos(galpao.comprimento, 1000),
+    comprimento,
     peDireito: numPos(galpao.peDireito, 50),
     aguas: numPos(telhado.aguas, 4),
-    inclinacaoPct: numPos(telhado.inclinacaoPct, 100),
+    // Inclinação que vale é a técnica.
+    inclinacaoPct: numPos(tecnico.inclinacaoPct, 100) ?? numPos(telhado.inclinacaoPct, 100),
     adicionais: {
       piso: tem(ad.piso ?? dados.piso),
       baldrame: tem(ad.baldrame),
@@ -208,6 +235,69 @@ export function dadosFichaMotor(dados: Obj): DadosFichaMotor {
       mezanino: mez.tipo === 'total' || mez.tipo === 'parcial',
     },
     calhaLados: ['frente', 'fundo', 'esquerda', 'direita'].filter((l) => obj(lados[l]).calha === true).length,
+    naves: { quantidade: naves.quantidade, larguras: naves.larguras },
+    vaosPorticos,
+    pilaresOitao: Math.max(0, Math.round(Number(tecnico.pilaresIntermediarios ?? 1)) || 0),
+    baldrameOnde: texto(obj(dados.baldrame).onde ?? obj(ad.baldrame).onde, 30) || null,
+    apoioFrente: tecnico.apoioFrente === 'viga' ? 'viga' : 'tesoura',
+    apoioFundo: tecnico.apoioFundo === 'viga' ? 'viga' : 'tesoura',
+  };
+}
+
+export interface GeometriaEsperada {
+  nPorticos: number;
+  pilaresLaterais: number;
+  pilaresGeminados: number; // compartilhados: uma vez só
+  pilaresOitao: number;
+  tocos: number;
+  calices: number;
+  sapatas: number;
+  tesouras: number;
+  vigasOitao: number;
+  baldrameVolumeM3: number;
+  calhaDivisaM: number;
+}
+
+/**
+ * Geometria esperada a partir da ficha (regra caps. 8/9): contagem de
+ * peças para conferir os quantitativos do anteprojeto. Pilar geminado
+ * compartilhado conta uma vez; toco só existe com baldrame
+ * frente/fundo e tem fundação igual à do oitão (cálice + sapata).
+ */
+export function geometriaEsperada(ficha: DadosFichaMotor): GeometriaEsperada {
+  const nNaves = ficha.naves.quantidade;
+  const nPorticos = ficha.vaosPorticos.length + 1;
+  const baldrameTransversal = ficha.adicionais.baldrame
+    && ['perimetro', 'frente_fundo'].includes(ficha.baldrameOnde ?? 'perimetro');
+  const baldrameLongitudinal = ficha.adicionais.baldrame
+    && ['perimetro', 'laterais'].includes(ficha.baldrameOnde ?? 'perimetro');
+  const bf = baldrameFrenteFundo(ficha.naves.larguras, ficha.pilaresOitao);
+  const tocos = baldrameTransversal ? bf.tocos.length : 0;
+  const pilaresLaterais = 2 * nPorticos;
+  const pilaresGeminados = (nNaves - 1) * nPorticos;
+  const pilaresOitao = 2 * nNaves * ficha.pilaresOitao;
+  let baldrameVolumeM3 = 0;
+  if (baldrameTransversal) {
+    for (const nave of bf.naves) baldrameVolumeM3 += 2 * nave.k * nave.vao * nave.altura * 0.15;
+  }
+  if (baldrameLongitudinal) {
+    // Laterais externas + divisa(s), entre pórticos, sem toco.
+    const volumeEixo = ficha.vaosPorticos.reduce((soma, vao) => soma + vao * alturaBaldrame(vao) * 0.15, 0);
+    baldrameVolumeM3 += (nNaves + 1) * volumeEixo;
+  }
+  const extremidadesViga = (ficha.apoioFrente === 'viga' ? 1 : 0) + (ficha.apoioFundo === 'viga' ? 1 : 0);
+  return {
+    nPorticos,
+    pilaresLaterais,
+    pilaresGeminados,
+    pilaresOitao,
+    tocos,
+    calices: pilaresLaterais + pilaresGeminados + pilaresOitao + tocos,
+    sapatas: pilaresLaterais + pilaresGeminados + pilaresOitao + tocos,
+    tesouras: Math.max(0, nPorticos - extremidadesViga) * nNaves,
+    vigasOitao: extremidadesViga * nNaves * (ficha.pilaresOitao + 1),
+    baldrameVolumeM3: Math.round(baldrameVolumeM3 * 1000) / 1000,
+    calhaDivisaM: 2 * (nNaves - 1) * (ficha.comprimento ?? 0),
   };
 }
 
@@ -241,6 +331,44 @@ export function conferirQuantitativos(ficha: DadosFichaMotor, q: Quantitativos):
   // Pórtico até 7,20 m (decisão dele): acima disso, avisa para conferir.
   for (const vao of q.tecnico.vaosPorticos ?? []) {
     if (vao > 7.2) avisos.push(`Vão de pórtico de ${String(vao).replace('.', ',')} m acima de 7,20 m: conferir modulação.`);
+  }
+  // Geometria esperada (caps. 8/9): naves, geminado uma vez, tocos.
+  const somaNaves = ficha.naves.larguras.reduce((a, v) => a + v, 0);
+  if (ficha.naves.quantidade > 1 && ficha.largura && Math.abs(somaNaves - ficha.largura) > 0.02) {
+    avisos.push(`Larguras das naves somam ${String(Math.round(somaNaves * 100) / 100).replace('.', ',')} m e a largura total da ficha é ${String(ficha.largura).replace('.', ',')} m. Conferir.`);
+  }
+  ficha.naves.larguras.forEach((w, i) => {
+    if (w > 23) avisos.push(`Nave ${i + 1} com ${String(w).replace('.', ',')} m, acima de 23 m: fora do padrão da tesoura Delta.`);
+  });
+  const esperado = geometriaEsperada(ficha);
+  const normalizarTipo = (t: string): string => t.toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_');
+  const esperadoPorTipo: Record<string, [number, string]> = {
+    pilar_lateral: [esperado.pilaresLaterais, 'pilares laterais'],
+    pilar_geminado: [esperado.pilaresGeminados, 'pilares geminados compartilhados'],
+    pilar_oitao: [esperado.pilaresOitao, 'pilares de oitão'],
+    toco: [esperado.tocos, 'tocos do baldrame'],
+    toco_baldrame: [esperado.tocos, 'tocos do baldrame'],
+    calice: [esperado.calices, 'cálices'],
+    sapata: [esperado.sapatas, 'sapatas'],
+    tesoura: [esperado.tesouras, 'tesouras'],
+    viga_oitao: [esperado.vigasOitao, 'vigas de oitão'],
+    viga_inclinada: [esperado.vigasOitao, 'vigas de oitão'],
+  };
+  for (const peca of q.pecas) {
+    const alvo = esperadoPorTipo[normalizarTipo(peca.tipo)];
+    if (alvo && peca.quantidade !== alvo[0]) {
+      avisos.push(normalizarTipo(peca.tipo) === 'pilar_geminado' && peca.quantidade > alvo[0]
+        ? `Quantitativos trazem ${peca.quantidade} pilares geminados e o esperado é ${alvo[0]}: o pilar compartilhado entra uma vez só no orçamento e no transporte. Conferir duplicidade.`
+        : `Quantitativos trazem ${peca.quantidade} ${alvo[1]} e o esperado pela ficha é ${alvo[0]}. Conferir.`);
+    }
+  }
+  if (ficha.adicionais.baldrame && q.volumes.baldrame_m3 && esperado.baldrameVolumeM3 > 0
+    && Math.abs(q.volumes.baldrame_m3 - esperado.baldrameVolumeM3) / esperado.baldrameVolumeM3 > 0.1) {
+    avisos.push(`Volume de baldrame dos quantitativos (${String(q.volumes.baldrame_m3).replace('.', ',')} m³) difere do esperado pela regra H=vao/12 (${String(esperado.baldrameVolumeM3).replace('.', ',')} m³). Conferir.`);
+  }
+  if (esperado.calhaDivisaM > 0 && q.comprimentos.calha_m && q.comprimentos.calha_m < esperado.calhaDivisaM) {
+    avisos.push(`Comprimento de calha (${String(q.comprimentos.calha_m).replace('.', ',')} m) menor que só as duas calhas de cada divisa do geminado (${String(esperado.calhaDivisaM).replace('.', ',')} m). Conferir.`);
   }
   return [...new Set(avisos)];
 }

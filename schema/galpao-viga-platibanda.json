@@ -1,14 +1,32 @@
 {
   "versao": "0.1",
   "unidades": "m",
-  "descricao": "Galpão de teste: viga inclinada na frente e no fundo, com platibanda (caminho que o gabarito não cobre)",
+  "descricao": "Galpão de teste: viga inclinada na frente e no fundo, com platibanda nas laterais (formato plano)",
   "largura": 10.0,
-  "vaosPorticos": [7.0, 7.0, 7.0, 7.0, 7.0],
+  "vaosPorticos": [
+    7.0,
+    7.0,
+    7.0,
+    7.0,
+    7.0
+  ],
   "peDireito": 6.0,
   "profundidadeBasePilar": 1.75,
-  "cobertura": { "aguas": 2, "inclinacaoPct": 20, "telha": "galvanizada", "espacamentoMaxTercas": 1.85 },
-  "frente": { "apoio": "viga" },
-  "fundo": { "apoio": "viga" },
-  "oitao": { "pilaresIntermediarios": 1, "recuoViga": 0.15 },
+  "cobertura": {
+    "aguas": 2,
+    "inclinacaoPct": 20,
+    "telha": "galvanizada",
+    "espacamentoMaxTercas": 1.85
+  },
+  "frente": {
+    "apoio": "viga"
+  },
+  "fundo": {
+    "apoio": "viga"
+  },
+  "oitao": {
+    "pilaresIntermediarios": 1,
+    "recuoViga": 0.15
+  },
   "platibanda": true
 }

@@ -255,7 +255,7 @@ fichas.post('/:id/enviar', exigirPermissao('ficha.editar'), async (c) => {
     const lados = (dados.lados ?? {}) as Record<string, Record<string, unknown>>;
     const ns = (dados.ns ?? {}) as Record<string, unknown>;
     ladoALadoPendente = ['frente', 'fundo', 'esquerda', 'direita'].some((l) =>
-      ['divisa', 'alvenaria', 'platibanda', 'calha'].some(
+      ['divisa', 'alvenaria', 'calha', ...(l === 'esquerda' || l === 'direita' ? ['platibanda'] : [])].some(
         (f) => (lados[l]?.[f] ?? null) === null && ns[`lados.${l}.${f}`] !== true,
       ),
     );
