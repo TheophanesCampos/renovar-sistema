@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { registrarEvento } from './avisos';
 import { conectado, sincronizarPasta } from './drive';
 import type { Env, Usuario } from './types';
+import { gerarSolicitacaoDaFicha, prazoDesejadoDaFicha, validarNovaFicha } from './solicitacoes';
 import { exigirPermissao } from './v1';
 
 type Vars = { usuario: Usuario };
@@ -19,6 +20,10 @@ interface Linha {
   criado_por: string;
   criado_em: string;
   atualizado_em: string;
+  origem: string;
+  etapa_atual: string | null;
+  nota_origem: string | null;
+  prazo_desejado: string | null;
 }
 
 const MAX_DADOS = 200_000; // bytes da ficha em JSON
@@ -54,27 +59,48 @@ fichas.use('*', exigirPermissao('ficha.ver'));
 
 fichas.get('/', async (c) => {
   const { results } = await c.env.DB.prepare(
-    'SELECT id, codigo, status, cliente, cidade, atualizado_em FROM fichas WHERE excluida_em IS NULL ORDER BY atualizado_em DESC LIMIT 200',
+    `SELECT f.id, f.codigo, f.status, f.cliente, f.cidade, f.atualizado_em,
+            f.origem, f.etapa_atual, f.prazo_desejado,
+            s.id AS solicitacao_id, s.status AS solicitacao_status,
+            s.prazo_combinado
+     FROM fichas f
+     LEFT JOIN solicitacoes_orcamento s
+       ON s.ficha_id = f.id AND s.origem = 'solicitacao'
+     WHERE f.excluida_em IS NULL
+     ORDER BY (s.status = 'aguardando_ciencia') DESC, f.atualizado_em DESC LIMIT 200`,
   ).all();
   return c.json({ fichas: results });
 });
 
 fichas.post('/', exigirPermissao('ficha.editar'), async (c) => {
   const u = c.get('usuario');
+  // Padrão: solicitação de orçamento (o envio gera a pendência). Obra já em
+  // andamento entra com origem 'cadastro_manual' e etapa atual, sem gerar
+  // solicitação — caminho separado e claro na tela inicial.
+  const nova = validarNovaFicha(await c.req.json().catch(() => null));
   const agora = new Date().toISOString();
   const id = crypto.randomUUID();
   await c.env.DB.prepare(
-    `INSERT INTO fichas (id, codigo, status, cliente, cidade, dados, versao, criado_por, criado_em, atualizado_em)
-     VALUES (?, NULL, 'rascunho', '', '', '{}', 1, ?, ?, ?)`,
+    `INSERT INTO fichas (id, codigo, status, cliente, cidade, dados, versao, criado_por, criado_em, atualizado_em, origem, etapa_atual, nota_origem)
+     VALUES (?, NULL, 'rascunho', '', '', '{}', 1, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(id, u.email, agora, agora)
+    .bind(id, u.email, agora, agora, nova.origem, nova.etapa_atual, nova.nota_origem)
     .run();
+  if (nova.nota_origem) {
+    await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
+      .bind(id, u.email, agora, nova.nota_origem)
+      .run();
+  }
   await registrarEvento(c.env.DB, u, {
-    tipo: 'ficha.criada', entidade: 'ficha', entidadeId: id,
-    titulo: 'Nova ficha', mensagem: `${u.nome} começou uma ficha nova.`,
+    tipo: nova.origem === 'cadastro_manual' ? 'obra.cadastrada_em_andamento' : 'ficha.criada',
+    entidade: 'ficha', entidadeId: id,
+    titulo: nova.origem === 'cadastro_manual' ? 'Obra em andamento cadastrada' : 'Nova solicitação de orçamento (ficha)',
+    mensagem: nova.origem === 'cadastro_manual'
+      ? `${u.nome} cadastrou uma obra em andamento${nova.etapa_atual ? ` na etapa ${nova.etapa_atual}` : ''}.`
+      : `${u.nome} começou uma ficha de solicitação de orçamento.`,
     link: `/#f/${id}`, destinatarios: ['diretor', 'engenheiro'],
   });
-  return c.json({ id }, 201);
+  return c.json({ id, origem: nova.origem, etapa_atual: nova.etapa_atual }, 201);
 });
 
 async function carregar(c: { env: Env }, id: string): Promise<Linha | null> {
@@ -106,13 +132,14 @@ fichas.put('/:id', exigirPermissao('ficha.editar'), async (c) => {
 
   const agora = new Date().toISOString();
   const r = await c.env.DB.prepare(
-    `UPDATE fichas SET dados = ?, cliente = ?, cidade = ?, versao = versao + 1, atualizado_em = ?
+    `UPDATE fichas SET dados = ?, cliente = ?, cidade = ?, prazo_desejado = ?, versao = versao + 1, atualizado_em = ?
      WHERE id = ? AND versao = ?`,
   )
     .bind(
       texto,
       String(d.cliente?.nome ?? '').slice(0, 200),
       String(d.obra?.cidade ?? '').slice(0, 200),
+      prazoDesejadoDaFicha(d),
       agora,
       l.id,
       corpo.versao,
@@ -172,8 +199,30 @@ fichas.post('/:id/enviar', exigirPermissao('ficha.editar'), async (c) => {
     mensagem: `A ficha ${nova?.codigo ?? ''} (${l.cliente} - ${l.cidade}) foi enviada.`,
     link: `/#f/${l.id}`, destinatarios: ['diretor', 'engenheiro'],
   });
+  // Enviar a ficha É solicitar o orçamento: gera a pendência para o
+  // engenheiro dar ciência (obra em andamento não gera). Uma por ficha.
+  let solicitacaoId: string | null = null;
+  if (nova) {
+    let observacoes = '';
+    try { observacoes = String(JSON.parse(nova.dados)?.observacoes ?? ''); } catch { observacoes = ''; }
+    solicitacaoId = await gerarSolicitacaoDaFicha(c.env.DB, u, {
+      id: nova.id, codigo: nova.codigo, cliente: nova.cliente, cidade: nova.cidade,
+      origem: nova.origem, prazo_desejado: nova.prazo_desejado, observacoes,
+    });
+    if (solicitacaoId) {
+      await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
+        .bind(l.id, u.email, agora, 'enviou a ficha e gerou a solicitação de orçamento')
+        .run();
+    }
+  }
   const drive = nova ? await tentarDrive(c.env, nova, corpo.ficha) : { drive: 'pendente' as const, drive_url: null };
-  return c.json({ status: 'enviada', codigo: nova?.codigo ?? null, versao: l.versao + 1, atualizado_em: agora, ...drive });
+  return c.json({
+    status: 'enviada', codigo: nova?.codigo ?? null, versao: l.versao + 1,
+    atualizado_em: agora, origem: nova?.origem ?? l.origem,
+    solicitacao_id: solicitacaoId,
+    solicitacao_status: solicitacaoId ? 'aguardando_ciencia' : null,
+    ...drive,
+  });
 });
 
 // Exclusão lógica: some do sistema; a linha no banco e a pasta no Drive continuam.
