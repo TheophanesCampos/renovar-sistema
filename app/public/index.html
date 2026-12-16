@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Renovar</title>
+<link rel="icon" type="image/svg+xml" href="/logo/renovar-icon-light.svg" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/svg+xml" href="/logo/renovar-icon-dark.svg" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
@@ -42,6 +44,10 @@ header.top{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:
 .top .wrap{padding-top:10px;padding-bottom:10px}
 .top-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .brand{font:700 22px/1 var(--f-disp);letter-spacing:.02em;text-transform:uppercase}
+.logo{display:block;height:58px;width:auto}
+.logo.escuro{display:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .logo.claro{display:none}:root:not([data-theme="light"]) .logo.escuro{display:block}}
+:root[data-theme="dark"] .logo.claro{display:none}:root[data-theme="dark"] .logo.escuro{display:block}
 .pill{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
 .link{background:none;border:0;padding:8px 0;color:var(--accent);font-weight:600;text-decoration:underline;cursor:pointer;min-height:44px}
 .prog{display:flex;gap:4px;margin-top:8px}
@@ -426,7 +432,7 @@ function planSVG(){
   o+=LADOS.map(l=>{const c=geo[l],hor=(l==='frente'||l==='fundo');
     const r=hor?[c[0]-8,c[1]-20,w+16,40]:[c[0]-20,c[1]-8,40,h+16];
     return `<rect class="pl-hit" data-act="side" data-lado="${l}" x="${n(r[0])}" y="${n(r[1])}" width="${n(r[2])}" height="${n(r[3])}"><title>${LN[l]}</title></rect>`}).join('');
-  return `<svg viewBox="0 0 320 370" role="img" aria-label="Planta do galpão vista de cima, rua embaixo. Lado selecionado: ${LN[S.sel]}">${o}</svg>`}
+  return `<svg viewBox="2 56 682 298" role="img" aria-label="Planta do galpão vista de cima, rua embaixo. Lado selecionado: ${LN[S.sel]}">${o}</svg>`}
 
 /* ===== JSON ===== */
 function buildJSON(){
@@ -591,7 +597,7 @@ async function mostrarLista(){
   let rows=[];
   try{rows=(await api('GET','/api/fichas')).fichas}catch(e){
     $('#app').innerHTML=`<main class="wrap"><h1>Erro</h1><p class="lead">${esc(e.message)}</p></main>`;return}
-  $('#app').innerHTML=`<header class="top"><div class="wrap"><div class="top-row"><span class="brand">Renovar</span><span class="pill">${esc(USER?USER.nome:'')}</span></div></div></header>
+  $('#app').innerHTML=`<header class="top"><div class="wrap"><div class="top-row"><img class="logo claro" src="/logo/renovar-logo-light.svg" alt="Renovar" width="109" height="58"><img class="logo escuro" src="/logo/renovar-logo-dark.svg" alt="Renovar" width="109" height="58"><span class="pill">${esc(USER?USER.nome:'')}</span></div></div></header>
   <main class="wrap"><h1>Minhas fichas</h1><p class="lead">${rows.length?'Toque numa ficha para continuar.':'Você ainda não tem fichas.'}</p>
   <button type="button" class="btn pri full" data-act="nova" style="margin-bottom:16px">Nova ficha</button>
   ${rows.map(r=>`<button type="button" class="card" data-act="abrir" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block">
