@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="/logo/renovar-icon-dark.svg" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* Layout: uma coluna estreita, cabeçalho e rodapé fixos, uma etapa por tela. */
 :root{
@@ -36,7 +36,39 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--paper);color:var(--ink);font:500 17px/1.4 var(--f-body);
   padding-bottom:calc(112px + env(safe-area-inset-bottom))}
 button,input,select,textarea{font:inherit;color:inherit}
-.wrap{max-width:560px;margin:0 auto;padding:0 16px}
+:root{--wrap:560px}
+@media (min-width:900px){:root{--wrap:920px}}
+body.view-mobile{--wrap:430px}
+body.view-desktop{--wrap:920px}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 16px;width:100%}
+body.view-mobile #app{max-width:430px;margin:0 auto;box-shadow:0 0 0 1px var(--line);min-height:100vh}
+body.view-mobile footer.nav{max-width:430px;margin:0 auto}
+img,svg{max-width:100%}
+label{display:block}
+input[type=date]{width:100%;min-height:54px;padding:10px 12px;border:2px solid var(--ink);border-radius:8px;background:var(--card);font-size:18px}
+.acoes{display:grid;gap:10px;margin:0 0 16px}
+.lista-grid{display:grid;gap:0}
+.sol-row{display:grid;gap:8px;margin-top:10px}
+.devtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.devtools .btn{min-height:44px;font-size:15px;padding:0 12px}
+.devtools .btn.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+@media (min-width:900px){
+  .acoes{grid-template-columns:2fr 1fr}
+  .lista-grid{grid-template-columns:1fr 1fr;gap:0 14px}
+  .sol-row{grid-template-columns:220px 1fr;align-items:center}
+  .card{padding:18px 18px 6px}
+}
+body.view-desktop .acoes{grid-template-columns:2fr 1fr}
+body.view-desktop .lista-grid{grid-template-columns:1fr 1fr;gap:0 14px}
+body.view-desktop .sol-row{grid-template-columns:220px 1fr;align-items:center}
+body.view-mobile .acoes,body.view-mobile .lista-grid,body.view-mobile .sol-row{grid-template-columns:1fr}
+@media (max-width:520px){
+  .prow{grid-template-columns:1fr 1fr 48px}
+  .prow label:nth-child(3){grid-column:1/3}
+  .tabs{grid-template-columns:repeat(2,1fr)}
+  .top-row{flex-wrap:wrap}
+  h1{font-size:28px}
+}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
 header.top{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:2px solid var(--ink);
@@ -70,7 +102,7 @@ h2{font:700 22px/1.1 var(--f-disp);text-transform:uppercase;margin:0 0 10px}
 .f.err .inw input,.f.err select,.f.err textarea{border-color:var(--bad);background:var(--bad-bg)}
 .f.err .chs .ch:not(.on){border-color:var(--bad)}
 
-input[type=text],input[type=tel],select,textarea{width:100%;min-height:54px;padding:10px 12px;border:2px solid var(--ink);
+input[type=text],input[type=tel],input[type=url],select,textarea{width:100%;min-height:54px;padding:10px 12px;border:2px solid var(--ink);
   border-radius:8px;background:var(--card);font-size:18px}
 textarea{min-height:110px;resize:vertical}
 input:disabled{background:var(--paper);color:var(--muted);border-style:dashed;border-color:var(--line)}
@@ -167,6 +199,97 @@ textarea.json{font:13px/1.35 ui-monospace,Consolas,monospace;min-height:260px;mi
 .modal .box{background:var(--card);border-radius:12px;padding:18px;max-width:520px;width:100%;margin-bottom:env(safe-area-inset-bottom)}
 .modal .row{display:flex;gap:10px;margin-top:14px}.modal .row .btn{flex:1}
 @media (prefers-reduced-motion:no-preference){.ch,.btn,.tab{transition:background .12s}}
+/* ===== Visual aprovado no mockup (marca Renovar) ===== */
+:root{--ink:#23272E;--muted:#5b6470;--paper:#F4F6F8;--card:#ffffff;--line:#e2e6eb;
+ --accent:#B8121B;--on-accent:#ffffff;--accent-soft:#fbe9ea;--grafite:#23272E;--grafite2:#2B3038;
+ --f-disp:"Inter",system-ui,sans-serif;--f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+ --shadow:0 1px 2px rgba(35,39,46,.05),0 8px 24px -12px rgba(35,39,46,.14)}
+body{font-size:16px;background:var(--paper)}
+h1{font:800 28px/1.15 var(--f-body);text-transform:none;letter-spacing:-.02em;margin:26px 0 6px}
+h2{font:700 18px/1.25 var(--f-body);text-transform:none;letter-spacing:-.01em}
+.lead{font-size:15px}
+.card,.sec,.planwrap{border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:20px 20px 6px}
+.sec{padding:0}.sec-h{background:#fbfcfd;padding:12px 18px;border-bottom:1px solid var(--line)}
+.kv,.list li{padding:10px 18px}
+.btn{border:1px solid var(--line);border-radius:12px;min-height:52px;font-size:16px;background:var(--card);box-shadow:var(--shadow)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.pri:hover{background:#9d0f17}
+.btn.ghost{box-shadow:none}
+input[type=text],input[type=tel],input[type=url],input[type=date],select,textarea{border:1.5px solid #cfd6de;border-radius:12px;min-height:50px;font-size:16px;background:#fff}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:3px solid var(--accent-soft)}
+.ch,.tab,.attach label{border:1.5px solid #cfd6de;border-radius:12px;min-height:50px;background:#fff}
+.ch.on,.tab.on{background:var(--grafite);border-color:var(--grafite);color:#fff}
+.pill{background:var(--accent-soft);color:var(--accent);padding:5px 12px}
+.tag{background:#fff4e0;color:#8a5a00;padding:3px 10px}
+.note{background:#eef2f7;border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+header.top{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.logo{height:46px}
+.prog i{height:6px;border-radius:99px;background:#e2e6eb}.prog i.on{background:var(--accent)}.prog i.now{background:var(--grafite)}
+footer.nav{background:rgba(255,255,255,.95);border-top:1px solid var(--line)}
+/* Navegação principal + itens futuros */
+.mainnav{display:none}
+.mainnav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:#cbd2da;
+ font:600 15px var(--f-body);padding:11px 12px;border-radius:10px;cursor:pointer}
+.mainnav button.on{background:rgba(255,255,255,.1);color:#fff}
+.mainnav button .soon{margin-left:auto;font-size:11px;font-weight:700;background:rgba(255,255,255,.14);color:#e8ecf0;padding:2px 8px;border-radius:99px}
+.mainnav button:disabled{opacity:.75;cursor:not-allowed}
+.bottomnav{display:none}
+@media (min-width:900px){
+ body:not(.view-mobile){padding-left:252px}
+ body:not(.view-mobile) header.top{position:fixed;left:0;top:0;bottom:0;width:252px;background:var(--grafite);border:0;z-index:8}
+ body:not(.view-mobile) header.top .wrap{padding:22px 18px}
+ body:not(.view-mobile) .top-row{flex-direction:column;align-items:flex-start;gap:14px}
+ body:not(.view-mobile) .logo.claro{display:none}
+ body:not(.view-mobile) .logo.escuro{display:block;height:54px}
+ body:not(.view-mobile) .brand{color:#fff}
+ body:not(.view-mobile) .pill{background:rgba(255,255,255,.12);color:#fff}
+ body:not(.view-mobile) .mainnav{display:grid;gap:4px;margin-top:26px}
+ body:not(.view-mobile) footer.nav{left:252px}
+ body:not(.view-mobile) .prog,body:not(.view-mobile) .stepname{margin-top:18px}
+ body:not(.view-mobile) .stepname{color:#aeb6c0}
+}
+body.view-desktop{padding-left:252px}
+body.view-desktop header.top{position:fixed;left:0;top:0;bottom:0;width:252px;background:var(--grafite);border:0;z-index:8}
+body.view-desktop header.top .wrap{padding:22px 18px}
+body.view-desktop .top-row{flex-direction:column;align-items:flex-start;gap:14px}
+body.view-desktop .logo.claro{display:none}
+body.view-desktop .logo.escuro{display:block;height:54px}
+body.view-desktop .brand{color:#fff}
+body.view-desktop .pill{background:rgba(255,255,255,.12);color:#fff}
+body.view-desktop .mainnav{display:grid;gap:4px;margin-top:26px}
+body.view-desktop footer.nav{left:252px}
+body.view-desktop .stepname{color:#aeb6c0}
+@media (max-width:899px){
+ body:not(.view-desktop){padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+ body:not(.view-desktop) .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:7;background:#fff;border-top:1px solid var(--line);
+  padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:4px}
+ body:not(.view-desktop) footer.nav{bottom:calc(64px + env(safe-area-inset-bottom))}
+}
+body.view-mobile{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+body.view-mobile .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:7;max-width:430px;margin:0 auto;background:#fff;border-top:1px solid var(--line);
+ padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:4px}
+body.view-mobile footer.nav{bottom:calc(64px + env(safe-area-inset-bottom))}
+.bottomnav button{flex:1;background:none;border:0;border-radius:10px;padding:8px 2px;font:600 12px var(--f-body);color:var(--muted);cursor:pointer}
+.bottomnav button.on{color:var(--accent);background:var(--accent-soft)}
+.bottomnav button:disabled{opacity:.65;cursor:not-allowed}
+.bottomnav .soon{display:block;font-size:10px;font-weight:700}
+
+
+/* Barra do desenvolvedor: discreta, compacta, sem chamar atenção */
+.devbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:10px 0 0;padding:6px 10px;
+ background:transparent;border:1px dashed #d5dbe2;border-radius:10px;color:var(--muted);
+ font-size:12px;line-height:1.3}
+.devbar-tag{font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:11px;color:#98a2ad}
+.devbar select{width:auto;max-width:230px;min-height:28px;height:28px;padding:2px 24px 2px 8px;
+ border:1px solid #d5dbe2;border-radius:8px;background:#fff;font-size:12.5px;color:var(--muted)}
+.devbar select:focus{border-color:#b9c3cb;outline:2px solid #eef1f4}
+.devbar .devtools{display:flex;align-items:center;gap:2px;margin:0;padding:2px;
+ background:#eceff3;border-radius:8px}
+.devbar .devbtn{border:0;background:transparent;color:var(--muted);font:600 12px var(--f-body);
+ padding:4px 9px;border-radius:6px;cursor:pointer;min-height:24px}
+.devbar .devbtn.on{background:#fff;color:var(--grafite);box-shadow:0 1px 2px rgba(35,39,46,.12)}
+.devbar-warn{color:#8a6d1c;font-weight:600}
+@media (max-width:520px){.devbar select{max-width:100%;flex:1 1 180px}}
 </style>
 </head>
 <body>
@@ -194,7 +317,7 @@ const YN=[{v:true,l:'Sim'},{v:false,l:'Não'}];
 const PLAB={
  'galpao.largura':'Largura','galpao.comprimento':'Comprimento','galpao.peDireito':'Pé-direito','galpao.pavimentos':'Pavimentos',
  'galpao.vaoLivreDesejado':'Vão livre desejado','galpao.telhado.aguas':'Águas do telhado','galpao.telhado.cobertura':'Cobertura',
- 'galpao.telhado.telha':'Telha','obra.prazoDesejadoDias':'Prazo desejado','mezanino.tipo':'Mezanino','mezanino.de':'Mezanino: início',
+ 'galpao.telhado.telha':'Telha','obra.prazoDesejadoDias':'Prazo desejado','obra.prazoDesejadoData':'Prazo desejado do orçamento','mezanino.tipo':'Mezanino','mezanino.de':'Mezanino: início',
  'mezanino.ate':'Mezanino: fim','escada':'Escada','esperaLaje':'Espera de laje','piso.tem':'Piso','piso.trafego':'Tráfego do piso',
  'captacaoAgua':'Captação de água'};
 const LF={divisa:'divisa',alvenaria:'alvenaria',platibanda:'platibanda',calha:'calha',beiral:'beiral',marquise:'marquise'};
@@ -203,7 +326,7 @@ function plabel(p){const m=/^lados\.(\w+)\.(\w+)$/.exec(p);return m?LN[m[1]]+': 
 /* ===== Estado ===== */
 const lado0=()=>({divisa:null,alvenaria:null,telha:null,portoes:[],beiral:0,marquise:0,platibanda:null,calha:null});
 const def=()=>({v:1,step:0,sel:'frente',enviada:false,ui:{cidadeOutra:false},ns:{},
- cliente:{nome:'',telefone:''},obra:{cidade:'',localizacao:'',prazoDesejadoDias:null},
+ cliente:{nome:'',telefone:''},obra:{cidade:'',localizacao:'',prazoDesejadoDias:null,prazoDesejadoData:''},
  galpao:{uso:null,usoOutro:'',largura:null,comprimento:null,peDireito:null,pavimentos:null,vaoLivreDesejado:null,
    telhado:{aguas:null,cobertura:null,telha:null}},
  mezanino:{tipo:null,de:null,ate:null},escada:null,esperaLaje:null,piso:{tem:null,trafego:null},
@@ -279,7 +402,11 @@ function s0(){
     <input id="${idOf('obra.localizacao')}" type="text" inputmode="url" data-text="obra.localizacao" value="${esc(S.obra.localizacao)}" placeholder="Cole o link do Google Maps">
     <button type="button" class="btn sm ghost full" style="margin-top:8px" data-act="geo">Usar minha posição</button>
     <p class="hint">Opcional. Ajuda o engenheiro a calcular o frete.</p></div>
-  ${fNum('obra.prazoDesejadoDias','Prazo desejado',{unit:'dias',ns:true,hint:'Opcional. Quantos dias você precisa para a obra pronta.'})}
+  <div class="f"><div class="fl"><label for="prazo-data">Prazo desejado do orçamento</label></div>
+    <input id="prazo-data" type="date" data-text="obra.prazoDesejadoData" value="${esc(S.obra.prazoDesejadoData||'')}">
+    <p class="hint">${FICHA&&FICHA.origem==='cadastro_manual'
+      ? 'Obra em andamento: esta ficha não gera solicitação de orçamento.'
+      : 'Ao enviar esta ficha, ela vira a solicitação de orçamento: o engenheiro recebe a pendência e confirma ou contrapropõe este prazo.'}</p></div>
   </div>`}
 
 function s1(){
@@ -385,7 +512,7 @@ function s5(){
     bits.push('platibanda '+(S.ns[`lados.${l}.platibanda`]?'não sei':yn(d.platibanda)||'—'));
     bits.push('calha '+(S.ns[`lados.${l}.calha`]?'não sei':yn(d.calha)||'—'));
     return `<div class="kv"><span>${LN[l]}</span><span style="font-weight:600;font-size:15px">${bits.map(esc).join(' · ')}</span></div>`}).join('');
-  return `${sec('Cliente e obra',0,kv('Nome','x',S.cliente.nome)+kv('Telefone','x',S.cliente.telefone)+kv('Cidade','x',S.obra.cidade)+kv('Prazo desejado','obra.prazoDesejadoDias',S.obra.prazoDesejadoDias!=null?S.obra.prazoDesejadoDias+' dias':null))}
+  return `${sec('Cliente e obra',0,kv('Nome','x',S.cliente.nome)+kv('Telefone','x',S.cliente.telefone)+kv('Cidade','x',S.obra.cidade)+kv('Prazo desejado do orçamento','x',S.obra.prazoDesejadoData?dataBR(S.obra.prazoDesejadoData+'T12:00:00'):null))}
   ${sec('Galpão',1,kv('Uso','x',uso)+kv('Largura','galpao.largura',meters(g.largura))+kv('Comprimento','galpao.comprimento',meters(g.comprimento))+kv('Pé-direito','galpao.peDireito',meters(g.peDireito))+kv('Pavimentos','galpao.pavimentos',g.pavimentos===3?'3 ou mais':g.pavimentos)+kv('Águas','galpao.telhado.aguas',g.telhado.aguas)+kv('Cobertura','galpao.telhado.cobertura',yn(g.telhado.cobertura)+(g.telhado.cobertura&&g.telhado.telha?' · '+g.telhado.telha:'')))}
   ${sec('Mezanino e piso',2,kv('Mezanino','mezanino.tipo',mt+(m.tipo==='parcial'&&m.de!=null&&m.ate!=null?` · de ${fmt(m.de)} a ${fmt(m.ate)} m`:''))+kv('Escada','escada',yn(S.escada))+kv('Espera de laje','esperaLaje',yn(S.esperaLaje))+kv('Piso','piso.tem',yn(S.piso.tem)+(S.piso.tem&&S.piso.trafego?' · '+S.piso.trafego:'')))}
   ${sec('Lados',3,lados)}
@@ -432,7 +559,7 @@ function planSVG(){
   o+=LADOS.map(l=>{const c=geo[l],hor=(l==='frente'||l==='fundo');
     const r=hor?[c[0]-8,c[1]-20,w+16,40]:[c[0]-20,c[1]-8,40,h+16];
     return `<rect class="pl-hit" data-act="side" data-lado="${l}" x="${n(r[0])}" y="${n(r[1])}" width="${n(r[2])}" height="${n(r[3])}"><title>${LN[l]}</title></rect>`}).join('');
-  return `<svg viewBox="2 56 682 298" role="img" aria-label="Planta do galpão vista de cima, rua embaixo. Lado selecionado: ${LN[S.sel]}">${o}</svg>`}
+  return `<svg viewBox="0 0 320 380" role="img" aria-label="Planta do galpão vista de cima, rua embaixo. Lado selecionado: ${LN[S.sel]}">${o}</svg>`}
 
 /* ===== JSON ===== */
 function buildJSON(){
@@ -445,7 +572,7 @@ function buildJSON(){
       beiral:d.beiral||0,marquise:d.marquise||0,platibanda:d.platibanda,calha:d.calha}});
   return {versao:'0.2',status:(FICHA&&FICHA.status)||'rascunho',unidades:'m',
     cliente:{nome:S.cliente.nome.trim(),telefone:S.cliente.telefone.trim()},
-    obra:{codigo:(FICHA&&FICHA.codigo)||null,cidade:S.obra.cidade.trim(),distanciaKm:null,prazoDesejadoDias:S.obra.prazoDesejadoDias,localizacao:S.obra.localizacao.trim()||null},
+    obra:{codigo:(FICHA&&FICHA.codigo)||null,cidade:S.obra.cidade.trim(),distanciaKm:null,prazoDesejadoDias:S.obra.prazoDesejadoDias,prazoDesejadoData:S.obra.prazoDesejadoData||null,localizacao:S.obra.localizacao.trim()||null},
     galpao:{uso:g.uso,...(g.uso==='outro'?{usoOutro:g.usoOutro.trim()}:{}),largura:g.largura,comprimento:g.comprimento,peDireito:g.peDireito,
       pavimentos:g.pavimentos,vaoLivreDesejado:g.vaoLivreDesejado,
       telhado:{aguas:g.telhado.aguas,inclinacaoPct:null,cobertura:g.telhado.cobertura,telha:g.telhado.cobertura===true?g.telhado.telha:null}},
@@ -466,9 +593,9 @@ function chrome(){
   return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc((FICHA&&FICHA.codigo)||'Rascunho')}</span><button type="button" class="link" data-act="lista">Minhas fichas</button><span class="pill" id="saveinfo">${rotulo()}</span></div>
    <div class="prog" role="progressbar" aria-valuemin="1" aria-valuemax="6" aria-valuenow="${S.step+1}">${bars}</div>
    <div class="stepname">Etapa ${S.step+1} de ${STEPS.length} · ${st.t}</div></div></header>
-  <main class="wrap">${devBar()}${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===3?'':errBox()}${S.step===3&&TRIED===3?errBox():''}${body}</main>
+  <main class="wrap">${devBar()}${FICHA&&FICHA.origem==='cadastro_manual'?`<div class="note" style="margin-top:12px"><b>Obra em andamento</b>${FICHA.etapa_atual?' · etapa atual: '+esc(FICHA.etapa_atual):''}. Etapas anteriores sem registro; esta ficha não gera solicitação de orçamento.</div>`:''}${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===3?'':errBox()}${S.step===3&&TRIED===3?errBox():''}${body}</main>
   <footer class="nav"><div class="wrap">${S.step>0?'<button type="button" class="btn" data-act="back">Voltar</button>':''}
-   <button type="button" class="btn pri" data-act="${last?(rasc()?'enviar':'lista'):'next'}">${last?(rasc()?'Enviar ficha':'Voltar à lista'):'Continuar'}</button></div></footer>`}
+   <button type="button" class="btn pri" data-act="${last?(rasc()?'enviar':'lista'):'next'}">${last?(rasc()?(FICHA&&FICHA.origem==='cadastro_manual'?'Enviar ficha da obra':'Enviar e solicitar orçamento'):'Voltar à lista'):'Continuar'}</button></div></footer>`}
 function driveBox(){
   const eng=USER&&USER.perfil==='engenheiro';
   if(FICHA.drive_url)return `<div class="note">Pasta da obra no Drive criada. <a href="${esc(FICHA.drive_url)}" target="_blank" rel="noopener">Abrir pasta</a>${eng?' · <button type="button" class="link" data-act="drive">Atualizar ficha.json</button>':''}</div>`;
@@ -478,7 +605,9 @@ function sentView(){
   const json=JSON.stringify(buildJSON(),null,2);
   return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc(FICHA.codigo||'Enviada')}</span><span class="pill">Enviada</span></div></div></header>
   <main class="wrap"><h1>Ficha enviada</h1>
-  <div class="note">A ficha <b>${esc(FICHA.codigo)}</b> foi enviada ao engenheiro. Ela continua editável por você.</div>
+  <div class="note">${FICHA.origem==='cadastro_manual'
+    ? `A ficha <b>${esc(FICHA.codigo)}</b> da obra em andamento foi enviada. Ela continua editável por você.`
+    : `A ficha <b>${esc(FICHA.codigo)}</b> foi enviada e gerou a <b>solicitação de orçamento</b>: o engenheiro foi avisado e vai dar ciência confirmando ou contrapropondo o prazo. Ela continua editável por você.`}</div>
   ${driveBox()}
   ${jsonBtns()}
   <textarea id="jsonout" class="json" readonly aria-label="JSON da ficha">${esc(json)}</textarea>
@@ -543,10 +672,10 @@ app.addEventListener('click',e=>{
   else if(act==='goto'){TRIED=-1;S.step=+a.dataset.step;render(true)}
   else if(act==='enviar'){const pend=[0,1,2,3,4].find(i=>missing(i).length);
     if(pend!==undefined){TRIED=pend;S.step=pend;render(true);toast('Ainda há campos obrigatórios nesta etapa.');return}
-    ask('Enviar a ficha ao engenheiro?','Enviar',async()=>{
+    ask(FICHA.origem==='cadastro_manual'?'Enviar a ficha da obra em andamento?':'Enviar a ficha e solicitar o orçamento ao engenheiro?','Enviar',async()=>{
       await gravar();if(CONFLITO)return;
       try{const r=await api('POST','/api/fichas/'+FICHA.id+'/enviar',{versao:FICHA.versao,ficha:buildJSON()});
-        FICHA.status=r.status;FICHA.codigo=r.codigo;FICHA.versao=r.versao;FICHA.atualizado_em=r.atualizado_em;FICHA.drive=r.drive;FICHA.drive_url=r.drive_url;SENT=true;render(true)}
+        FICHA.status=r.status;FICHA.codigo=r.codigo;FICHA.versao=r.versao;FICHA.atualizado_em=r.atualizado_em;FICHA.drive=r.drive;FICHA.drive_url=r.drive_url;FICHA.solicitacao_id=r.solicitacao_id;FICHA.solicitacao_status=r.solicitacao_status;SENT=true;render(true)}
       catch(e){toast(e.message)}})}
   else if(act==='drive'){toast('Criando a pasta no Drive…');
     api('POST','/api/fichas/'+FICHA.id+'/drive',{ficha:buildJSON()}).then(r=>{FICHA.drive=r.drive;FICHA.drive_url=r.drive_url;render();
@@ -556,16 +685,17 @@ app.addEventListener('click',e=>{
       api('DELETE','/api/fichas/'+id).then(()=>{toast('Ficha excluída.');mostrarLista()}).catch(e=>toast(e.message))})}
   else if(act==='lista'){if(location.hash==='#lista')rota();else location.hash='#lista'}
   else if(act==='abrir')location.hash='#f/'+a.dataset.id;
-  else if(act==='solicitar'){
-    const cliente=$('#sol-cliente').value.trim();
-    if(!cliente){toast('Informe o cliente.');return}
-    api('POST','/api/v1/solicitacoes',{cliente,cidade:$('#sol-cidade').value.trim(),prazo_desejado:$('#sol-prazo').value||null,descricao:$('#sol-desc').value.trim()})
-      .then(()=>{toast('Solicitação registrada.');mostrarLista()}).catch(e=>toast(e.message))}
   else if(act==='ciencia'){
     const inp=document.getElementById('prazo-'+a.dataset.id);
     api('POST','/api/v1/solicitacoes/'+a.dataset.id+'/ciencia',{prazo_combinado:inp?inp.value||null:null})
       .then(()=>{toast('Ciência registrada: em elaboração.');mostrarLista()}).catch(e=>toast(e.message))}
-  else if(act==='nova'){api('POST','/api/fichas').then(r=>{location.hash='#f/'+r.id}).catch(e=>toast(e.message))}
+  else if(act==='view'){localStorage.setItem('viewMode',a.dataset.view);aplicarView();rota()}
+  else if(act==='nova'){api('POST','/api/fichas',{}).then(r=>{location.hash='#f/'+r.id}).catch(e=>toast(e.message))}
+  else if(act==='toggle-manual'){const b=$('#manual-box');if(b){b.hidden=!b.hidden;a.setAttribute('aria-expanded',String(!b.hidden))}}
+  else if(act==='nova-manual'){
+    const etapa=($('#etapa-manual')||{}).value||'';
+    api('POST','/api/fichas',{origem:'cadastro_manual',etapa_atual:etapa})
+      .then(r=>{location.hash='#f/'+r.id}).catch(e=>toast(e.message))}
   else if(act==='recarregar')abrir(FICHA.id);
   else if(act==='baixar')baixar();
   else if(act==='copiarjson')copyText(JSON.stringify(buildJSON(),null,2)).then(ok=>toast(ok?'JSON copiado.':'Não foi possível copiar. Selecione o texto e copie.'));
@@ -628,40 +758,56 @@ function devBar(){
   const atual=ATUAR();
   const opts=['','diretor','engenheiro','encarregado','vendedor','financeiro'].map(f=>
     `<option value="${f}"${f===atual?' selected':''}>${f?('atuar como '+FUNCAO_NOME[f]):'minha função (desenvolvedor)'}</option>`).join('');
-  return `<div class="note" role="alert" style="margin:12px 0"><b>Modo desenvolvedor.</b> ${atual?('Você está atuando como <b>'+FUNCAO_NOME[atual]+'</b>; as alterações são reais e ficam registradas como suas.'):'Você pode atuar como outra função para testar.'} <select id="atuarcomo" aria-label="Atuar como outra função">${opts}</select></div>`}
+  const vm=localStorage.getItem('viewMode')||'auto';
+  const vbtn=(v,l)=>`<button type="button" class="devbtn${vm===v?' on':''}" data-act="view" data-view="${v}" aria-pressed="${vm===v}">${l}</button>`;
+  return `<div class="devbar"><span class="devbar-tag" title="Modo desenvolvedor">Dev</span><select id="atuarcomo" aria-label="Atuar como outra função">${opts}</select><div class="devtools" role="group" aria-label="Visualização">${vbtn('auto','Automática')}${vbtn('mobile','Celular')}${vbtn('desktop','Computador')}</div>${atual?('<span class="devbar-warn">atuando como '+FUNCAO_NOME[atual]+' · alterações reais, registradas como suas</span>'):''}</div>`}
+function aplicarView(){
+  const vm=localStorage.getItem('viewMode')||'auto';
+  document.body.classList.toggle('view-mobile',vm==='mobile');
+  document.body.classList.toggle('view-desktop',vm==='desktop')}
 
 function solicBox(rows){
-  const podePedir=USER&&(USER.permissoes||[]).includes('orcamento.solicitar');
+  // Pendências nascidas do envio das fichas. Não há formulário separado:
+  // solicitar orçamento é preencher e enviar a ficha.
   const podeCiencia=USER&&(USER.permissoes||[]).includes('orcamento.elaborar');
   const rot={aguardando_ciencia:'Aguardando ciência',em_elaboracao:'Em elaboração',cancelada:'Cancelada'};
   const lista=(rows||[]).map(r=>`<div class="card" style="margin:0 0 10px;padding:12px">
-    <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.cliente)}</b><span class="tag">${esc(rot[r.status]||r.status)}</span></div>
-    <div style="color:var(--muted)">${esc(r.cidade||'sem cidade')}${r.descricao?' · '+esc(r.descricao):''}</div>
-    <div style="color:var(--muted)">Prazo desejado: ${esc(r.prazo_desejado||'—')}${r.prazo_combinado?' · combinado: '+esc(r.prazo_combinado):''}${r.origem==='cadastro_manual'?' · obra em andamento'+(r.etapa_atual?' ('+esc(r.etapa_atual)+')':''):''}</div>
-    ${podeCiencia&&r.status==='aguardando_ciencia'?`<div style="margin-top:8px;display:flex;gap:8px;align-items:center"><input type="date" id="prazo-${esc(r.id)}" value="${esc(r.prazo_desejado||'')}" aria-label="Prazo combinado"><button type="button" class="btn pri" data-act="ciencia" data-id="${esc(r.id)}">Dar ciência e elaborar</button></div>`:''}
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(r.cliente)}</b><span class="tag">${esc(rot[r.status]||r.status)}</span></div>
+    <div style="color:var(--muted)">${esc(r.ficha_codigo||'sem número')} · ${esc(r.cidade||'sem cidade')}${r.descricao?' · '+esc(r.descricao):''}</div>
+    <div style="color:var(--muted)">Prazo desejado: ${esc(r.prazo_desejado?dataBR(r.prazo_desejado+'T12:00:00'):'—')}${r.prazo_combinado?' · combinado: '+esc(dataBR(r.prazo_combinado+'T12:00:00')):''}</div>
+    ${r.ficha_id?`<button type="button" class="link" data-act="abrir" data-id="${esc(r.ficha_id)}">Abrir a ficha</button>`:''}
+    ${podeCiencia&&r.status==='aguardando_ciencia'?`<div class="sol-row"><input type="date" id="prazo-${esc(r.id)}" value="${esc(r.prazo_desejado||'')}" aria-label="Prazo combinado"><button type="button" class="btn pri" data-act="ciencia" data-id="${esc(r.id)}">Dar ciência e elaborar</button></div>`:''}
   </div>`).join('');
-  return `<h1 style="margin-top:24px">Solicitações de orçamento</h1>
-  ${podePedir?`<div class="card" style="margin:0 0 14px;padding:12px">
-    <label>Cliente <input id="sol-cliente" type="text" autocomplete="off"></label>
-    <label>Cidade <input id="sol-cidade" type="text" autocomplete="off"></label>
-    <label>Prazo desejado <input id="sol-prazo" type="date"></label>
-    <label>Observações <input id="sol-desc" type="text" autocomplete="off"></label>
-    <button type="button" class="btn pri full" data-act="solicitar" style="margin-top:10px">Solicitar orçamento</button>
-  </div>`:''}
-  ${lista||'<p class="lead">Nenhuma solicitação ainda.</p>'}`}
+  return `<h1 style="margin-top:24px">Pendências de orçamento</h1>
+  <p class="lead">Nascem do envio da ficha. O engenheiro dá ciência confirmando ou contrapropondo o prazo.</p>
+  ${lista||'<p class="lead">Nenhuma solicitação ainda. Toque em “Solicitar orçamento” e preencha a ficha.</p>'}`}
 
 async function mostrarLista(){
   FICHA=null;S=def();
   let rows=[],drv=null,solic=[];
   try{rows=(await api('GET','/api/fichas')).fichas;solic=(await api('GET','/api/v1/solicitacoes').catch(()=>({solicitacoes:[]}))).solicitacoes;if(USER&&USER.perfil==='engenheiro')drv=await api('GET','/api/drive/status').catch(()=>null)}catch(e){
     $('#app').innerHTML=`<main class="wrap"><h1>Erro</h1><p class="lead">${esc(e.message)}</p></main>`;return}
+  const rotSol={aguardando_ciencia:'Solicitação aguardando ciência',em_elaboracao:'Orçamento em elaboração'};
+  const etapas=[['contrato','Contrato'],['projeto_montagem_legal','Projeto montagem/legal'],['projeto_fabricacao','Projeto de fabricação'],['fabricacao','Fabricação'],['montagem','Montagem'],['entregue','Entregue']];
   $('#app').innerHTML=`<header class="top"><div class="wrap"><div class="top-row"><img class="logo claro" src="/logo/renovar-logo-light.svg" alt="Renovar" width="109" height="58"><img class="logo escuro" src="/logo/renovar-logo-dark.svg" alt="Renovar" width="109" height="58"><span class="pill">${esc(USER?USER.nome:'')}</span></div></div></header>
-  <main class="wrap">${devBar()}<h1>Minhas fichas</h1><p class="lead">${rows.length?'Toque numa ficha para continuar.':'Você ainda não tem fichas.'}</p>
+  <main class="wrap">${devBar()}<h1>Obras e solicitações</h1><p class="lead">Solicitar orçamento é preencher a ficha: ao enviar, o engenheiro recebe a pendência com o prazo desejado.</p>
   ${drv&&!drv.conectado?'<div class="note">O Drive ainda não está ligado. <a href="/api/drive/autorizar">Ligar o Drive</a></div>':''}
-  <button type="button" class="btn pri full" data-act="nova" style="margin-bottom:16px">Nova ficha</button>
+  <div class="acoes">
+    <button type="button" class="btn pri full" data-act="nova">Solicitar orçamento</button>
+    <button type="button" class="btn full" data-act="toggle-manual" aria-expanded="false">Cadastrar obra em andamento</button>
+  </div>
+  <div class="card" id="manual-box" hidden>
+    <h2>Obra já em andamento</h2>
+    <p class="hint" style="margin:0 0 10px">Para obras que já estão rolando: entram na etapa atual, sem registro das etapas anteriores e sem gerar solicitação de orçamento.</p>
+    <div class="f"><div class="fl"><label for="etapa-manual">Etapa atual da obra</label></div>
+    <select id="etapa-manual">${etapas.map(e=>`<option value="${e[0]}">${e[1]}</option>`).join('')}</select></div>
+    <button type="button" class="btn pri full" data-act="nova-manual">Começar a ficha da obra</button>
+  </div>
+  <div class="lista-grid">
   ${rows.map(r=>`<div class="cardwrap" style="margin:0 0 14px"><button type="button" class="card" data-act="abrir" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block;margin:0">
-    <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.cliente||'Sem nome')}</b><span class="tag">${esc(STAT[r.status]||r.status)}</span></div>
-    <div style="color:var(--muted);padding-bottom:10px">${esc(r.codigo||'sem número')} · ${esc(r.cidade||'sem cidade')} · ${esc(dataBR(r.atualizado_em))}</div></button><div style="text-align:right"><button type="button" class="link" data-act="excluir" data-id="${esc(r.id)}" data-nome="${esc(r.cliente||r.codigo||'esta ficha')}">Excluir</button></div></div>`).join('')}${solicBox(solic)}</main>`;
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(r.cliente||'Sem nome')}</b><span class="tag">${esc(r.origem==='cadastro_manual'?'Obra em andamento':(rotSol[r.solicitacao_status]||STAT[r.status]||r.status))}</span></div>
+    <div style="color:var(--muted);padding-bottom:10px">${esc(r.codigo||'sem número')} · ${esc(r.cidade||'sem cidade')} · ${esc(dataBR(r.atualizado_em))}${r.origem==='cadastro_manual'&&r.etapa_atual?' · etapa: '+esc(r.etapa_atual):''}${r.prazo_desejado?' · prazo desejado '+esc(dataBR(r.prazo_desejado+'T12:00:00')):''}</div></button><div style="text-align:right"><button type="button" class="link" data-act="excluir" data-id="${esc(r.id)}" data-nome="${esc(r.cliente||r.codigo||'esta ficha')}">Excluir</button></div></div>`).join('')}
+  </div>${solicBox(solic)}</main>`;
   window.scrollTo(0,0)}
 async function rota(){
   if(FICHA&&!CONFLITO)await gravar();
@@ -670,7 +816,37 @@ async function rota(){
 window.addEventListener('hashchange',rota);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)gravar()});
 window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&JSON.stringify(S)!==LAST){try{fetch('/api/fichas/'+FICHA.id,{method:'PUT',keepalive:true,headers:Object.assign({'Content-Type':'application/json'},ATUAR()?{'X-Atuar-Como':ATUAR()}:{}),body:JSON.stringify({versao:FICHA.versao,dados:S})})}catch(e){}}});
-(async()=>{
+
+/* Navegação principal com itens futuros (em breve), sem fingir que funcionam. */
+function navHTML(){
+  const enc=USER&&USER.perfil==='encarregado';
+  const futuros=[['Contrato','Contrato gerado do orçamento aprovado, com link para o cliente preencher os dados.'],
+   ['Projetos','Projeto montagem/legal com verificação e fabricação por partes.'],
+   ['Fabricação','Checklist por peça, cura e lista do que falta.'],
+   ['Montagem','Avanço da montagem, fotos e prontidão.'],
+   ['Planejamento','Prazos de todas as obras numa tela só.'],
+   ['Administração','Usuários, funções e permissões.']]
+   .filter(f=>!(enc&&f[0]==='Contrato'));
+  const item=f=>`<button type="button" data-soon="${esc(f[0])}" data-desc="${esc(f[1])}" aria-disabled="true">${esc(f[0])}<span class="soon">em breve</span></button>`;
+  return `<nav class="mainnav" aria-label="Navegação principal">
+    <button type="button" class="on" data-act="lista">Início</button>
+    <button type="button" data-act="lista">Obras e solicitações</button>
+    ${futuros.map(item).join('')}</nav>
+  <nav class="bottomnav" aria-label="Navegação principal">
+    <button type="button" class="on" data-act="lista">Início</button>
+    <button type="button" data-act="lista">Obras</button>
+    <button type="button" data-soon="Projetos" data-desc="Projeto montagem/legal com verificação e fabricação por partes." aria-disabled="true">Projetos<span class="soon">em breve</span></button>
+    <button type="button" data-soon="Fabricação" data-desc="Checklist por peça, cura e lista do que falta." aria-disabled="true">Fabricação<span class="soon">em breve</span></button>
+  </nav>`}
+function injetarNav(){
+  const h=document.querySelector('header.top .wrap');
+  if(h&&!h.querySelector('.mainnav'))h.insertAdjacentHTML('beforeend',navHTML());
+  else if(!h&&!document.querySelector('.bottomnav'))document.body.insertAdjacentHTML('beforeend',navHTML())}
+new MutationObserver(()=>injetarNav()).observe(document.getElementById('app'),{childList:true});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-soon]');
+  if(b)toast(b.dataset.soon+' — em breve. '+b.dataset.desc)});
+
+(async()=>{aplicarView();
   try{USER=await api('GET','/api/me')}
   catch(e){$('#app').innerHTML=`<main class="wrap"><h1>Sem acesso</h1><p class="lead">${esc(e.message)}. Peça ao engenheiro para liberar o seu e-mail.</p></main>`;return}
   await rota()})();

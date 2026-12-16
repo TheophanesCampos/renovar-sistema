@@ -3,27 +3,47 @@
 -- pacotes de permissões com ajustes por pessoa, pedidos de permissão,
 -- auditoria, eventos + fila de avisos, chaves de serviço do agente de IA
 -- e idempotência. Compatível com os dados atuais: nada é apagado.
-
-PRAGMA defer_foreign_keys = on;
+-- Forma corrigida em 2026-12-16: reconstrói usuarios/fichas/historico/anexos
+-- copiando os dados, porque o DROP direto de usuarios falhou no D1 remoto
+-- por chave estrangeira (fichas.criado_por -> usuarios). É exatamente a
+-- forma aplicada em produção; não altera o que já foi aplicado.
 
 CREATE TABLE usuarios_nova (
-  email         TEXT PRIMARY KEY,
-  nome          TEXT NOT NULL,
-  perfil        TEXT NOT NULL CHECK (perfil IN
-                  ('diretor', 'engenheiro', 'encarregado', 'desenvolvedor', 'vendedor', 'financeiro')),
-  ativo         INTEGER NOT NULL DEFAULT 1,
-  telefone      TEXT,                            -- destino do botão de WhatsApp
-  administrador INTEGER NOT NULL DEFAULT 0,      -- administra usuários e permissões
-  eh_teste      INTEGER NOT NULL DEFAULT 0       -- login teste (diretor/encarregado)
-);
-INSERT INTO usuarios_nova (email, nome, perfil, ativo)
-  SELECT email, nome, CASE perfil WHEN 'dono' THEN 'diretor' ELSE perfil END, ativo
-  FROM usuarios;
+  email TEXT PRIMARY KEY, nome TEXT NOT NULL,
+  perfil TEXT NOT NULL CHECK (perfil IN ('diretor','engenheiro','encarregado','desenvolvedor','vendedor','financeiro')),
+  ativo INTEGER NOT NULL DEFAULT 1, telefone TEXT,
+  administrador INTEGER NOT NULL DEFAULT 0, eh_teste INTEGER NOT NULL DEFAULT 0);
+INSERT INTO usuarios_nova (email,nome,perfil,ativo)
+  SELECT email,nome,CASE perfil WHEN 'dono' THEN 'diretor' ELSE perfil END,ativo FROM usuarios;
+CREATE TABLE fichas_nova (
+  id TEXT PRIMARY KEY, codigo TEXT UNIQUE,
+  status TEXT NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho','enviada','completada')),
+  cliente TEXT NOT NULL, cidade TEXT NOT NULL, dados TEXT NOT NULL,
+  versao INTEGER NOT NULL DEFAULT 1, drive_pasta TEXT,
+  criado_por TEXT NOT NULL REFERENCES usuarios_nova (email),
+  criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL, excluida_em TEXT, excluida_por TEXT);
+INSERT INTO fichas_nova SELECT * FROM fichas;
+CREATE TABLE historico_nova (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ficha_id TEXT NOT NULL REFERENCES fichas_nova (id),
+  usuario TEXT NOT NULL, quando TEXT NOT NULL, mudou TEXT NOT NULL);
+INSERT INTO historico_nova SELECT * FROM historico;
+CREATE TABLE anexos_nova (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ficha_id TEXT NOT NULL REFERENCES fichas_nova (id),
+  tipo TEXT NOT NULL CHECK (tipo IN ('foto','croqui','audio','arquivo')),
+  nome TEXT NOT NULL, drive_id TEXT, enviado_por TEXT NOT NULL);
+INSERT INTO anexos_nova SELECT * FROM anexos;
+DROP TABLE historico;
+DROP TABLE anexos;
+DROP TABLE fichas;
 DROP TABLE usuarios;
 ALTER TABLE usuarios_nova RENAME TO usuarios;
--- O diretor administra usuários e permissões (decidido na rodada 2).
+ALTER TABLE fichas_nova RENAME TO fichas;
+ALTER TABLE historico_nova RENAME TO historico;
+ALTER TABLE anexos_nova RENAME TO anexos;
+CREATE INDEX fichas_status ON fichas (status);
 UPDATE usuarios SET administrador = 1 WHERE perfil = 'diretor';
-
 -- Ajustes de permissão pessoa a pessoa, sobre o pacote padrão da função.
 CREATE TABLE permissoes_usuario (
   email     TEXT NOT NULL REFERENCES usuarios (email),
