@@ -466,7 +466,7 @@ function chrome(){
   return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc((FICHA&&FICHA.codigo)||'Rascunho')}</span><button type="button" class="link" data-act="lista">Minhas fichas</button><span class="pill" id="saveinfo">${rotulo()}</span></div>
    <div class="prog" role="progressbar" aria-valuemin="1" aria-valuemax="6" aria-valuenow="${S.step+1}">${bars}</div>
    <div class="stepname">Etapa ${S.step+1} de ${STEPS.length} · ${st.t}</div></div></header>
-  <main class="wrap">${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===3?'':errBox()}${S.step===3&&TRIED===3?errBox():''}${body}</main>
+  <main class="wrap">${devBar()}${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===3?'':errBox()}${S.step===3&&TRIED===3?errBox():''}${body}</main>
   <footer class="nav"><div class="wrap">${S.step>0?'<button type="button" class="btn" data-act="back">Voltar</button>':''}
    <button type="button" class="btn pri" data-act="${last?(rasc()?'enviar':'lista'):'next'}">${last?(rasc()?'Enviar ficha':'Voltar à lista'):'Continuar'}</button></div></footer>`}
 function driveBox(){
@@ -508,7 +508,12 @@ const app=$('#app');
 app.addEventListener('input',e=>{const t=e.target;
   if(t.dataset.num){set(t.dataset.num,parseNum(t.value));after()}
   else if(t.dataset.text){set(t.dataset.text,t.value);after()}});
-app.addEventListener('change',e=>{const t=e.target;
+app.addEventListener('change',async e=>{const t=e.target;
+  if(t.id==='atuarcomo'){const f=t.value;
+    try{if(f)await api('POST','/api/v1/desenvolvedor/atuar',{funcao:f});
+      if(f)localStorage.setItem('atuarComo',f);else localStorage.removeItem('atuarComo');
+      USER=await api('GET','/api/me');await rota()}
+    catch(err){toast(err.message);t.value=ATUAR()}return}
   if(t.matches('[data-cidade]')){if(t.value==='__outra'){S.ui.cidadeOutra=true;S.obra.cidade=''}else{S.ui.cidadeOutra=false;S.obra.cidade=t.value}render()}
   else if(t.dataset.file){const f=t.files&&t.files[0];if(f){S.anexos.push({tipo:t.dataset.file,nome:f.name});render()}}});
 app.addEventListener('click',e=>{
@@ -564,8 +569,10 @@ app.addEventListener('click',e=>{
 let FICHA=null,USER=null,LAST='',TIMER=null,GRAVANDO=null,ESTADO='salvo',CONFLITO=false,SENT=false;
 const rasc=()=>!FICHA||FICHA.status==='rascunho';
 const jsonBtns=()=>rasc()?'':`<div class="chs" style="margin-bottom:12px"><button type="button" class="btn" data-act="baixar" style="flex:1">Baixar JSON</button><button type="button" class="btn" data-act="copiarjson" style="flex:1">Copiar JSON</button></div>`;
+const ATUAR=()=>localStorage.getItem('atuarComo')||'';
 async function api(m,u,b){
-  const r=await fetch(u,{method:m,headers:b?{'Content-Type':'application/json'}:undefined,body:b?JSON.stringify(b):undefined,credentials:'same-origin'});
+  const h={};if(b)h['Content-Type']='application/json';if(ATUAR())h['X-Atuar-Como']=ATUAR();
+  const r=await fetch(u,{method:m,headers:h,body:b?JSON.stringify(b):undefined,credentials:'same-origin'});
   let j=null;try{j=await r.json()}catch(e){}
   if(!r.ok){const e=new Error((j&&j.erro)||('Erro '+r.status));e.status=r.status;e.data=j;throw e}
   return j}
@@ -604,13 +611,22 @@ async function abrir(id){
     render(true);
   }catch(e){toast(e.status===404?'Ficha não encontrada.':e.message);location.hash='#lista'}}
 const dataBR=iso=>{try{return new Date(iso).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'})}catch(e){return ''}};
+const FUNCAO_NOME={diretor:'diretor',engenheiro:'engenheiro',encarregado:'encarregado',desenvolvedor:'desenvolvedor',vendedor:'vendedor',financeiro:'financeiro'};
+function devBar(){
+  if(!USER)return '';
+  const pode=USER.perfil_real==='desenvolvedor'||(USER.permissoes||[]).includes('desenvolvedor.atuar')||ATUAR();
+  if(!pode)return '';
+  const atual=ATUAR();
+  const opts=['','diretor','engenheiro','encarregado','vendedor','financeiro'].map(f=>
+    `<option value="${f}"${f===atual?' selected':''}>${f?('atuar como '+FUNCAO_NOME[f]):'minha função (desenvolvedor)'}</option>`).join('');
+  return `<div class="note" role="alert" style="margin:12px 0"><b>Modo desenvolvedor.</b> ${atual?('Você está atuando como <b>'+FUNCAO_NOME[atual]+'</b>; as alterações são reais e ficam registradas como suas.'):'Você pode atuar como outra função para testar.'} <select id="atuarcomo" aria-label="Atuar como outra função">${opts}</select></div>`}
 async function mostrarLista(){
   FICHA=null;S=def();
   let rows=[],drv=null;
   try{rows=(await api('GET','/api/fichas')).fichas;if(USER&&USER.perfil==='engenheiro')drv=await api('GET','/api/drive/status').catch(()=>null)}catch(e){
     $('#app').innerHTML=`<main class="wrap"><h1>Erro</h1><p class="lead">${esc(e.message)}</p></main>`;return}
   $('#app').innerHTML=`<header class="top"><div class="wrap"><div class="top-row"><img class="logo claro" src="/logo/renovar-logo-light.svg" alt="Renovar" width="109" height="58"><img class="logo escuro" src="/logo/renovar-logo-dark.svg" alt="Renovar" width="109" height="58"><span class="pill">${esc(USER?USER.nome:'')}</span></div></div></header>
-  <main class="wrap"><h1>Minhas fichas</h1><p class="lead">${rows.length?'Toque numa ficha para continuar.':'Você ainda não tem fichas.'}</p>
+  <main class="wrap">${devBar()}<h1>Minhas fichas</h1><p class="lead">${rows.length?'Toque numa ficha para continuar.':'Você ainda não tem fichas.'}</p>
   ${drv&&!drv.conectado?'<div class="note">O Drive ainda não está ligado. <a href="/api/drive/autorizar">Ligar o Drive</a></div>':''}
   <button type="button" class="btn pri full" data-act="nova" style="margin-bottom:16px">Nova ficha</button>
   ${rows.map(r=>`<div class="cardwrap" style="margin:0 0 14px"><button type="button" class="card" data-act="abrir" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block;margin:0">
@@ -623,7 +639,7 @@ async function rota(){
   if(m)await abrir(m[1]);else await mostrarLista()}
 window.addEventListener('hashchange',rota);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)gravar()});
-window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&JSON.stringify(S)!==LAST){try{fetch('/api/fichas/'+FICHA.id,{method:'PUT',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({versao:FICHA.versao,dados:S})})}catch(e){}}});
+window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&JSON.stringify(S)!==LAST){try{fetch('/api/fichas/'+FICHA.id,{method:'PUT',keepalive:true,headers:Object.assign({'Content-Type':'application/json'},ATUAR()?{'X-Atuar-Como':ATUAR()}:{}),body:JSON.stringify({versao:FICHA.versao,dados:S})})}catch(e){}}});
 (async()=>{
   try{USER=await api('GET','/api/me')}
   catch(e){$('#app').innerHTML=`<main class="wrap"><h1>Sem acesso</h1><p class="lead">${esc(e.message)}. Peça ao engenheiro para liberar o seu e-mail.</p></main>`;return}

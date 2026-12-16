@@ -1,6 +1,6 @@
 # Renovar Sistema — plano do fluxo completo
 
-Plano revisado em 16/12/2026, depois das rodadas 1 e 2 de dúvidas respondidas por Theophanes. É a referência para construir o sistema já pensando no ciclo inteiro, com a base refatorada primeiro e as etapas ordenadas para o uso real começar o quanto antes pela solicitação e elaboração de orçamento. Nada foi alterado no repositório ainda.
+Plano revisado em 16/12/2026, depois das rodadas 1 e 2 de dúvidas respondidas por Theophanes. É a referência para construir o sistema já pensando no ciclo inteiro, com a base refatorada primeiro e as etapas ordenadas para o uso real começar o quanto antes pela solicitação e elaboração de orçamento. Plano salvo no repositório na branch `e0-fundacao`; a E0 está implementada nessa branch, aguardando revisão, merge e deploy aprovados por Theophanes (issues #1 a #7).
 
 **Regra de trabalho:** antes de produzir qualquer coisa, perguntar a Theophanes se ele tem algo mais a acrescentar. Toda pergunta em caixinha de opções leva uma opção para ele escrever algo diferente das sugeridas.
 

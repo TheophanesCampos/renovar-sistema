@@ -1,6 +1,8 @@
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono } from 'hono';
+import { registrarEvento } from './avisos';
 import { conectado, sincronizarPasta } from './drive';
-import type { Env, Perfil, Usuario } from './types';
+import type { Env, Usuario } from './types';
+import { exigirPermissao } from './v1';
 
 type Vars = { usuario: Usuario };
 type Ctx = { Bindings: Env; Variables: Vars };
@@ -21,14 +23,7 @@ interface Linha {
 
 const MAX_DADOS = 200_000; // bytes da ficha em JSON
 
-export const exigir =
-  (...perfis: Perfil[]): MiddlewareHandler<Ctx> =>
-  async (c, next) => {
-    if (!perfis.includes(c.get('usuario').perfil)) return c.json({ erro: 'sem permissão' }, 403);
-    await next();
-  };
-
-/** Dono e engenheiro enxergam todas as fichas (decidido em 2026-12-16). */
+/** Diretor e engenheiro enxergam todas as fichas (decidido em 2026-12-16). */
 const pode = (_u: Usuario, _l: Pick<Linha, 'criado_por'>): boolean => true;
 
 
@@ -54,8 +49,8 @@ const fichaValida = (f: unknown): boolean =>
 
 export const fichas = new Hono<Ctx>();
 
-// Encarregado não usa a ficha nesta entrega.
-fichas.use('*', exigir('dono', 'engenheiro'));
+// Encarregado não usa a ficha nesta entrega: sem ficha.ver, não entra.
+fichas.use('*', exigirPermissao('ficha.ver'));
 
 fichas.get('/', async (c) => {
   const { results } = await c.env.DB.prepare(
@@ -64,7 +59,7 @@ fichas.get('/', async (c) => {
   return c.json({ fichas: results });
 });
 
-fichas.post('/', async (c) => {
+fichas.post('/', exigirPermissao('ficha.editar'), async (c) => {
   const u = c.get('usuario');
   const agora = new Date().toISOString();
   const id = crypto.randomUUID();
@@ -74,6 +69,11 @@ fichas.post('/', async (c) => {
   )
     .bind(id, u.email, agora, agora)
     .run();
+  await registrarEvento(c.env.DB, u, {
+    tipo: 'ficha.criada', entidade: 'ficha', entidadeId: id,
+    titulo: 'Nova ficha', mensagem: `${u.nome} começou uma ficha nova.`,
+    link: `/#f/${id}`, destinatarios: ['diretor', 'engenheiro'],
+  });
   return c.json({ id }, 201);
 });
 
@@ -88,11 +88,11 @@ fichas.get('/:id', async (c) => {
   return c.json({ ...resto, drive_url: urlPasta(l.drive_pasta), dados: JSON.parse(dados) });
 });
 
-fichas.put('/:id', async (c) => {
+fichas.put('/:id', exigirPermissao('ficha.editar'), async (c) => {
   const u = c.get('usuario');
   const l = await carregar(c, c.req.param('id'));
   if (!l || !pode(u, l)) return c.json({ erro: 'ficha não encontrada' }, 404);
-  if (l.status === 'completada' && u.perfil === 'dono') {
+  if (l.status === 'completada' && u.perfil === 'diretor') {
     return c.json({ erro: 'ficha já completada pelo engenheiro' }, 403);
   }
 
@@ -137,7 +137,7 @@ fichas.put('/:id', async (c) => {
   return c.json({ versao: l.versao + 1, atualizado_em: agora, status: l.status });
 });
 
-fichas.post('/:id/enviar', async (c) => {
+fichas.post('/:id/enviar', exigirPermissao('ficha.editar'), async (c) => {
   const u = c.get('usuario');
   const l = await carregar(c, c.req.param('id'));
   if (!l || !pode(u, l)) return c.json({ erro: 'ficha não encontrada' }, 404);
@@ -166,12 +166,18 @@ fichas.post('/:id/enviar', async (c) => {
   await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
     .bind(l.id, u.email, agora, 'enviou a ficha')
     .run();
+  await registrarEvento(c.env.DB, u, {
+    tipo: 'ficha.enviada', entidade: 'ficha', entidadeId: l.id,
+    titulo: 'Ficha enviada',
+    mensagem: `A ficha ${nova?.codigo ?? ''} (${l.cliente} - ${l.cidade}) foi enviada.`,
+    link: `/#f/${l.id}`, destinatarios: ['diretor', 'engenheiro'],
+  });
   const drive = nova ? await tentarDrive(c.env, nova, corpo.ficha) : { drive: 'pendente' as const, drive_url: null };
   return c.json({ status: 'enviada', codigo: nova?.codigo ?? null, versao: l.versao + 1, atualizado_em: agora, ...drive });
 });
 
 // Exclusão lógica: some do sistema; a linha no banco e a pasta no Drive continuam.
-fichas.delete('/:id', async (c) => {
+fichas.delete('/:id', exigirPermissao('ficha.excluir'), async (c) => {
   const u = c.get('usuario');
   const agora = new Date().toISOString();
   const r = await c.env.DB.prepare(
@@ -183,11 +189,16 @@ fichas.delete('/:id', async (c) => {
   await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
     .bind(c.req.param('id'), u.email, agora, 'excluiu a ficha')
     .run();
+  await registrarEvento(c.env.DB, u, {
+    tipo: 'ficha.excluida', entidade: 'ficha', entidadeId: c.req.param('id'),
+    titulo: 'Ficha excluída', mensagem: `${u.nome} excluiu uma ficha.`,
+    link: '/#lista', destinatarios: ['diretor', 'engenheiro'],
+  });
   return c.json({ ok: true });
 });
 
 // Tentar de novo (ou atualizar o ficha.json) quando a pasta ficou pendente.
-fichas.post('/:id/drive', exigir('engenheiro'), async (c) => {
+fichas.post('/:id/drive', exigirPermissao('drive.gerenciar'), async (c) => {
   const l = await carregar(c, c.req.param('id'));
   if (!l) return c.json({ erro: 'ficha não encontrada' }, 404);
   if (l.status === 'rascunho') return c.json({ erro: 'ficha ainda não enviada' }, 409);
