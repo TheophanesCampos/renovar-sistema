@@ -1,14 +1,25 @@
 # App (Cloudflare Workers + D1)
 
-Esqueleto da entrega 1. Hoje tem: login pelo Cloudflare Access validado no servidor, tabelas da ficha, gerador do número da obra e o padrão de nome da pasta do Drive. As telas ainda estão em `../prototipo/index.html` e entram aqui na etapa 3.
+App no ar em `renovar.camposeng.com.br`: login pelo Cloudflare Access validado no servidor, ficha com autosave e versão, número da obra ao enviar, pasta no Drive ao enviar, exclusão lógica. O plano vigente é [`../docs/plano-fluxo-completo.md`](../docs/plano-fluxo-completo.md) (etapas nas issues #1 a #7).
+
+**E0 — fundação escalável** (branch `e0-fundacao`, aguardando revisão/merge/deploy aprovados): funções diretor (antes dono), engenheiro, encarregado, desenvolvedor e base de vendedor/financeiro, com pacotes padrão de permissões e ajustes por pessoa conferidos no servidor; pedido de permissão ao administrador; modo desenvolvedor atuando como qualquer função com aviso na tela e registro em `auditoria`; API versionada `/api/v1` (a interface e o agente de IA usam a mesma porta; chave de serviço do agente com hash no banco, exclusão/aprovação/contrato pedem confirmação humana); eventos e fila de avisos com botão de WhatsApp (número salvo no cadastro, editável na hora, sem envio automático); exportação protegida por permissão; migração `0005_fundacao.sql`; logins teste em `scripts/seed-teste.sql`.
+
+**Cópia de segurança:** a exportação completa sai em `GET /api/v1/exportacao` (permissão `exportar`, sem segredos). A cópia automática diária fica desenhada para ligar depois do merge: um Cron Trigger do Worker chamando a mesma exportação e gravando o JSON no Drive do engenheiro — precisa das credenciais já existentes do Worker, por isso não foi ligada sem aprovação de deploy.
 
 ```text
-src/access.ts      valida o token do Cloudflare Access (RS256, AUD, emissor, validade)
-src/index.ts       rotas: /api/health (aberta), /api/me e o resto exige e-mail ativo em `usuarios`
-src/codigo.ts      número da obra AAAA-NNN, gerado no banco sem repetir
-src/drive-nome.ts  "AAAA-NNN Cliente - Cidade" e as subpastas Comercial e Tecnico
-migrations/        tabelas usuarios, contadores, fichas, historico, anexos
-public/            arquivos estáticos
+src/access.ts       valida o token do Cloudflare Access (RS256, AUD, emissor, validade)
+src/autenticacao.ts carrega usuário/agente, resolve permissões, modo desenvolvedor
+src/permissoes.ts   funções e pacotes padrão de permissões
+src/v1.ts           API /api/v1: me, permissões, pedidos, avisos, exportação
+src/avisos.ts       eventos, fila de avisos e link do botão de WhatsApp
+src/auditoria.ts    registro de ações (quem, atuando como quem)
+src/fichas.ts       fichas (também em /api/v1/fichas)
+src/index.ts        rotas e autenticação de tudo que é /api/*
+src/codigo.ts       número da obra AAAA-NNN, gerado no banco sem repetir
+src/drive*.ts       OAuth do Drive, pastas e nomes
+migrations/         tabelas do sistema (0005 = fundação da E0)
+scripts/            seed de logins teste, sem segredos
+public/             telas
 ```
 
 ## Rodar local
