@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { pastasVisiveis } from './arquivos';
-import { carregarFicha, dadosDaFicha, proximaAcao, solicitacaoDaFicha } from './obra-base';
+import { carregarFicha, dadosDaFicha, ladosPendentes, proximaAcao, solicitacaoDaFicha } from './obra-base';
 import type { Env, Usuario } from './types';
 
 // Página da obra (E1): visão geral + histórico único. As abas Solicitação,
@@ -49,7 +49,8 @@ obras.get('/obras/:fichaId', async (c) => {
     solicitacao: completa ? solicitacao : solicitacao
       ? { id: solicitacao.id, status: solicitacao.status, prazo_combinado: solicitacao.prazo_combinado }
       : null,
-    proxima_acao: proximaAcao(solicitacao?.status ?? null, ficha.origem),
+    proxima_acao: proximaAcao(solicitacao?.status ?? null, ficha.origem, completa && ladosPendentes(dadosDaFicha(ficha)).length > 0),
+    lado_a_lado_pendente: completa ? ladosPendentes(dadosDaFicha(ficha)) : [],
     sugestoes_pendentes: sugestoes?.n ?? 0,
     pastas_visiveis: pastasVisiveis(u),
     permissoes: u.permissoes,

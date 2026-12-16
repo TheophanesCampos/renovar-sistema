@@ -6,7 +6,9 @@ import { sha256hex } from '../src/autenticacao';
 import { aplicarCampoAceito, estadoLink, validarSugestao } from '../src/cliente';
 import app from '../src/index';
 import { calcularDesconto, podeAcaoRevisao } from '../src/orcamento';
+import { ladosPendentes } from '../src/obra-base';
 import { resolverPermissoes } from '../src/permissoes';
+import { gerarResumoPdf } from '../src/resumo-pdf';
 import type { Env } from '../src/types';
 
 // E1 (issue #2): link do cliente com sugestão revisável, arquivos por pasta
@@ -64,6 +66,44 @@ describe('regras puras da E1', () => {
     expect(valor).toBe(50_000_000);
     expect(calcularDesconto(valor, { percentual: 100 }).ok).toBe(false);
     expect(calcularDesconto(valor, { valor_desconto: 600_000 }).ok).toBe(false);
+  });
+
+  it('Lado a lado pendente: faltando sem "não sei" conta; completo ou não-sei não conta', () => {
+    const vazio = { divisa: null, alvenaria: null, platibanda: null, calha: null };
+    const cheio = { divisa: false, alvenaria: 'blocos', platibanda: false, calha: true };
+    expect(ladosPendentes({ lados: { frente: vazio, fundo: cheio, esquerda: cheio, direita: cheio }, ns: {} }))
+      .toEqual(['frente']);
+    expect(ladosPendentes({
+      lados: { frente: vazio, fundo: cheio, esquerda: cheio, direita: cheio },
+      ns: { 'lados.frente.divisa': true, 'lados.frente.alvenaria': true, 'lados.frente.platibanda': true, 'lados.frente.calha': true },
+    })).toEqual([]);
+    expect(ladosPendentes({})).toEqual(['frente', 'fundo', 'esquerda', 'direita']);
+  });
+
+  it('PDF do resumo: planta/corte no padrão do site, com acentos e legenda', () => {
+    const pdf = gerarResumoPdf({
+      codigo: '2026-099',
+      dados: {
+        cliente: { nome: 'João Ribeiro' },
+        obra: { cidade: 'Eunápolis', terrenoLargura: 30, terrenoComprimento: 60 },
+        galpao: { largura: 20, comprimento: 40, peDireito: 7, telhado: { aguas: 2, inclinacaoPct: 20, telha: 'galvanizada' } },
+        adicionais: { mezanino: true },
+        mezanino: { tipo: 'parcial', de: 0, ate: 12 },
+        lados: {
+          frente: { divisa: false, alvenaria: 'blocos', portoes: [{ qtd: 1, largura: 5, altura: 5 }], beiral: 0, marquise: 1.5, platibanda: true, calha: true },
+          fundo: { divisa: true, alvenaria: 'blocos', portoes: [], beiral: 0, marquise: 0, platibanda: false, calha: true },
+          esquerda: { divisa: true, alvenaria: 'placas', portoes: [], beiral: 0.8, marquise: 0, platibanda: false, calha: true },
+          direita: { divisa: false, alvenaria: 'blocos', portoes: [], beiral: 0.8, marquise: 0, platibanda: false, calha: true },
+        },
+      },
+    });
+    const texto = Buffer.from(pdf).toString('latin1');
+    expect(texto.startsWith('%PDF-')).toBe(true);
+    for (const trecho of ['Planta', 'Corte', 'FUNDO', 'FRENTE', 'ESQUERDA', 'DIREITA', 'RUA', 'Legenda',
+      'Divisa', 'Portão', 'Beiral/marquise', 'Calha', 'Mezanino', 'Pé-direito 7 m', 'Vão 20 m',
+      'Resumo da solicitação de orçamento', 'João Ribeiro', 'Eunápolis', 'Não é projeto']) {
+      expect(texto).toContain(trecho);
+    }
   });
 });
 
@@ -459,5 +499,42 @@ describe('E1 de ponta a ponta (Worker + migrações reais)', () => {
     const titulos = historico.corpo.historico.map((h: any) => h.titulo).join(' | ');
     expect(titulos).toContain('Sugestão do cliente recebida');
     expect(titulos).toContain('Cliente aceitou o orçamento');
+  });
+
+  it('enviar com Lado a lado pulado não trava e gera pendência visível', async () => {
+    const criada = await chamar('POST', '/api/fichas', {}, 'diretor');
+    const id = criada.corpo.id;
+    const ladoVazio = { divisa: null, alvenaria: null, telha: null, portoes: [], beiral: 0, marquise: 0, platibanda: null, calha: null };
+    const gravada = await chamar('PUT', `/api/fichas/${id}`, {
+      versao: 1,
+      dados: {
+        cliente: { nome: 'Cliente Apressado', telefone: '' },
+        obra: { cidade: 'Eunápolis', prazoDesejadoData: '2026-12-23' },
+        galpao: { largura: 15, comprimento: 30, peDireito: 6, telhado: { aguas: 2 } },
+        lados: { frente: ladoVazio, fundo: ladoVazio, esquerda: ladoVazio, direita: ladoVazio },
+        ns: {},
+        ladoALadoPulado: true,
+        observacoes: '',
+      },
+    }, 'diretor');
+    expect(gravada.status).toBe(200);
+    const enviada = await chamar('POST', `/api/fichas/${id}/enviar`, { versao: 2 }, 'diretor');
+    expect(enviada.status).toBe(200);
+    expect(enviada.corpo.solicitacao_status).toBe('aguardando_ciencia');
+    expect(enviada.corpo.lado_a_lado_pendente).toBe(true);
+
+    const obra = await chamar('GET', `/api/v1/obras/${id}`, undefined, 'engenheiro');
+    expect(obra.corpo.lado_a_lado_pendente).toEqual(['frente', 'fundo', 'esquerda', 'direita']);
+    expect(obra.corpo.proxima_acao).toContain('Completar o Lado a lado');
+
+    const avisos = await chamar('GET', '/api/v1/avisos', undefined, 'engenheiro');
+    expect(JSON.stringify(avisos.corpo)).toContain('Lado a lado pendente');
+
+    const historico = await chamar('GET', `/api/v1/obras/${id}/historico`, undefined, 'engenheiro');
+    expect(JSON.stringify(historico.corpo)).toContain('Lado a lado pendente para completar depois');
+
+    const pdf = await chamar('GET', `/api/v1/obras/${id}/resumo.pdf`, undefined, 'engenheiro');
+    expect(pdf.status).toBe(200);
+    expect(pdf.texto).toContain('completar o Lado a lado depois');
   });
 });

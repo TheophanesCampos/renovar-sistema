@@ -327,6 +327,36 @@ body.view-mobile .ficha-grid{display:block}
 .adicional.on .cx{background:var(--accent);border-color:var(--accent)}
 .adicional small{display:block;color:var(--muted);font-weight:500;margin-top:2px}
 .previa-botoes{display:flex;gap:8px;margin:0 0 10px}
+/* Navegação por etapas da ficha: lateral no computador, faixa no celular */
+.etapas-nav{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:12px;margin:0 0 14px}
+.etapas-nav h2{font-size:15px;margin:0 0 8px}
+.etapas-nav .etapa-btn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1.5px solid transparent;background:transparent;border-radius:12px;padding:9px 10px;font:600 14.5px var(--f-body);color:var(--muted);cursor:pointer}
+.etapas-nav .etapa-btn:hover{border-color:#cfd6de}
+.etapas-nav .etapa-btn.on{background:var(--grafite);color:#fff}
+.etapas-nav .etapa-btn .num{flex:0 0 auto;width:24px;height:24px;border-radius:99px;border:1.5px solid #cfd6de;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;background:#fff;color:var(--grafite)}
+.etapas-nav .etapa-btn.on .num{border-color:#fff}
+.etapas-nav .etapa-btn .st{margin-left:auto;font-size:12px;font-weight:700}
+.etapas-nav .etapa-btn .st.ok{color:#1c7c43}.etapas-nav .etapa-btn.on .st.ok{color:#9fe8bb}
+.etapas-nav .etapa-btn .st.falta{color:var(--accent)}.etapas-nav .etapa-btn.on .st.falta{color:#ffb3b8}
+.etapas-faixa{display:none}
+@media (max-width:899px){
+ .etapas-nav{display:none}
+ body.view-desktop .etapas-nav{display:block}
+ .etapas-faixa{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;margin:0 -16px;padding-left:16px;padding-right:16px}
+ body.view-desktop .etapas-faixa{display:none}
+ .etapas-faixa button{flex:0 0 auto;border:1.5px solid #cfd6de;background:#fff;border-radius:99px;padding:8px 13px;font:600 13.5px var(--f-body);color:var(--muted);cursor:pointer}
+ .etapas-faixa button.on{background:var(--grafite);border-color:var(--grafite);color:#fff}
+ .etapas-faixa button .st{margin-left:6px;font-size:11.5px;font-weight:800}
+ .etapas-faixa button .st.ok{color:#1c7c43}.etapas-faixa button.on .st.ok{color:#9fe8bb}
+ .etapas-faixa button .st.falta{color:var(--accent)}.etapas-faixa button.on .st.falta{color:#ffb3b8}
+}
+body.view-mobile .etapas-nav{display:none}
+body.view-mobile .etapas-faixa{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;margin:0 -16px;padding-left:16px;padding-right:16px}
+body.view-mobile .etapas-faixa button{flex:0 0 auto;border:1.5px solid #cfd6de;background:#fff;border-radius:99px;padding:8px 13px;font:600 13.5px var(--f-body);color:var(--muted);cursor:pointer}
+body.view-mobile .etapas-faixa button.on{background:var(--grafite);border-color:var(--grafite);color:#fff}
+body.view-mobile .etapas-faixa button .st{margin-left:6px;font-size:11.5px;font-weight:800}
+.rapido{display:grid;gap:8px}
+.rapido .btn{justify-content:flex-start;text-align:left}
 .previa-svg svg{width:100%;height:auto;display:block;background:#FAFBFA;border:1px solid var(--line);border-radius:12px}
 .d-tes{fill:#C9CFCB;stroke:#14202B;stroke-width:1.3}.d-pil{fill:#DCE0DD;stroke:#14202B;stroke-width:1.3}
 .d-oit{fill:#B8121B;stroke:#14202B}.d-pino{fill:#fff;stroke:#14202B;stroke-width:1.3}
@@ -396,7 +426,7 @@ const def=()=>({v:2,step:0,sel:'frente',enviada:false,ui:{cidadeOutra:false,mapa
    telhado:{aguas:null,cobertura:null,telha:null}},
  mezanino:{tipo:null,de:null,ate:null},escada:null,esperaLaje:null,piso:{tem:null,trafego:null},
  lados:{frente:lado0(),fundo:lado0(),esquerda:lado0(),direita:lado0()},
- captacaoAgua:null,anexos:[],observacoes:''});
+ captacaoAgua:null,anexos:[],observacoes:'',ladoALadoPulado:false});
 /* Fichas antigas (sem adicionais/mapa) abrem com os padrões e os adicionais
    deduzidos do que já estava preenchido: nada se perde. */
 function normalizar(dados){
@@ -469,6 +499,22 @@ function okReq(x){
   return v!==null&&v!==undefined&&v!==''}
 const missing=step=>reqs(step).filter(x=>!okReq(x));
 const sideMissing=l=>missing(4).some(x=>x.p.startsWith(`lados.${l}.`));
+const ladosFaltando=()=>missing(4).length;
+const ladoALadoPendente=()=>ladosFaltando()>0;
+/* Etapa completa? Revisão (6) reflete as outras; Lado a lado pulado conta como pendente. */
+function etapaEstado(i){
+  if(i===6)return [0,1,3,4,5].some(j=>missing(j).length)?'falta':'ok';
+  return missing(i).length?'falta':'ok'}
+function etapasNavHTML(){
+  const btns=STEPS.map((st,i)=>{const est=etapaEstado(i),atual=i===S.step;
+    const rotulo=est==='ok'?'pronto':(i===4&&S.ladoALadoPulado?'pendente':'falta');
+    return `<button type="button" class="etapa-btn${atual?' on':''}" data-act="goto" data-step="${i}" aria-current="${atual?'step':'false'}"><span class="num">${i+1}</span><span>${st.t}</span><span class="st ${est}">${est==='ok'?'✓ ':''}${rotulo}</span></button>`}).join('');
+  return `<nav class="etapas-nav" aria-label="Etapas da ficha"><h2>Etapas da ficha</h2>${btns}</nav>`}
+function etapasFaixaHTML(){
+  const btns=STEPS.map((st,i)=>{const est=etapaEstado(i),atual=i===S.step;
+    const rotulo=est==='ok'?'✓':(i===4&&S.ladoALadoPulado?'pendente':'falta');
+    return `<button type="button" class="${atual?'on':''}" data-act="goto" data-step="${i}" aria-current="${atual?'step':'false'}">${i+1}. ${st.t}<span class="st ${est}">${rotulo}</span></button>`}).join('');
+  return `<nav class="etapas-faixa" aria-label="Etapas da ficha">${btns}</nav>`}
 function errBox(){
   if(TRIED!==S.step)return '';const m=missing(S.step);if(!m.length)return '';
   return `<div class="errbox" role="alert"><b>Falta preencher:</b>${m.map(x=>esc(x.l)).join(', ')}</div>`}
@@ -635,7 +681,17 @@ function s3(){
     <label class="mini">Largura (m)<input type="text" inputmode="decimal" data-num="${b}.portoes.${i}.largura" value="${p.largura==null?'':esc(fmt(p.largura))}"></label>
     <label class="mini">Altura (m)<input type="text" inputmode="decimal" data-num="${b}.portoes.${i}.altura" value="${p.altura==null?'':esc(fmt(p.altura))}"></label>
     <button type="button" class="x" data-act="rmPortao" data-i="${i}" aria-label="Remover portão">×</button></div>`).join('');
-  return `<p class="hint" style="margin:0 0 8px">Desenho visto de cima. A rua fica embaixo; esquerda e direita são vistas <b>olhando da rua</b>.</p>
+  const faltam=ladosFaltando();
+  return `${S.ladoALadoPulado&&faltam?`<div class="note"><b>Etapa pulada por agora.</b> Faltam ${faltam} resposta(s) dos lados — a solicitação não trava por isso e a pendência fica marcada para completar depois. Preencha quando puder, aqui mesmo.</div>`:''}
+  <div class="card"><h2>Preencher rápido</h2>
+   <p class="hint" style="margin:0 0 10px">Atalhos para não responder lado a lado. Depois ajuste o lado que for diferente — os portões de cada lado não são apagados.</p>
+   <div class="rapido">
+    <button type="button" class="btn ghost" data-act="padrao-lados">Padrão nos 4 lados: sem divisa · alvenaria de blocos · sem platibanda · com calha</button>
+    <button type="button" class="btn ghost" data-act="aplicar-lado-todos">Aplicar as respostas de ${LN[l].toLowerCase()} aos outros 3 lados</button>
+    <button type="button" class="btn ghost" data-act="nao-sei-lados">Marcar “não sei” em tudo que falta</button>
+    <button type="button" class="btn" data-act="pular-lados">Pular esta etapa — completar depois</button>
+   </div></div>
+  <p class="hint" style="margin:0 0 8px">Desenho visto de cima. A rua fica embaixo; esquerda e direita são vistas <b>olhando da rua</b>.</p>
   <div class="planwrap"><div id="planbox">${planSVG()}</div>
   <div class="legend"><span><i class="sw bad"></i>Divisa</span><span><i class="sw gat"></i>Portão</span><span><i class="sw bei"></i>Beiral</span><span><i class="sw wat"></i>Calha</span><span><i class="sw mez"></i>Mezanino</span></div></div>
   <div class="tabs" role="group" aria-label="Escolha o lado">${tabs}</div>
@@ -677,6 +733,7 @@ function avisos(){
     if(d.divisa===true&&d.beiral>0)a.push(`${n}: beiral em lado de divisa invade o vizinho.`);
     d.portoes.forEach(p=>{if((p.largura>0&&len>0&&p.largura>len)||(p.altura>0&&g.peDireito>0&&p.altura>g.peDireito))a.push(`${n}: portão ${fmt(p.largura||'?')} × ${fmt(p.altura||'?')} m não cabe no lado. Conferir medidas.`)})});
   if(S.captacaoAgua===true&&!LADOS.some(l=>S.lados[l].calha===true))a.push('Há captação de água, mas nenhum lado tem calha. Falta calha.');
+  if(ladoALadoPendente())a.push('Lado a lado incompleto: completar as respostas dos lados depois. Não impede o envio.');
   if(S.piso.tem===true&&S.piso.trafego==='caminhoes')a.push('Tráfego de caminhões: revisar espessura e armação do piso.');
   if(g.largura>23)a.push('Largura acima de 23 m: fora do padrão da tesoura Delta.');
   if(m.tipo==='parcial'&&((m.ate>g.comprimento&&g.comprimento>0)||(m.de!=null&&m.ate!=null&&m.de>m.ate)))a.push('Mezanino parcial fora do comprimento ou início maior que o fim. Conferir.');
@@ -710,11 +767,11 @@ function s5(){
     (S.adicionais.anexo?kv('Anexo','anexo.largura',(S.anexo.uso?S.anexo.uso+' · ':'')+(S.anexo.largura&&S.anexo.comprimento?fmt(S.anexo.largura)+' x '+fmt(S.anexo.comprimento)+' m':'—')):'')+
     (S.adicionais.mezanino?kv('Mezanino','mezanino.tipo',mt+(m.tipo==='parcial'&&m.de!=null&&m.ate!=null?` · de ${fmt(m.de)} a ${fmt(m.ate)} m`:''))+kv('Escada','escada',yn(S.escada))+kv('Espera de laje','esperaLaje',yn(S.esperaLaje)):'')+
     (marcados.length?'':kv('Adicionais','x','Nenhum')))}
-  ${sec('Lados',4,lados)}
+  ${sec('Lados',4,(ladoALadoPendente()?`<div class="kv"><span style="color:var(--accent)"><b>Pendente</b></span><span style="color:var(--accent)">Lado a lado incompleto — completar depois (${ladosFaltando()} resposta(s) faltando)</span></div>`:'')+lados)}
   ${sec('Água e anexos',5,kv('Captação de água','captacaoAgua',yn(S.captacaoAgua))+kv('Anexos','x',S.anexos.length?S.anexos.length+' arquivo(s)':'Nenhum')+kv('Observações','x',S.observacoes?S.observacoes.slice(0,60):''))}
   <section class="sec"><div class="sec-h"><h2>Avisos</h2></div>${av.length?`<ul class="list">${av.map(x=>`<li class="aviso">${esc(x)}</li>`).join('')}</ul>`:'<div class="okline">Nenhum aviso.</div>'}
    <p class="hint" style="padding:0 14px 10px">Avisos não impedem o envio. O engenheiro confere.</p></section>
-  <section class="sec"><div class="sec-h"><h2>Pendências</h2></div>${pend.length?`<ul class="list">${pend.map(p=>`<li>${esc(plabel(p))}: <span class="tag">Não sei</span></li>`).join('')}</ul>`:'<div class="okline">Nenhuma pendência.</div>'}
+  <section class="sec"><div class="sec-h"><h2>Pendências</h2></div>${(pend.length||ladoALadoPendente())?`<ul class="list">${ladoALadoPendente()?`<li><b>Lado a lado:</b> <span class="tag">completar depois</span> ${ladosFaltando()} resposta(s) dos lados faltando. A solicitação envia mesmo assim.</li>`:''}${pend.map(p=>`<li>${esc(plabel(p))}: <span class="tag">Não sei</span></li>`).join('')}</ul>`:'<div class="okline">Nenhuma pendência.</div>'}
    <p class="hint" style="padding:0 14px 10px">O engenheiro vai completar o que ficou como “Não sei”.</p></section>
   ${jsonBtns()}`}
 
@@ -780,7 +837,8 @@ function buildJSON(){
     lados,captacaoAgua:S.captacaoAgua,
     tecnico:{vaosPorticos:null,apoioFrente:null,apoioFundo:null,inclinacaoPct:20,mezanino:null,protensao:null,fundacao:null,secador:null,observacoes:''},
     anexos:S.anexos.map(a=>({tipo:a.tipo,nome:a.nome})),observacoes:S.observacoes.trim(),
-    pendencias:Object.keys(S.ns).filter(k=>S.ns[k]),
+    ladoALadoPulado:!!S.ladoALadoPulado&&ladoALadoPendente(),
+    pendencias:[...Object.keys(S.ns).filter(k=>S.ns[k]),...(ladoALadoPendente()?['lados']:[])],
     meta:{criadoEm:(FICHA&&FICHA.criado_em)||null,salvoEm:(FICHA&&FICHA.atualizado_em)||null}};
 }
 
@@ -792,8 +850,9 @@ function chrome(){
   return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc((FICHA&&FICHA.codigo)||'Rascunho')}</span><button type="button" class="link" data-act="lista">Minhas fichas</button><span class="pill" id="saveinfo">${rotulo()}</span></div>
    <div class="prog" role="progressbar" aria-valuemin="1" aria-valuemax="7" aria-valuenow="${S.step+1}">${bars}</div>
    <div class="stepname">Etapa ${S.step+1} de ${STEPS.length} · ${st.t}</div></div></header>
-  <main class="wrap">${devBar()}${FICHA&&FICHA.origem==='cadastro_manual'?`<div class="note" style="margin-top:12px"><b>Obra em andamento</b>${FICHA.etapa_atual?' · etapa atual: '+esc(FICHA.etapa_atual):''}. Etapas anteriores sem registro; esta ficha não gera solicitação de orçamento.</div>`:''}${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===4?'':errBox()}${S.step===4&&TRIED===4?errBox():''}<div class="ficha-grid"><div class="ficha-form">${body}</div><aside class="previa-fixa"><details open><summary>Visão do galpão</summary>${previaHTML()}</details></aside></div></main>
+  <main class="wrap">${devBar()}${FICHA&&FICHA.origem==='cadastro_manual'?`<div class="note" style="margin-top:12px"><b>Obra em andamento</b>${FICHA.etapa_atual?' · etapa atual: '+esc(FICHA.etapa_atual):''}. Etapas anteriores sem registro; esta ficha não gera solicitação de orçamento.</div>`:''}${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===4?'':errBox()}${S.step===4&&TRIED===4?errBox():''}${etapasFaixaHTML()}<div class="ficha-grid"><div class="ficha-form">${body}</div><aside class="previa-fixa">${etapasNavHTML()}<details open><summary>Visão do galpão</summary>${previaHTML()}</details></aside></div></main>
   <footer class="nav"><div class="wrap">${S.step>0?'<button type="button" class="btn" data-act="back">Voltar</button>':''}
+   ${S.step===4?'<button type="button" class="btn" data-act="pular-lados">Pular</button>':''}
    <button type="button" class="btn pri" data-act="${last?(rasc()?'enviar':'lista'):'next'}">${last?(rasc()?(FICHA&&FICHA.origem==='cadastro_manual'?'Enviar ficha da obra':'Enviar e solicitar orçamento'):'Voltar à lista'):'Continuar'}</button></div></footer>`}
 function driveBox(){
   const eng=USER&&USER.perfil==='engenheiro';
@@ -865,9 +924,11 @@ app.addEventListener('change',async e=>{const t=e.target;
   else if(t.dataset.file){const f=t.files&&t.files[0];if(f){S.anexos.push({tipo:t.dataset.file,nome:f.name});render()}}});
 app.addEventListener('click',e=>{
   const c=e.target.closest('[data-choice]');
-  if(c){const p=c.dataset.choice;set(p,JSON.parse(c.dataset.val));delete S.ns[p];render();return}
+  if(c){const p=c.dataset.choice;set(p,JSON.parse(c.dataset.val));delete S.ns[p];
+    if(S.ladoALadoPulado&&!ladoALadoPendente())S.ladoALadoPulado=false;render();return}
   const n=e.target.closest('[data-ns]');
-  if(n){const p=n.dataset.ns;if(S.ns[p]){delete S.ns[p]}else{S.ns[p]=true;set(p,null)}render();return}
+  if(n){const p=n.dataset.ns;if(S.ns[p]){delete S.ns[p]}else{S.ns[p]=true;set(p,null)}
+    if(S.ladoALadoPulado&&!ladoALadoPendente())S.ladoALadoPulado=false;render();return}
   const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
   if(act==='side'){S.sel=a.dataset.lado;render()}
   else if(act==='telha'){const d=S.lados[S.sel];d.telha=a.dataset.val==='1'?(d.telha||{tipo:null,de:null,ate:null}):null;render()}
@@ -878,6 +939,25 @@ app.addEventListener('click',e=>{
     Object.keys(S.ns).forEach(k=>{if(k.startsWith(`lados.${o}.`))delete S.ns[k]});
     Object.keys(S.ns).filter(k=>k.startsWith(`lados.${l}.`)).forEach(k=>S.ns[k.replace(`lados.${l}.`,`lados.${o}.`)]=true);
     render();toast(`Copiado para ${LN[o].toLowerCase()}.`)}
+  else if(act==='padrao-lados'){
+    LADOS.forEach(l=>{Object.assign(S.lados[l],{divisa:false,alvenaria:'blocos',platibanda:false,calha:true});
+      ['divisa','alvenaria','platibanda','calha'].forEach(f=>delete S.ns[`lados.${l}.${f}`])});
+    S.ladoALadoPulado=false;save();render();toast('Padrão aplicado aos 4 lados. Ajuste o lado que for diferente.')}
+  else if(act==='aplicar-lado-todos'){
+    const origem=S.lados[S.sel];
+    LADOS.filter(l=>l!==S.sel).forEach(l=>{
+      const portoes=S.lados[l].portoes;
+      S.lados[l]={...clone(origem),portoes};
+      Object.keys(S.ns).forEach(k=>{if(k.startsWith(`lados.${l}.`))delete S.ns[k]});
+      Object.keys(S.ns).filter(k=>k.startsWith(`lados.${S.sel}.`)).forEach(k=>S.ns[k.replace(`lados.${S.sel}.`,`lados.${l}.`)]=true)});
+    if(!ladoALadoPendente())S.ladoALadoPulado=false;
+    save();render();toast(`Respostas de ${LN[S.sel].toLowerCase()} aplicadas aos outros lados (portões mantidos).`)}
+  else if(act==='nao-sei-lados'){
+    missing(4).forEach(x=>{S.ns[x.p]=true;set(x.p,null)});
+    S.ladoALadoPulado=false;save();render();toast('Marcado “não sei” no que faltava. O engenheiro completa depois.')}
+  else if(act==='pular-lados'){
+    S.ladoALadoPulado=ladoALadoPendente();TRIED=-1;S.step=5;save();render(true);
+    toast(S.ladoALadoPulado?'Etapa pulada: fica pendente para completar depois.':'Lado a lado já está completo.')}
   else if(act==='adicional'){
     const k=a.dataset.k;S.adicionais[k]=!S.adicionais[k];
     if(k==='piso')S.piso.tem=S.adicionais.piso?true:false;
@@ -903,12 +983,14 @@ app.addEventListener('click',e=>{
       ()=>toast('Não foi possível pegar a posição. Marque no mapa ou cole o link.'),{enableHighAccuracy:true,timeout:10000})}
   else if(act==='back'){TRIED=-1;S.step=Math.max(0,S.step-1);render(true)}
   else if(act==='next'){const m=missing(S.step);
-    if(m.length){TRIED=S.step;if(S.step===4){const f=LADOS.find(sideMissing);if(f)S.sel=f}render(true);toast('Falta preencher '+m.length+(m.length>1?' campos.':' campo.'))}
+    if(m.length&&S.step===4&&S.ladoALadoPulado){TRIED=-1;S.step++;render(true)}
+    else if(m.length){TRIED=S.step;if(S.step===4){const f=LADOS.find(sideMissing);if(f)S.sel=f}render(true);
+      toast(S.step===4?'Falta preencher '+m.length+' campo(s) — ou toque em Pular para completar depois.':'Falta preencher '+m.length+(m.length>1?' campos.':' campo.'))}
     else{TRIED=-1;S.step++;render(true)}}
   else if(act==='goto'){TRIED=-1;S.step=+a.dataset.step;render(true)}
-  else if(act==='enviar'){const pend=[0,1,2,3,4,5].find(i=>missing(i).length);
+  else if(act==='enviar'){const pend=[0,1,3,5].find(i=>missing(i).length);
     if(pend!==undefined){TRIED=pend;S.step=pend;render(true);toast('Ainda há campos obrigatórios nesta etapa.');return}
-    ask(FICHA.origem==='cadastro_manual'?'Enviar a ficha da obra em andamento?':'Enviar a ficha e solicitar o orçamento ao engenheiro?','Enviar',async()=>{
+    ask(FICHA.origem==='cadastro_manual'?'Enviar a ficha da obra em andamento?':(ladoALadoPendente()?'Enviar e solicitar o orçamento com o Lado a lado pendente para completar depois?':'Enviar a ficha e solicitar o orçamento ao engenheiro?'),'Enviar',async()=>{
       await gravar();if(CONFLITO)return;
       try{const r=await api('POST','/api/fichas/'+FICHA.id+'/enviar',{versao:FICHA.versao,ficha:buildJSON()});
         FICHA.status=r.status;FICHA.codigo=r.codigo;FICHA.versao=r.versao;FICHA.atualizado_em=r.atualizado_em;FICHA.drive=r.drive;FICHA.drive_url=r.drive_url;FICHA.solicitacao_id=r.solicitacao_id;FICHA.solicitacao_status=r.solicitacao_status;SENT=true;render(true)}
@@ -1120,6 +1202,7 @@ async function mostrarObra(id,aba){
     <h1>${esc(o.codigo||'Sem número')} · ${esc(o.cliente||'Sem nome')}</h1>
     <p class="lead">${esc(o.cidade||'sem cidade')}${OBRA_DADOS.solicitacao?' · '+esc(ROT_SOL[OBRA_DADOS.solicitacao.status]||OBRA_DADOS.solicitacao.status):''}</p>
     <div class="note"><b>Próxima ação:</b> ${esc(OBRA_DADOS.proxima_acao)}</div>
+    ${(OBRA_DADOS.lado_a_lado_pendente&&OBRA_DADOS.lado_a_lado_pendente.length)?`<div class="note" style="border-color:var(--accent)"><b>Pendência:</b> completar o Lado a lado da ficha (${OBRA_DADOS.lado_a_lado_pendente.map(l=>LN[l].toLowerCase()).join(', ')}). <button type="button" class="link" data-act="abrir-ficha">Abrir a ficha</button></div>`:''}
     ${abasHTML()}<div id="aba-conteudo"><p class="lead">Carregando…</p></div></main>`;
   window.scrollTo(0,0);
   const alvo=$('#aba-conteudo');

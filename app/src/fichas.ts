@@ -219,12 +219,36 @@ fichas.post('/:id/enviar', exigirPermissao('ficha.editar'), async (c) => {
         .run();
     }
   }
+  // Lado a lado pulado/incompleto não trava o envio: vira pendência visível.
+  let ladoALadoPendente = false;
+  try {
+    const dados = JSON.parse(nova?.dados ?? '{}') as Record<string, unknown>;
+    const lados = (dados.lados ?? {}) as Record<string, Record<string, unknown>>;
+    const ns = (dados.ns ?? {}) as Record<string, unknown>;
+    ladoALadoPendente = ['frente', 'fundo', 'esquerda', 'direita'].some((l) =>
+      ['divisa', 'alvenaria', 'platibanda', 'calha'].some(
+        (f) => (lados[l]?.[f] ?? null) === null && ns[`lados.${l}.${f}`] !== true,
+      ),
+    );
+  } catch { ladoALadoPendente = false; }
+  if (ladoALadoPendente) {
+    await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
+      .bind(l.id, u.email, agora, 'enviou com o Lado a lado pendente para completar depois')
+      .run();
+    await registrarEvento(c.env.DB, u, {
+      tipo: 'ficha.lado_a_lado_pendente', entidade: 'ficha', entidadeId: l.id,
+      titulo: 'Lado a lado pendente',
+      mensagem: `A ficha ${nova?.codigo ?? ''} (${l.cliente} - ${l.cidade}) foi enviada com o Lado a lado incompleto: completar as respostas dos lados depois.`,
+      link: `/#f/${l.id}/resumo`, destinatarios: ['diretor', 'engenheiro'],
+    });
+  }
   const drive = nova ? await tentarDrive(c.env, nova, corpo.ficha) : { drive: 'pendente' as const, drive_url: null };
   return c.json({
     status: 'enviada', codigo: nova?.codigo ?? null, versao: l.versao + 1,
     atualizado_em: agora, origem: nova?.origem ?? l.origem,
     solicitacao_id: solicitacaoId,
     solicitacao_status: solicitacaoId ? 'aguardando_ciencia' : null,
+    lado_a_lado_pendente: ladoALadoPendente,
     ...drive,
   });
 });

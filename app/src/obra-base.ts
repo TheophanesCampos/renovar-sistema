@@ -61,14 +61,26 @@ export const dadosDaFicha = (f: FichaLinha): Record<string, unknown> => {
   }
 };
 
+/** Lados com resposta faltando na etapa Lado a lado (sem contar "não sei"). */
+export function ladosPendentes(dados: Record<string, unknown>): string[] {
+  const lados = (dados.lados ?? {}) as Record<string, Record<string, unknown>>;
+  const ns = (dados.ns ?? {}) as Record<string, unknown>;
+  return ['frente', 'fundo', 'esquerda', 'direita'].filter((l) =>
+    ['divisa', 'alvenaria', 'platibanda', 'calha'].some(
+      (f) => (lados[l]?.[f] ?? null) === null && ns[`lados.${l}.${f}`] !== true,
+    ),
+  );
+}
+
 /** Próxima ação em linguagem simples, para o cabeçalho da obra. */
-export function proximaAcao(statusSolicitacao: string | null, origem: string): string {
+export function proximaAcao(statusSolicitacao: string | null, origem: string, ladoALadoPendente = false): string {
+  const pendencia = ladoALadoPendente ? ' Completar o Lado a lado da ficha (ficou pendente).' : '';
   if (origem === 'cadastro_manual') return 'Obra em andamento: acompanhar a etapa atual.';
   switch (statusSolicitacao) {
     case 'aguardando_ciencia':
-      return 'Engenheiro dar ciência e confirmar ou contrapropor o prazo.';
+      return 'Engenheiro dar ciência e confirmar ou contrapropor o prazo.' + pendencia;
     case 'em_elaboracao':
-      return 'Engenheiro elaborar e publicar a revisão do orçamento.';
+      return 'Engenheiro elaborar e publicar a revisão do orçamento.' + pendencia;
     case 'aguardando_aprovacao':
       return 'Diretor aprovar internamente ou pedir revisão com motivo.';
     case 'revisao_pedida':
