@@ -54,10 +54,14 @@ const fichaValida = (f: unknown): boolean =>
 
 export const fichas = new Hono<Ctx>();
 
-// Encarregado não usa a ficha nesta entrega: sem ficha.ver, não entra.
-fichas.use('*', exigirPermissao('ficha.ver'));
-
+// Lista: diretor/engenheiro veem tudo; encarregado vê o básico da obra
+// (sem valores) para chegar às pastas Tecnico. A ficha completa (GET /:id)
+// continua exigindo ficha.ver.
 fichas.get('/', async (c) => {
+  const u = c.get('usuario');
+  if (!u.permissoes.includes('ficha.ver') && !u.permissoes.includes('producao.atualizar')) {
+    return c.json({ erro: 'sem permissão' }, 403);
+  }
   const { results } = await c.env.DB.prepare(
     `SELECT f.id, f.codigo, f.status, f.cliente, f.cidade, f.atualizado_em,
             f.origem, f.etapa_atual, f.prazo_desejado,
@@ -107,7 +111,7 @@ async function carregar(c: { env: Env }, id: string): Promise<Linha | null> {
   return c.env.DB.prepare('SELECT * FROM fichas WHERE id = ? AND excluida_em IS NULL').bind(id).first<Linha>();
 }
 
-fichas.get('/:id', async (c) => {
+fichas.get('/:id', exigirPermissao('ficha.ver'), async (c) => {
   const l = await carregar(c, c.req.param('id'));
   if (!l || !pode(c.get('usuario'), l)) return c.json({ erro: 'ficha não encontrada' }, 404);
   const { dados, criado_por: _cp, ...resto } = l;

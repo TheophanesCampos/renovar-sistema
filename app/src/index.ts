@@ -2,8 +2,13 @@ import { Hono } from 'hono';
 import { validarToken } from './access';
 import { atuarComo, carregarAgente, carregarUsuario } from './autenticacao';
 import { registrarAuditoria } from './auditoria';
+import { arquivos } from './arquivos';
+import { clientePublico, linksCliente } from './cliente';
 import { driveRotas } from './drive-rotas';
 import { fichas } from './fichas';
+import { contrato } from './contrato';
+import { obras } from './obras';
+import { orcamento } from './orcamento';
 import { solicitacoes } from './solicitacoes';
 import type { Env, Usuario } from './types';
 import { v1 } from './v1';
@@ -12,6 +17,11 @@ type Vars = { usuario: Usuario };
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 
 app.get('/api/health', (c) => c.json({ ok: true }));
+
+// Página pública do cliente (link único com validade): sem login, fora do
+// Access. É o único prefixo público além de /privacidade e /termos; em
+// produção, liberar só renovar.camposeng.com.br/cliente/* no Access.
+app.route('/', clientePublico);
 
 // Tudo que vem depois exige login válido e e-mail ativo na lista,
 // ou a chave de serviço do agente de IA (Authorization: Bearer …).
@@ -23,8 +33,8 @@ app.use('/api/*', async (c, next) => {
     if (!u) return c.json({ erro: 'chave de serviço inválida' }, 401);
   } else {
     let email: string | undefined;
-    if (c.env.DEV_EMAIL) {
-      email = c.env.DEV_EMAIL; // desenvolvimento local
+    if (c.env.DEV_EMAIL && c.env.AMBIENTE_TESTE === '1') {
+      email = c.env.DEV_EMAIL; // só desenvolvimento local / Worker de teste, sem dados reais
     } else {
       const token = c.req.header('Cf-Access-Jwt-Assertion');
       const claims = token
@@ -46,9 +56,16 @@ app.use('/api/*', async (c, next) => {
     u = efetivo;
   }
 
-  // O agente de IA lê e escreve, mas exclusão pede confirmação humana.
-  if (u.ator_tipo === 'agente' && c.req.method === 'DELETE') {
-    return c.json({ erro: 'confirmação humana necessária para excluir' }, 403);
+  // O agente de IA lê e escreve, mas aprovação, aceite, desconto, contrato
+  // e exclusão pedem confirmação humana (decisão 26 do plano).
+  if (u.ator_tipo === 'agente') {
+    const caminho = c.req.path;
+    if (
+      c.req.method === 'DELETE' ||
+      /\/(aprovar-interna|aceite-cliente|desconto|cancelar)$/.test(caminho)
+    ) {
+      return c.json({ erro: 'confirmação humana necessária para esta ação' }, 403);
+    }
   }
 
   c.set('usuario', u);
@@ -65,6 +82,11 @@ app.get('/api/me', (c) => c.json(c.get('usuario')));
 app.route('/api/v1', v1);
 app.route('/api/v1/fichas', fichas);
 app.route('/api/v1/solicitacoes', solicitacoes);
+app.route('/api/v1', obras);
+app.route('/api/v1', contrato);
+app.route('/api/v1', linksCliente);
+app.route('/api/v1', arquivos);
+app.route('/api/v1', orcamento);
 app.route('/api/fichas', fichas);
 app.route('/api/drive', driveRotas);
 

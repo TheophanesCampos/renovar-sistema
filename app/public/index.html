@@ -290,6 +290,47 @@ body.view-mobile footer.nav{bottom:calc(64px + env(safe-area-inset-bottom))}
 .devbar .devbtn.on{background:#fff;color:var(--grafite);box-shadow:0 1px 2px rgba(35,39,46,.12)}
 .devbar-warn{color:#8a6d1c;font-weight:600}
 @media (max-width:520px){.devbar select{max-width:100%;flex:1 1 180px}}
+
+/* E1: página da obra */
+.abas-obra{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;margin:0 -16px;padding-left:16px;padding-right:16px}
+.abas-obra button{flex:0 0 auto;border:1.5px solid #cfd6de;background:#fff;border-radius:99px;padding:9px 14px;font:600 14px var(--f-body);color:var(--muted);cursor:pointer}
+.abas-obra button.on{background:var(--grafite);border-color:var(--grafite);color:#fff}
+.abas-obra .soon{margin-left:6px;font-size:10px;font-weight:700;background:#eef1f4;color:var(--muted);padding:2px 7px;border-radius:99px}
+.abas-obra button.on .soon{background:rgba(255,255,255,.16);color:#fff}
+.variantes-grid{display:grid;gap:14px}
+@media (min-width:900px){.variantes-grid{grid-template-columns:1fr 1fr;align-items:start}}
+body.view-desktop .variantes-grid{grid-template-columns:1fr 1fr;align-items:start}
+body.view-mobile .variantes-grid{grid-template-columns:1fr}
+.revisao{border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px;background:#fbfcfd}
+.form-rev{display:grid;gap:10px;margin-top:12px}
+.form-rev .mini input,.form-rev .mini textarea,.form-rev .mini select{margin-top:4px}
+.card .mini{display:block;margin:0 0 10px}
+.card .mini input,.card .mini select{margin-top:4px}
+
+/* Ficha: mapa, adicionais e prévia geométrica */
+#mapa{height:320px;border-radius:14px;border:1px solid var(--line);margin-top:10px;z-index:0}
+.adicional{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;border:1.5px solid #cfd6de;background:#fff;border-radius:14px;padding:14px;margin:0 0 10px;cursor:pointer}
+.adicional.on{border-color:var(--accent);background:var(--accent-soft)}
+.adicional .cx{flex:0 0 auto;width:26px;height:26px;border:2px solid var(--grafite);border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff}
+.adicional.on .cx{background:var(--accent);border-color:var(--accent)}
+.adicional small{display:block;color:var(--muted);font-weight:500;margin-top:2px}
+.previa-botoes{display:flex;gap:8px;margin:0 0 10px}
+.previa-svg svg{width:100%;height:auto;display:block;background:#FAFBFA;border:1px solid var(--line);border-radius:12px}
+.d-tes{fill:#C9CFCB;stroke:#14202B;stroke-width:1.3}.d-pil{fill:#DCE0DD;stroke:#14202B;stroke-width:1.3}
+.d-oit{fill:#B8121B;stroke:#14202B}.d-pino{fill:#fff;stroke:#14202B;stroke-width:1.3}
+.d-cal{fill:#B8BFBA;stroke:#14202B}.d-sap{fill:#9AA39D;stroke:#14202B}
+.d-terreno{stroke:#55626E;stroke-dasharray:4 4}.d-eixo{stroke:#9AA39D;stroke-dasharray:6 4}
+.d-vento{stroke:#B8121B;stroke-width:2}.d-ponta{fill:#B8121B}.d-cota{stroke:#55626E}
+.d-txt{font-family:var(--f-body);font-size:12px;fill:#14202B}.d-lar{fill:#5b6470}
+.d-laje{fill:#B8BFBA;stroke:#14202B;stroke-width:1.2}.d-nivel{stroke:#55626E;stroke-dasharray:6 3}
+.d-sec-fech{fill:url(#h-fech);stroke:#B8121B;stroke-width:1.2;stroke-dasharray:3 2}
+.d-sec-borda{fill:url(#h-borda);stroke:#55626E;stroke-width:1.2;stroke-dasharray:3 2}
+.d-sec-apoio{fill:#F04E0A;fill-opacity:.85;stroke:#14202B;stroke-width:1;stroke-dasharray:3 2}
+.d-viga-mz{fill:#F04E0A;fill-opacity:.85;stroke:#14202B;stroke-width:1}
+.d-sec-bald{fill:url(#h-bald);stroke:#14202B;stroke-width:1.2;stroke-dasharray:3 2}
+.h-fech{stroke:#B8121B;stroke-width:1.4}.h-borda{stroke:#55626E;stroke-width:1.4}.h-bald{stroke:#14202B;stroke-width:1.2}
+.d-fachada{fill:#F1F3F1}.d-beira{stroke:#14202B;stroke-width:3}
+.d-plat{fill:#F7E4D9;stroke:#B8121B;stroke-width:1.2}
 </style>
 </head>
 <body>
@@ -306,13 +347,20 @@ const OPP={frente:'fundo',fundo:'frente',esquerda:'direita',direita:'esquerda'};
 const CIDADES=['Eunápolis','Porto Seguro','Itabela','Santa Cruz Cabrália','Belmonte','Itapebi','Mascote'];
 const USOS=[['comercial','Comercial'],['academia','Academia'],['deposito','Depósito'],['secador','Secador'],['outro','Outro']];
 const STEPS=[
-  {t:'Cliente e obra',s:'Quem pede e onde será a obra.'},
-  {t:'Galpão',s:'Tamanho e telhado.'},
-  {t:'Mezanino e piso',s:'Andar intermediário e tipo de piso.'},
+  {t:'Cliente e obra',s:'Quem pede e onde será a obra. Telefone é opcional.'},
+  {t:'Adicionais',s:'Marque o que o galpão terá. Os detalhes só aparecem para o que estiver marcado.'},
+  {t:'Galpão',s:'Tamanho e telhado, com prévia geométrica.'},
+  {t:'Detalhes dos adicionais',s:'Só os detalhes do que você marcou nos Adicionais.'},
   {t:'Lado a lado',s:'Toque em cada lado do desenho e responda.'},
   {t:'Água e anexos',s:'Captação de água, fotos e observações.'},
   {t:'Revisão',s:'Confira tudo antes de enviar.'}
 ];
+const ADICIONAIS=[
+ ['piso','Piso','Piso de concreto do galpão, com o tráfego mais pesado.'],
+ ['baldrame','Vigas baldrames','Vigas de baldrame no perímetro ou onde precisar.'],
+ ['marquise','Marquise','Cobertura avançada sobre porta ou calçada.'],
+ ['anexo','Anexo','Construção anexa ao galpão (escritório, depósito...).'],
+ ['mezanino','Mezanino','Andar intermediário, total ou parcial.']];
 const YN=[{v:true,l:'Sim'},{v:false,l:'Não'}];
 const PLAB={
  'galpao.largura':'Largura','galpao.comprimento':'Comprimento','galpao.peDireito':'Pé-direito','galpao.pavimentos':'Pavimentos',
@@ -325,13 +373,33 @@ function plabel(p){const m=/^lados\.(\w+)\.(\w+)$/.exec(p);return m?LN[m[1]]+': 
 
 /* ===== Estado ===== */
 const lado0=()=>({divisa:null,alvenaria:null,telha:null,portoes:[],beiral:0,marquise:0,platibanda:null,calha:null});
-const def=()=>({v:1,step:0,sel:'frente',enviada:false,ui:{cidadeOutra:false},ns:{},
- cliente:{nome:'',telefone:''},obra:{cidade:'',localizacao:'',prazoDesejadoDias:null,prazoDesejadoData:''},
+const def=()=>({v:2,step:0,sel:'frente',enviada:false,ui:{cidadeOutra:false,mapaAberto:false},ns:{},
+ cliente:{nome:'',telefone:''},
+ obra:{cidade:'',localizacao:'',lat:null,lng:null,endereco:'',prazoDesejadoDias:null,prazoDesejadoData:''},
+ adicionais:{piso:false,baldrame:false,marquise:false,anexo:false,mezanino:false},
+ baldrame:{onde:null,nivel:null},
+ marquiseDetalhe:{projecao:null,alturaLivre:null},
+ anexo:{uso:'',largura:null,comprimento:null,peDireito:null,lado:null},
  galpao:{uso:null,usoOutro:'',largura:null,comprimento:null,peDireito:null,pavimentos:null,vaoLivreDesejado:null,
    telhado:{aguas:null,cobertura:null,telha:null}},
  mezanino:{tipo:null,de:null,ate:null},escada:null,esperaLaje:null,piso:{tem:null,trafego:null},
  lados:{frente:lado0(),fundo:lado0(),esquerda:lado0(),direita:lado0()},
  captacaoAgua:null,anexos:[],observacoes:''});
+/* Fichas antigas (sem adicionais/mapa) abrem com os padrões e os adicionais
+   deduzidos do que já estava preenchido: nada se perde. */
+function normalizar(dados){
+  const base=def(),d=dados||{};
+  const merge=(a,b)=>{for(const k of Object.keys(a)){if(b&&b[k]!==undefined){
+    if(a[k]&&typeof a[k]==='object'&&!Array.isArray(a[k])&&b[k]&&typeof b[k]==='object')merge(a[k],b[k]);
+    else a[k]=b[k]}}return a};
+  const s=merge(base,d);
+  if(!d.adicionais){
+    s.adicionais.piso=s.piso.tem===true;
+    s.adicionais.mezanino=!!(s.mezanino.tipo&&s.mezanino.tipo!=='nao');
+    s.adicionais.marquise=LADOS.some(l=>(s.lados[l].marquise||0)>0);
+  }
+  if(s.step>=STEPS.length)s.step=STEPS.length-1;
+  return s}
 let S=def(), TRIED=-1, MISS=new Set();
 
 function save(){agendar()}
@@ -365,14 +433,21 @@ function fChoice(p,label,opts,o={}){
 /* ===== Validação por etapa ===== */
 function reqs(step){
   const r=[],add=(p,l,k,nsok=true)=>r.push({p,l,k,nsok}),g=S.galpao;
-  if(step===0){add('cliente.nome','Nome','t',false);add('cliente.telefone','Telefone','t',false);add('obra.cidade','Cidade','t',false)}
-  if(step===1){add('galpao.uso','Uso','c',false);add('galpao.largura','Largura','n');add('galpao.comprimento','Comprimento','n');
+  // Telefone do cliente é opcional: não trava criação nem envio.
+  if(step===0){add('cliente.nome','Nome','t',false);add('obra.cidade','Cidade','t',false)}
+  if(step===2){add('galpao.uso','Uso','c',false);add('galpao.largura','Largura','n');add('galpao.comprimento','Comprimento','n');
     add('galpao.peDireito','Pé-direito','n');add('galpao.pavimentos','Pavimentos','c');add('galpao.telhado.aguas','Águas do telhado','c');
     add('galpao.telhado.cobertura','Cobertura','c');if(g.telhado.cobertura===true)add('galpao.telhado.telha','Telha','c')}
-  if(step===2){add('mezanino.tipo','Mezanino','c');if(S.mezanino.tipo==='parcial'){add('mezanino.de','Mezanino: início','z');add('mezanino.ate','Mezanino: fim','n')}
-    add('escada','Escada','c');add('esperaLaje','Espera de laje','c');add('piso.tem','Piso','c');if(S.piso.tem===true)add('piso.trafego','Tráfego do piso','c')}
-  if(step===3)LADOS.forEach(l=>['divisa','alvenaria','platibanda','calha'].forEach(f=>add(`lados.${l}.${f}`,`${LN[l]}: ${LF[f]}`,'c')));
-  if(step===4)add('captacaoAgua','Captação de água','c');
+  if(step===3){
+    if(S.adicionais.piso)add('piso.trafego','Tráfego do piso','c');
+    if(S.adicionais.baldrame)add('baldrame.onde','Vigas baldrames: onde','c');
+    if(S.adicionais.marquise)add('marquiseDetalhe.projecao','Marquise: projeção','n');
+    if(S.adicionais.anexo){add('anexo.largura','Anexo: largura','n');add('anexo.comprimento','Anexo: comprimento','n')}
+    if(S.adicionais.mezanino){add('mezanino.tipo','Mezanino','c');
+      if(S.mezanino.tipo==='parcial'){add('mezanino.de','Mezanino: início','z');add('mezanino.ate','Mezanino: fim','n')}
+      add('escada','Escada','c');add('esperaLaje','Espera de laje','c')}}
+  if(step===4)LADOS.forEach(l=>['divisa','alvenaria','platibanda','calha'].forEach(f=>add(`lados.${l}.${f}`,`${LN[l]}: ${LF[f]}`,'c')));
+  if(step===5)add('captacaoAgua','Captação de água','c');
   return r}
 function okReq(x){
   if(x.nsok&&S.ns[x.p])return true;const v=get(x.p);
@@ -381,7 +456,7 @@ function okReq(x){
   if(x.k==='z')return typeof v==='number'&&isFinite(v)&&v>=0;
   return v!==null&&v!==undefined&&v!==''}
 const missing=step=>reqs(step).filter(x=>!okReq(x));
-const sideMissing=l=>missing(3).some(x=>x.p.startsWith(`lados.${l}.`));
+const sideMissing=l=>missing(4).some(x=>x.p.startsWith(`lados.${l}.`));
 function errBox(){
   if(TRIED!==S.step)return '';const m=missing(S.step);if(!m.length)return '';
   return `<div class="errbox" role="alert"><b>Falta preencher:</b>${m.map(x=>esc(x.l)).join(', ')}</div>`}
@@ -392,22 +467,102 @@ function s0(){
   const selVal=outra?'__outra':(inList?S.obra.cidade:'');
   return `<div class="card">
   ${fText('cliente.nome','Nome do cliente',{req:true,ac:'name',ph:'Ex.: João da Silva'})}
-  ${fText('cliente.telefone','Telefone com DDD',{req:true,type:'tel',inputmode:'tel',ac:'tel',ph:'(73) 90000-0000'})}
+  ${fText('cliente.telefone','Telefone com DDD (opcional)',{type:'tel',inputmode:'tel',ac:'tel',ph:'(73) 90000-0000',hint:'Sem telefone a solicitação é criada e enviada do mesmo jeito.'})}
+  <div class="f">${contatoHTML()}</div>
   <div class="f${isErr('obra.cidade')?' err':''}"><div class="fl"><label for="cidade">Cidade da obra<b class="rq">*</b></label></div>
     <select id="cidade" data-cidade><option value="">Escolha…</option>${CIDADES.map(c=>`<option${selVal===c?' selected':''}>${c}</option>`).join('')}<option value="__outra"${outra?' selected':''}>Outra cidade…</option></select>
     ${outra?`<input id="cidade_outra" type="text" style="margin-top:8px" data-text="obra.cidade" value="${esc(S.obra.cidade)}" placeholder="Nome da cidade" aria-label="Nome da outra cidade">`:''}
     ${errMsg('obra.cidade',{})}</div></div>
   <div class="card">
   <div class="f"><div class="fl"><label for="${idOf('obra.localizacao')}">Localização do terreno</label></div>
-    <input id="${idOf('obra.localizacao')}" type="text" inputmode="url" data-text="obra.localizacao" value="${esc(S.obra.localizacao)}" placeholder="Cole o link do Google Maps">
-    <button type="button" class="btn sm ghost full" style="margin-top:8px" data-act="geo">Usar minha posição</button>
-    <p class="hint">Opcional. Ajuda o engenheiro a calcular o frete.</p></div>
+    <input id="${idOf('obra.localizacao')}" type="text" inputmode="url" data-text="obra.localizacao" value="${esc(S.obra.localizacao)}" placeholder="Cole o link do mapa ou marque no mapa abaixo">
+    <div class="sol-row" style="margin-top:8px">
+      <button type="button" class="btn sm ghost" data-act="geo">Usar minha localização</button>
+      <button type="button" class="btn sm ghost" data-act="mapa" aria-expanded="${!!S.ui.mapaAberto}">${S.ui.mapaAberto?'Esconder o mapa':'Mostrar no mapa'}</button></div>
+    ${S.ui.mapaAberto?'<div id="mapa" role="application" aria-label="Mapa para marcar o terreno"></div><p class="hint" id="mapa-info">Toque no mapa ou arraste o pino até o terreno. Dá para ajustar depois.</p>':''}
+    ${S.obra.lat!=null?`<p class="hint">Pino em ${esc(String(S.obra.lat).replace('.',','))}, ${esc(String(S.obra.lng).replace('.',','))}${S.obra.endereco?' · '+esc(S.obra.endereco):''}</p>`:''}
+    <p class="hint">Opcional. Ajuda o engenheiro a calcular o frete. Mapa gratuito OpenStreetMap.</p></div>
   <div class="f"><div class="fl"><label for="prazo-data">Prazo desejado do orçamento</label></div>
     <input id="prazo-data" type="date" data-text="obra.prazoDesejadoData" value="${esc(S.obra.prazoDesejadoData||'')}">
     <p class="hint">${FICHA&&FICHA.origem==='cadastro_manual'
       ? 'Obra em andamento: esta ficha não gera solicitação de orçamento.'
       : 'Ao enviar esta ficha, ela vira a solicitação de orçamento: o engenheiro recebe a pendência e confirma ou contrapropõe este prazo.'}</p></div>
   </div>`}
+
+function contatoHTML(){
+  const pode=!!(navigator.contacts&&navigator.contacts.select);
+  return pode
+    ? `<button type="button" class="btn sm ghost full" data-act="contato">Escolher contato do aparelho</button>
+       <p class="hint">Abre a agenda do aparelho para preencher o telefone. Contatos do WhatsApp não são acessíveis pela web.</p>`
+    : `<button type="button" class="btn sm ghost full" disabled aria-disabled="true">Escolher contato do aparelho</button>
+       <p class="hint">Este navegador não permite escolher contato (funciona no Chrome do Android). Digite o número, se tiver — é opcional. Contatos do WhatsApp não são acessíveis pela web.</p>`}
+let MAPA=null,MAPA_PINO=null,LEAFLET=null;
+async function carregarLeaflet(){
+  if(window.L)return window.L;
+  if(!LEAFLET)LEAFLET=new Promise((resolve,reject)=>{
+    const css=document.createElement('link');css.rel='stylesheet';
+    css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);
+    const js=document.createElement('script');js.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    js.onload=()=>resolve(window.L);js.onerror=()=>reject(new Error('mapa não carregou'));
+    document.head.appendChild(js)});
+  return LEAFLET}
+async function reverseGeocode(lat,lng){
+  try{
+    const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat='+lat+'&lon='+lng,
+      {headers:{'Accept-Language':'pt-BR'}});
+    if(!r.ok)return null;
+    const j=await r.json(),a=j.address||{};
+    return {endereco:j.display_name||'',cidade:a.city||a.town||a.village||a.municipality||a.county||''};
+  }catch(e){return null}}
+async function marcarPino(lat,lng,centrar){
+  S.obra.lat=Math.round(lat*1e6)/1e6;S.obra.lng=Math.round(lng*1e6)/1e6;
+  S.obra.localizacao='https://www.openstreetmap.org/?mlat='+S.obra.lat+'&mlon='+S.obra.lng+'#map=17/'+S.obra.lat+'/'+S.obra.lng;
+  if(MAPA_PINO)MAPA_PINO.setLatLng([lat,lng]);
+  if(centrar&&MAPA)MAPA.setView([lat,lng],Math.max(MAPA.getZoom(),15));
+  save();
+  const info=document.getElementById('mapa-info');
+  if(info)info.textContent='Pino marcado. Buscando cidade/endereço…';
+  const rev=await reverseGeocode(lat,lng);
+  if(rev){
+    S.obra.endereco=rev.endereco;
+    if(rev.cidade&&!S.obra.cidade){S.obra.cidade=rev.cidade;S.ui.cidadeOutra=!CIDADES.includes(rev.cidade)}
+    save();render();
+    toast(rev.cidade?'Localização marcada: '+rev.cidade+'.':'Localização marcada.');
+  }else{
+    render();toast('Localização marcada (sem endereço automático).');
+  }}
+async function initMapa(){
+  const el=document.getElementById('mapa');if(!el||MAPA)return;
+  try{
+    const L=await carregarLeaflet();
+    if(!document.getElementById('mapa'))return;
+    const centro=S.obra.lat!=null?[S.obra.lat,S.obra.lng]:[-16.373,-39.582];
+    MAPA=L.map('mapa').setView(centro,S.obra.lat!=null?16:12);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      {maxZoom:19,attribution:'© OpenStreetMap'}).addTo(MAPA);
+    MAPA_PINO=L.marker(centro,{draggable:true}).addTo(MAPA);
+    MAPA_PINO.on('dragend',()=>{const ll=MAPA_PINO.getLatLng();marcarPino(ll.lat,ll.lng,false)});
+    MAPA.on('click',e=>marcarPino(e.latlng.lat,e.latlng.lng,false));
+    setTimeout(()=>MAPA&&MAPA.invalidateSize(),60);
+  }catch(e){
+    el.innerHTML='<p class="hint" style="padding:14px">O mapa não carregou (sem internet?). Cole o link da localização no campo acima.</p>';
+  }}
+let PREVIA=null;
+async function initPrevia(){
+  const el=document.getElementById('previa-galpao');if(!el)return;
+  try{
+    const mod=await import('/previa/previa.js');
+    if(!document.getElementById('previa-galpao'))return;
+    PREVIA=mod.montarPrevia(el,()=>S);
+  }catch(e){el.innerHTML='<p class="hint">Prévia geométrica indisponível agora.</p>'}}
+const previaHTML=()=>`<div class="card"><h2>Prévia geométrica</h2><div id="previa-galpao"><p class="hint">Carregando a prévia…</p></div></div>`;
+
+function sAdicionais(){
+  return `<div class="card">${ADICIONAIS.map(([k,nome,desc])=>`
+    <button type="button" class="adicional${S.adicionais[k]?' on':''}" data-act="adicional" data-k="${k}" aria-pressed="${!!S.adicionais[k]}">
+      <span class="cx">${S.adicionais[k]?'✓':''}</span>
+      <span><b>${nome}</b><small>${desc}</small></span></button>`).join('')}
+    <p class="hint">Nenhum marcado também vale: o galpão vai sem adicionais. Os detalhes do que estiver marcado aparecem depois do tamanho do galpão.</p></div>`}
 
 function s1(){
   const g=S.galpao;
@@ -423,24 +578,40 @@ function s1(){
   <div class="card">
   ${fChoice('galpao.telhado.aguas','Águas do telhado',[{v:2,l:'2 águas'},{v:1,l:'1 água'}],{req:true,ns:true,hint:'2 águas: o telhado cai para os dois lados.'})}
   ${fChoice('galpao.telhado.cobertura','Terá cobertura?',YN,{req:true,ns:true})}
-  ${g.telhado.cobertura===true?fChoice('galpao.telhado.telha','Tipo de telha',[{v:'galvanizada',l:'Galvanizada'},{v:'termoacustica',l:'Termoacústica'}],{req:true,ns:true}):''}</div>`}
+  ${g.telhado.cobertura===true?fChoice('galpao.telhado.telha','Tipo de telha',[{v:'galvanizada',l:'Galvanizada'},{v:'termoacustica',l:'Termoacústica'}],{req:true,ns:true}):''}</div>
+  ${previaHTML()}`}
 
 function s2(){
-  const m=S.mezanino;
-  return `<div class="card">
-  ${fChoice('mezanino.tipo','Terá mezanino?',[{v:'total',l:'Total'},{v:'parcial',l:'Parcial'},{v:'nao',l:'Não'}],{req:true,ns:true,hint:'Total cobre o galpão todo. Parcial cobre só uma faixa.'})}
-  ${m.tipo==='parcial'?`<div class="note">Meça a faixa a partir da frente do galpão.</div>
-   ${fNum('mezanino.de','Começa a quantos metros da frente',{unit:'m',req:true,ns:true,ph:'0'})}
-   ${fNum('mezanino.ate','Termina a quantos metros da frente',{unit:'m',req:true,ns:true,ph:'12'})}`:''}
-  ${fChoice('escada','Terá escada?',YN,{req:true,ns:true})}
-  ${fChoice('esperaLaje','Deixar espera para laje?',YN,{req:true,ns:true,hint:'Ferragem de espera para ampliar depois.'})}</div>
-  <div class="card">
-  ${fChoice('piso.tem','O galpão terá piso?',YN,{req:true,ns:true})}
-  ${S.piso.tem===true?fChoice('piso.trafego','Tráfego mais pesado no piso',[{v:'pedestres',l:'Pedestres'},{v:'carros',l:'Carros'},{v:'empilhadeira',l:'Empilhadeira'},{v:'caminhoes',l:'Caminhões'}],{req:true,ns:true,hint:'Escolha o mais pesado que vai passar.'}):''}</div>`}
+  const a=S.adicionais,m=S.mezanino;
+  if(!ADICIONAIS.some(([k])=>a[k]))return `<div class="card"><h2>Nenhum adicional marcado</h2>
+    <p class="lead">O galpão vai sem piso, baldrames, marquise, anexo e mezanino. Se mudar de ideia, volte aos Adicionais e marque.</p></div>`;
+  let html='';
+  if(a.piso)html+=`<div class="card"><h2>Piso</h2>
+    ${fChoice('piso.trafego','Tráfego mais pesado no piso',[{v:'pedestres',l:'Pedestres'},{v:'carros',l:'Carros'},{v:'empilhadeira',l:'Empilhadeira'},{v:'caminhoes',l:'Caminhões'}],{req:true,ns:true,hint:'Escolha o mais pesado que vai passar.'})}</div>`;
+  if(a.baldrame)html+=`<div class="card"><h2>Vigas baldrames</h2>
+    ${fChoice('baldrame.onde','Onde vão as vigas baldrames?',[{v:'perimetro',l:'Perímetro todo'},{v:'laterais',l:'Só laterais'},{v:'frente_fundo',l:'Frente e fundo'}],{req:true,ns:true})}
+    ${fChoice('baldrame.nivel','Nível da viga',[{v:'acima_piso',l:'Acima do piso'},{v:'enterrada',l:'Enterrada'}],{ns:true})}</div>`;
+  if(a.marquise)html+=`<div class="card"><h2>Marquise</h2>
+    ${fNum('marquiseDetalhe.projecao','Projeção da marquise',{unit:'m',req:true,ns:true,ph:'1,5',hint:'Quanto ela avança para fora da parede. O lado entra na etapa Lado a lado.'})}
+    ${fNum('marquiseDetalhe.alturaLivre','Altura livre embaixo',{unit:'m',ns:true,ph:'3'})}</div>`;
+  if(a.anexo)html+=`<div class="card"><h2>Anexo</h2>
+    ${fText('anexo.uso','Para que será o anexo?',{ph:'Ex.: escritório e banheiro'})}
+    ${fNum('anexo.largura','Largura do anexo',{unit:'m',req:true,ns:true,ph:'5'})}
+    ${fNum('anexo.comprimento','Comprimento do anexo',{unit:'m',req:true,ns:true,ph:'10'})}
+    ${fNum('anexo.peDireito','Pé-direito do anexo',{unit:'m',ns:true,ph:'3'})}
+    ${fChoice('anexo.lado','Em qual lado do galpão?',LADOS.map(l=>({v:l,l:LN[l]})),{ns:true})}</div>`;
+  if(a.mezanino)html+=`<div class="card"><h2>Mezanino</h2>
+    ${fChoice('mezanino.tipo','Tipo de mezanino',[{v:'total',l:'Total'},{v:'parcial',l:'Parcial'}],{req:true,ns:true,hint:'Total cobre o galpão todo. Parcial cobre só uma faixa.'})}
+    ${m.tipo==='parcial'?`<div class="note">Meça a faixa a partir da frente do galpão.</div>
+     ${fNum('mezanino.de','Começa a quantos metros da frente',{unit:'m',req:true,ns:true,ph:'0'})}
+     ${fNum('mezanino.ate','Termina a quantos metros da frente',{unit:'m',req:true,ns:true,ph:'12'})}`:''}
+    ${fChoice('escada','Terá escada?',YN,{req:true,ns:true})}
+    ${fChoice('esperaLaje','Deixar espera para laje?',YN,{req:true,ns:true,hint:'Ferragem de espera para ampliar depois.'})}</div>`;
+  return html}
 
 function s3(){
   const l=S.sel,d=S.lados[l],b='lados.'+l;
-  const tabs=LADOS.map(x=>{const bad=TRIED===3&&sideMissing(x),done=!missing(3).some(q=>q.p.startsWith(`lados.${x}.`));
+  const tabs=LADOS.map(x=>{const bad=TRIED===4&&sideMissing(x),done=!missing(4).some(q=>q.p.startsWith(`lados.${x}.`));
     return `<button type="button" class="tab${x===l?' on':''}${bad?' bad':''}" data-act="side" data-lado="${x}" aria-pressed="${x===l}">${LN[x]}<small>${bad?'falta':done?'pronto':'—'}</small></button>`}).join('');
   const tel=d.telha;
   const portoes=d.portoes.map((p,i)=>`<div class="prow">
@@ -512,11 +683,20 @@ function s5(){
     bits.push('platibanda '+(S.ns[`lados.${l}.platibanda`]?'não sei':yn(d.platibanda)||'—'));
     bits.push('calha '+(S.ns[`lados.${l}.calha`]?'não sei':yn(d.calha)||'—'));
     return `<div class="kv"><span>${LN[l]}</span><span style="font-weight:600;font-size:15px">${bits.map(esc).join(' · ')}</span></div>`}).join('');
-  return `${sec('Cliente e obra',0,kv('Nome','x',S.cliente.nome)+kv('Telefone','x',S.cliente.telefone)+kv('Cidade','x',S.obra.cidade)+kv('Prazo desejado do orçamento','x',S.obra.prazoDesejadoData?dataBR(S.obra.prazoDesejadoData+'T12:00:00'):null))}
-  ${sec('Galpão',1,kv('Uso','x',uso)+kv('Largura','galpao.largura',meters(g.largura))+kv('Comprimento','galpao.comprimento',meters(g.comprimento))+kv('Pé-direito','galpao.peDireito',meters(g.peDireito))+kv('Pavimentos','galpao.pavimentos',g.pavimentos===3?'3 ou mais':g.pavimentos)+kv('Águas','galpao.telhado.aguas',g.telhado.aguas)+kv('Cobertura','galpao.telhado.cobertura',yn(g.telhado.cobertura)+(g.telhado.cobertura&&g.telhado.telha?' · '+g.telhado.telha:'')))}
-  ${sec('Mezanino e piso',2,kv('Mezanino','mezanino.tipo',mt+(m.tipo==='parcial'&&m.de!=null&&m.ate!=null?` · de ${fmt(m.de)} a ${fmt(m.ate)} m`:''))+kv('Escada','escada',yn(S.escada))+kv('Espera de laje','esperaLaje',yn(S.esperaLaje))+kv('Piso','piso.tem',yn(S.piso.tem)+(S.piso.tem&&S.piso.trafego?' · '+S.piso.trafego:'')))}
-  ${sec('Lados',3,lados)}
-  ${sec('Água e anexos',4,kv('Captação de água','captacaoAgua',yn(S.captacaoAgua))+kv('Anexos','x',S.anexos.length?S.anexos.length+' arquivo(s)':'Nenhum')+kv('Observações','x',S.observacoes?S.observacoes.slice(0,60):''))}
+  const marcados=ADICIONAIS.filter(([k])=>S.adicionais[k]).map(([,nome])=>nome);
+  return `${sec('Cliente e obra',0,kv('Nome','x',S.cliente.nome)+kv('Telefone (opcional)','x',S.cliente.telefone||'Não informado')+kv('Cidade','x',S.obra.cidade)+kv('Localização','x',S.obra.lat!=null?String(S.obra.lat).replace('.',',')+', '+String(S.obra.lng).replace('.',',')+(S.obra.endereco?' · '+S.obra.endereco.slice(0,60):''):S.obra.localizacao)+kv('Prazo desejado do orçamento','x',S.obra.prazoDesejadoData?dataBR(S.obra.prazoDesejadoData+'T12:00:00'):null))}
+  ${sec('Adicionais',1,kv('Marcados','x',marcados.length?marcados.join(', '):'Nenhum'))}
+  ${sec('Galpão',2,kv('Uso','x',uso)+kv('Largura','galpao.largura',meters(g.largura))+kv('Comprimento','galpao.comprimento',meters(g.comprimento))+kv('Pé-direito','galpao.peDireito',meters(g.peDireito))+kv('Pavimentos','galpao.pavimentos',g.pavimentos===3?'3 ou mais':g.pavimentos)+kv('Águas','galpao.telhado.aguas',g.telhado.aguas)+kv('Cobertura','galpao.telhado.cobertura',yn(g.telhado.cobertura)+(g.telhado.cobertura&&g.telhado.telha?' · '+g.telhado.telha:'')))}
+  ${sec('Detalhes dos adicionais',3,
+    (S.adicionais.piso?kv('Piso','piso.trafego','Sim'+(S.piso.trafego?' · '+S.piso.trafego:'')):'')+
+    (S.adicionais.baldrame?kv('Vigas baldrames','baldrame.onde',({perimetro:'Perímetro todo',laterais:'Só laterais',frente_fundo:'Frente e fundo'}[S.baldrame.onde]||'—')):'')+
+    (S.adicionais.marquise?kv('Marquise','marquiseDetalhe.projecao',S.marquiseDetalhe.projecao?fmt(S.marquiseDetalhe.projecao)+' m de projeção':'—'):'')+
+    (S.adicionais.anexo?kv('Anexo','anexo.largura',(S.anexo.uso?S.anexo.uso+' · ':'')+(S.anexo.largura&&S.anexo.comprimento?fmt(S.anexo.largura)+' x '+fmt(S.anexo.comprimento)+' m':'—')):'')+
+    (S.adicionais.mezanino?kv('Mezanino','mezanino.tipo',mt+(m.tipo==='parcial'&&m.de!=null&&m.ate!=null?` · de ${fmt(m.de)} a ${fmt(m.ate)} m`:''))+kv('Escada','escada',yn(S.escada))+kv('Espera de laje','esperaLaje',yn(S.esperaLaje)):'')+
+    (marcados.length?'':kv('Adicionais','x','Nenhum')))}
+  ${previaHTML()}
+  ${sec('Lados',4,lados)}
+  ${sec('Água e anexos',5,kv('Captação de água','captacaoAgua',yn(S.captacaoAgua))+kv('Anexos','x',S.anexos.length?S.anexos.length+' arquivo(s)':'Nenhum')+kv('Observações','x',S.observacoes?S.observacoes.slice(0,60):''))}
   <section class="sec"><div class="sec-h"><h2>Avisos</h2></div>${av.length?`<ul class="list">${av.map(x=>`<li class="aviso">${esc(x)}</li>`).join('')}</ul>`:'<div class="okline">Nenhum aviso.</div>'}
    <p class="hint" style="padding:0 14px 10px">Avisos não impedem o envio. O engenheiro confere.</p></section>
   <section class="sec"><div class="sec-h"><h2>Pendências</h2></div>${pend.length?`<ul class="list">${pend.map(p=>`<li>${esc(plabel(p))}: <span class="tag">Não sei</span></li>`).join('')}</ul>`:'<div class="okline">Nenhuma pendência.</div>'}
@@ -531,8 +711,8 @@ function planSVG(){
   const s=Math.min(200/W,250/L),w=W*s,h=L*s,x0=(320-w)/2,y0=40+(250-h)/2,x1=x0+w,y1=y0+h,n=v=>v.toFixed(1);
   const m=S.mezanino;let o='';
   o+=`<rect class="pl-body" x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}"/>`;
-  if(m.tipo==='total')o+=`<rect class="pl-mez" x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}"/>`;
-  else if(m.tipo==='parcial'&&m.de!=null&&m.ate!=null){const a=Math.max(0,m.de),b=Math.min(L,m.ate);if(b>a)o+=`<rect class="pl-mez" x="${n(x0)}" y="${n(y1-b*s)}" width="${n(w)}" height="${n((b-a)*s)}"/>`}
+  if(S.adicionais.mezanino&&m.tipo==='total')o+=`<rect class="pl-mez" x="${n(x0)}" y="${n(y0)}" width="${n(w)}" height="${n(h)}"/>`;
+  else if(S.adicionais.mezanino&&m.tipo==='parcial'&&m.de!=null&&m.ate!=null){const a=Math.max(0,m.de),b=Math.min(L,m.ate);if(b>a)o+=`<rect class="pl-mez" x="${n(x0)}" y="${n(y1-b*s)}" width="${n(w)}" height="${n((b-a)*s)}"/>`}
   const geo={frente:[x0,y1,x1,y1],fundo:[x0,y0,x1,y0],esquerda:[x0,y0,x0,y1],direita:[x1,y0,x1,y1]};
   const bd={};
   LADOS.forEach(l=>{const d=S.lados[l],e=d.beiral>0?Math.min(d.beiral*s,22):0;bd[l]=e;if(!e)return;
@@ -549,7 +729,7 @@ function planSVG(){
       else o+=`<line class="pl-gate" x1="${n(c[0])}" y1="${n(c[1]+pos-gw/2)}" x2="${n(c[0])}" y2="${n(c[1]+pos+gw/2)}"/>`})});
   o+=`<rect class="pl-road" x="0" y="338" width="320" height="30"/><text class="pl-t" x="160" y="357">RUA</text>`;
   const lab=l=>LN[l].toUpperCase()+(sideMissing(l)?'':' ✓');
-  const cls=l=>'pl-t'+(TRIED===3&&sideMissing(l)?' bad':(!sideMissing(l)?' ok':''));
+  const cls=l=>'pl-t'+(TRIED===4&&sideMissing(l)?' bad':(!sideMissing(l)?' ok':''));
   o+=`<text class="${cls('fundo')}" x="160" y="${n(y0-bd.fundo-8)}">${lab('fundo')}</text>`;
   o+=`<text class="${cls('frente')}" x="160" y="${n(y1+bd.frente+15)}">${lab('frente')}</text>`;
   o+=`<text class="${cls('esquerda')}" transform="translate(${n(x0-bd.esquerda-10)} 190) rotate(-90)">${lab('esquerda')}</text>`;
@@ -570,14 +750,18 @@ function buildJSON(){
       telha:d.telha?{tipo:d.telha.tipo||null,de:d.telha.de,ate:d.telha.ate}:null,
       portoes:d.portoes.filter(p=>p.qtd>0).map(p=>({qtd:p.qtd,largura:p.largura,altura:p.altura})),
       beiral:d.beiral||0,marquise:d.marquise||0,platibanda:d.platibanda,calha:d.calha}});
-  return {versao:'0.2',status:(FICHA&&FICHA.status)||'rascunho',unidades:'m',
-    cliente:{nome:S.cliente.nome.trim(),telefone:S.cliente.telefone.trim()},
-    obra:{codigo:(FICHA&&FICHA.codigo)||null,cidade:S.obra.cidade.trim(),distanciaKm:null,prazoDesejadoDias:S.obra.prazoDesejadoDias,prazoDesejadoData:S.obra.prazoDesejadoData||null,localizacao:S.obra.localizacao.trim()||null},
+  return {versao:'0.3',status:(FICHA&&FICHA.status)||'rascunho',unidades:'m',
+    cliente:{nome:S.cliente.nome.trim(),telefone:S.cliente.telefone.trim()||null},
+    obra:{codigo:(FICHA&&FICHA.codigo)||null,cidade:S.obra.cidade.trim(),distanciaKm:null,prazoDesejadoDias:S.obra.prazoDesejadoDias,prazoDesejadoData:S.obra.prazoDesejadoData||null,localizacao:S.obra.localizacao.trim()||null,lat:S.obra.lat,lng:S.obra.lng,endereco:S.obra.endereco||null},
+    adicionais:{...S.adicionais},
+    baldrame:S.adicionais.baldrame?{onde:S.baldrame.onde,nivel:S.baldrame.nivel}:null,
+    marquise:S.adicionais.marquise?{projecao:S.marquiseDetalhe.projecao,alturaLivre:S.marquiseDetalhe.alturaLivre}:null,
+    anexo:S.adicionais.anexo?{uso:S.anexo.uso.trim()||null,largura:S.anexo.largura,comprimento:S.anexo.comprimento,peDireito:S.anexo.peDireito,lado:S.anexo.lado}:null,
     galpao:{uso:g.uso,...(g.uso==='outro'?{usoOutro:g.usoOutro.trim()}:{}),largura:g.largura,comprimento:g.comprimento,peDireito:g.peDireito,
       pavimentos:g.pavimentos,vaoLivreDesejado:g.vaoLivreDesejado,
       telhado:{aguas:g.telhado.aguas,inclinacaoPct:null,cobertura:g.telhado.cobertura,telha:g.telhado.cobertura===true?g.telhado.telha:null}},
-    mezanino:{tipo:m.tipo,de:m.tipo==='parcial'?m.de:null,ate:m.tipo==='parcial'?m.ate:null},
-    escada:S.escada,esperaLaje:S.esperaLaje,piso:{tem:S.piso.tem,trafego:S.piso.tem===true?S.piso.trafego:null},
+    mezanino:{tipo:S.adicionais.mezanino?m.tipo:'nao',de:S.adicionais.mezanino&&m.tipo==='parcial'?m.de:null,ate:S.adicionais.mezanino&&m.tipo==='parcial'?m.ate:null},
+    escada:S.adicionais.mezanino?S.escada:null,esperaLaje:S.adicionais.mezanino?S.esperaLaje:null,piso:{tem:!!S.adicionais.piso,trafego:S.adicionais.piso?S.piso.trafego:null},
     lados,captacaoAgua:S.captacaoAgua,
     tecnico:{vaosPorticos:null,apoioFrente:null,apoioFundo:null,inclinacaoPct:20,mezanino:null,protensao:null,fundacao:null,secador:null,observacoes:''},
     anexos:S.anexos.map(a=>({tipo:a.tipo,nome:a.nome})),observacoes:S.observacoes.trim(),
@@ -589,11 +773,11 @@ function buildJSON(){
 function chrome(){
   const st=STEPS[S.step],last=S.step===STEPS.length-1;
   const bars=STEPS.map((_,i)=>`<i class="${i<S.step?'on':i===S.step?'now':''}"></i>`).join('');
-  const body=[s0,s1,s2,s3,s4,s5][S.step]();
+  const body=[s0,sAdicionais,s1,s2,s3,s4,s5][S.step]();
   return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc((FICHA&&FICHA.codigo)||'Rascunho')}</span><button type="button" class="link" data-act="lista">Minhas fichas</button><span class="pill" id="saveinfo">${rotulo()}</span></div>
-   <div class="prog" role="progressbar" aria-valuemin="1" aria-valuemax="6" aria-valuenow="${S.step+1}">${bars}</div>
+   <div class="prog" role="progressbar" aria-valuemin="1" aria-valuemax="7" aria-valuenow="${S.step+1}">${bars}</div>
    <div class="stepname">Etapa ${S.step+1} de ${STEPS.length} · ${st.t}</div></div></header>
-  <main class="wrap">${devBar()}${FICHA&&FICHA.origem==='cadastro_manual'?`<div class="note" style="margin-top:12px"><b>Obra em andamento</b>${FICHA.etapa_atual?' · etapa atual: '+esc(FICHA.etapa_atual):''}. Etapas anteriores sem registro; esta ficha não gera solicitação de orçamento.</div>`:''}${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===3?'':errBox()}${S.step===3&&TRIED===3?errBox():''}${body}</main>
+  <main class="wrap">${devBar()}${FICHA&&FICHA.origem==='cadastro_manual'?`<div class="note" style="margin-top:12px"><b>Obra em andamento</b>${FICHA.etapa_atual?' · etapa atual: '+esc(FICHA.etapa_atual):''}. Etapas anteriores sem registro; esta ficha não gera solicitação de orçamento.</div>`:''}${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===4?'':errBox()}${S.step===4&&TRIED===4?errBox():''}${body}</main>
   <footer class="nav"><div class="wrap">${S.step>0?'<button type="button" class="btn" data-act="back">Voltar</button>':''}
    <button type="button" class="btn pri" data-act="${last?(rasc()?'enviar':'lista'):'next'}">${last?(rasc()?(FICHA&&FICHA.origem==='cadastro_manual'?'Enviar ficha da obra':'Enviar e solicitar orçamento'):'Voltar à lista'):'Continuar'}</button></div></footer>`}
 function driveBox(){
@@ -615,8 +799,11 @@ function sentView(){
 function render(top){
   const y=top?0:window.scrollY;
   MISS=TRIED===S.step?new Set(missing(S.step).map(x=>x.p)):new Set();
+  MAPA=null;MAPA_PINO=null;PREVIA=null;
   $('#app').innerHTML=SENT?sentView():chrome();
-  window.scrollTo(0,y);save()}
+  window.scrollTo(0,y);save();
+  if(!SENT&&S.step===0&&S.ui.mapaAberto)initMapa();
+  if(!SENT&&(S.step===2||S.step===6))initPrevia()}
 
 /* ===== Utilidades de interface ===== */
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2600)}
@@ -624,7 +811,7 @@ function ask(msg,okLabel,fn){const m=$('#modal');
   m.innerHTML=`<div class="modal" role="dialog" aria-modal="true"><div class="box"><p style="margin:0;font-weight:600">${esc(msg)}</p><div class="row"><button type="button" class="btn" data-m="no">Cancelar</button><button type="button" class="btn pri" data-m="ok">${esc(okLabel)}</button></div></div></div>`;
   m.onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;m.innerHTML='';if(b.dataset.m==='ok')fn()}}
 function parseNum(s){const t=String(s).replace(',','.').trim();if(t==='')return null;const n=parseFloat(t);return isFinite(n)?n:null}
-function after(){save();if(S.step===3){const b=$('#planbox');if(b)b.innerHTML=planSVG()}}
+function after(){save();if(S.step===4){const b=$('#planbox');if(b)b.innerHTML=planSVG()}if(PREVIA&&(S.step===2||S.step===6))PREVIA()}
 async function copyText(txt){try{await navigator.clipboard.writeText(txt);return true}catch(e){}
   try{const t=$('#jsonout');if(t){t.focus();t.select();return document.execCommand('copy')}}catch(e){}return false}
 async function baixar(){
@@ -660,17 +847,35 @@ app.addEventListener('click',e=>{
     Object.keys(S.ns).forEach(k=>{if(k.startsWith(`lados.${o}.`))delete S.ns[k]});
     Object.keys(S.ns).filter(k=>k.startsWith(`lados.${l}.`)).forEach(k=>S.ns[k.replace(`lados.${l}.`,`lados.${o}.`)]=true);
     render();toast(`Copiado para ${LN[o].toLowerCase()}.`)}
+  else if(act==='adicional'){
+    const k=a.dataset.k;S.adicionais[k]=!S.adicionais[k];
+    if(k==='piso')S.piso.tem=S.adicionais.piso?true:false;
+    if(k==='mezanino'&&!S.adicionais.mezanino)S.mezanino.tipo='nao';
+    if(k==='mezanino'&&S.adicionais.mezanino&&S.mezanino.tipo==='nao')S.mezanino.tipo=null;
+    save();render()}
+  else if(act==='contato'){
+    if(!(navigator.contacts&&navigator.contacts.select)){toast('Este navegador não permite escolher contato.');return}
+    navigator.contacts.select(['name','tel'],{multiple:false}).then(cs=>{
+      const tel=cs&&cs[0]&&cs[0].tel&&cs[0].tel[0];
+      if(tel){S.cliente.telefone=tel;if(!S.cliente.nome&&cs[0].name&&cs[0].name[0])S.cliente.nome=cs[0].name[0];
+        save();render();toast('Telefone preenchido do contato.')}
+    }).catch(()=>toast('Nenhum contato escolhido.'))}
+  else if(act==='mapa'){S.ui.mapaAberto=!S.ui.mapaAberto;save();render()}
   else if(act==='geo'){
-    if(!navigator.geolocation){toast('Este aparelho não informa a posição. Cole o link do Maps.');return}
-    toast('Buscando sua posição…');
-    navigator.geolocation.getCurrentPosition(p=>{S.obra.localizacao=`https://maps.google.com/?q=${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`;render();toast('Posição preenchida.')},
-      ()=>toast('Não foi possível pegar a posição. Cole o link do Maps.'),{enableHighAccuracy:true,timeout:10000})}
+    if(!navigator.geolocation){toast('Este aparelho não informa a posição. Marque no mapa ou cole o link.');return}
+    toast('Buscando sua localização…');
+    S.ui.mapaAberto=true;
+    navigator.geolocation.getCurrentPosition(async p=>{
+        render();
+        await initMapa();
+        marcarPino(p.coords.latitude,p.coords.longitude,true)},
+      ()=>toast('Não foi possível pegar a posição. Marque no mapa ou cole o link.'),{enableHighAccuracy:true,timeout:10000})}
   else if(act==='back'){TRIED=-1;S.step=Math.max(0,S.step-1);render(true)}
   else if(act==='next'){const m=missing(S.step);
-    if(m.length){TRIED=S.step;if(S.step===3){const f=LADOS.find(sideMissing);if(f)S.sel=f}render(true);toast('Falta preencher '+m.length+(m.length>1?' campos.':' campo.'))}
+    if(m.length){TRIED=S.step;if(S.step===4){const f=LADOS.find(sideMissing);if(f)S.sel=f}render(true);toast('Falta preencher '+m.length+(m.length>1?' campos.':' campo.'))}
     else{TRIED=-1;S.step++;render(true)}}
   else if(act==='goto'){TRIED=-1;S.step=+a.dataset.step;render(true)}
-  else if(act==='enviar'){const pend=[0,1,2,3,4].find(i=>missing(i).length);
+  else if(act==='enviar'){const pend=[0,1,2,3,4,5].find(i=>missing(i).length);
     if(pend!==undefined){TRIED=pend;S.step=pend;render(true);toast('Ainda há campos obrigatórios nesta etapa.');return}
     ask(FICHA.origem==='cadastro_manual'?'Enviar a ficha da obra em andamento?':'Enviar a ficha e solicitar o orçamento ao engenheiro?','Enviar',async()=>{
       await gravar();if(CONFLITO)return;
@@ -746,7 +951,7 @@ async function gravar(){
 async function abrir(id){
   try{
     const r=await api('GET','/api/fichas/'+id);
-    FICHA=r;S=Object.assign(def(),r.dados||{});LAST=JSON.stringify(S);ESTADO='salvo';CONFLITO=false;SENT=false;TRIED=-1;
+    FICHA=r;S=normalizar(r.dados||{});LAST=JSON.stringify(S);ESTADO='salvo';CONFLITO=false;SENT=false;TRIED=-1;
     render(true);
   }catch(e){toast(e.status===404?'Ficha não encontrada.':e.message);location.hash='#lista'}}
 const dataBR=iso=>{try{return new Date(iso).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'})}catch(e){return ''}};
@@ -775,7 +980,7 @@ function solicBox(rows){
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(r.cliente)}</b><span class="tag">${esc(rot[r.status]||r.status)}</span></div>
     <div style="color:var(--muted)">${esc(r.ficha_codigo||'sem número')} · ${esc(r.cidade||'sem cidade')}${r.descricao?' · '+esc(r.descricao):''}</div>
     <div style="color:var(--muted)">Prazo desejado: ${esc(r.prazo_desejado?dataBR(r.prazo_desejado+'T12:00:00'):'—')}${r.prazo_combinado?' · combinado: '+esc(dataBR(r.prazo_combinado+'T12:00:00')):''}</div>
-    ${r.ficha_id?`<button type="button" class="link" data-act="abrir" data-id="${esc(r.ficha_id)}">Abrir a ficha</button>`:''}
+    ${r.ficha_id?`<button type="button" class="link" data-act="obra" data-id="${esc(r.ficha_id)}">Abrir a obra</button> · <button type="button" class="link" data-act="abrir" data-id="${esc(r.ficha_id)}">Abrir a ficha</button>`:''}
     ${podeCiencia&&r.status==='aguardando_ciencia'?`<div class="sol-row"><input type="date" id="prazo-${esc(r.id)}" value="${esc(r.prazo_desejado||'')}" aria-label="Prazo combinado"><button type="button" class="btn pri" data-act="ciencia" data-id="${esc(r.id)}">Dar ciência e elaborar</button></div>`:''}
   </div>`).join('');
   return `<h1 style="margin-top:24px">Pendências de orçamento</h1>
@@ -804,18 +1009,389 @@ async function mostrarLista(){
     <button type="button" class="btn pri full" data-act="nova-manual">Começar a ficha da obra</button>
   </div>
   <div class="lista-grid">
-  ${rows.map(r=>`<div class="cardwrap" style="margin:0 0 14px"><button type="button" class="card" data-act="abrir" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block;margin:0">
+  ${rows.map(r=>`<div class="cardwrap" style="margin:0 0 14px"><button type="button" class="card" data-act="obra" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block;margin:0">
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(r.cliente||'Sem nome')}</b><span class="tag">${esc(r.origem==='cadastro_manual'?'Obra em andamento':(rotSol[r.solicitacao_status]||STAT[r.status]||r.status))}</span></div>
     <div style="color:var(--muted);padding-bottom:10px">${esc(r.codigo||'sem número')} · ${esc(r.cidade||'sem cidade')} · ${esc(dataBR(r.atualizado_em))}${r.origem==='cadastro_manual'&&r.etapa_atual?' · etapa: '+esc(r.etapa_atual):''}${r.prazo_desejado?' · prazo desejado '+esc(dataBR(r.prazo_desejado+'T12:00:00')):''}</div></button><div style="text-align:right"><button type="button" class="link" data-act="excluir" data-id="${esc(r.id)}" data-nome="${esc(r.cliente||r.codigo||'esta ficha')}">Excluir</button></div></div>`).join('')}
-  </div>${solicBox(solic)}</main>`;
+  </div>${await avisosHTML()}${solicBox(solic)}</main>`;
   window.scrollTo(0,0)}
 async function rota(){
   if(FICHA&&!CONFLITO)await gravar();
+  const obra=/^#obra\/([\w-]+)(?:\/(\w+))?$/.exec(location.hash);
+  if(obra){await mostrarObra(obra[1],obra[2]||'visao');return}
   const m=/^#f\/([\w-]+)$/.exec(location.hash);
   if(m)await abrir(m[1]);else await mostrarLista()}
 window.addEventListener('hashchange',rota);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)gravar()});
 window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&JSON.stringify(S)!==LAST){try{fetch('/api/fichas/'+FICHA.id,{method:'PUT',keepalive:true,headers:Object.assign({'Content-Type':'application/json'},ATUAR()?{'X-Atuar-Como':ATUAR()}:{}),body:JSON.stringify({versao:FICHA.versao,dados:S})})}catch(e){}}});
+
+
+/* ===== E1: página da obra (abas), link do cliente, arquivos e orçamento ===== */
+let OBRA=null,OBRA_ABA='visao',OBRA_DADOS=null;
+const ABAS_OBRA=[['visao','Visão geral'],['solicitacao','Solicitação'],['orcamento','Orçamento'],
+ ['contrato','Contrato','em breve'],['projetos','Projetos','em breve'],['fabricacao','Fabricação','em breve'],
+ ['montagem','Montagem','em breve'],['arquivos','Arquivos'],['historico','Histórico']];
+const ROT_SOL={aguardando_ciencia:'Aguardando ciência',em_elaboracao:'Em elaboração',aguardando_aprovacao:'Aguardando aprovação do diretor',revisao_pedida:'Revisão pedida',aprovada_interna:'Aprovada internamente',aceita_cliente:'Aceita pelo cliente',cancelada:'Cancelada'};
+const ROT_REV={rascunho:'Rascunho',publicada:'Publicada',revisao_pedida:'Revisão pedida',aprovada_interna:'Aprovada internamente',aceita_cliente:'Aceita pelo cliente'};
+const ROT_VAR={ativa:'Ativa',aprovada:'Aprovada',nao_escolhida:'Não escolhida (registrada)',arquivada:'Arquivada'};
+const temPerm=p=>!!(USER&&(USER.permissoes||[]).includes(p));
+const brl=cent=>cent==null?'—':(cent/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const tamFmt=b=>b<1024?b+' B':b<1048576?Math.round(b/1024)+' KB':(b/1048576).toFixed(1).replace('.',',')+' MB';
+async function apiForm(u,form){
+  const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();
+  const r=await fetch(u,{method:'POST',headers:h,body:form,credentials:'same-origin'});
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok)throw new Error((j&&j.erro)||('Erro '+r.status));
+  return j}
+async function baixarArquivo(id,nome){
+  const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();
+  const r=await fetch('/api/v1/arquivos/'+id+'/baixar',{headers:h,credentials:'same-origin'});
+  if(!r.ok){let j=null;try{j=await r.json()}catch(e){}throw new Error((j&&j.erro)||'Não foi possível baixar.')}
+  const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=nome;
+  document.body.appendChild(a);a.click();a.remove()}
+/* Arquivo grande sobe direto ao Drive em partes de 8 MB (sessão resumível). */
+async function subirArquivo(obraId,file,pasta,tipo){
+  if(file.size<=25*1024*1024){
+    const form=new FormData();form.append('arquivo',file);form.append('pasta',pasta);form.append('tipo_documento',tipo);
+    return apiForm('/api/v1/obras/'+obraId+'/arquivos',form)}
+  const sessao=await api('POST','/api/v1/obras/'+obraId+'/arquivos/resumivel',
+    {nome:file.name,mime:file.type||'application/octet-stream',tamanho:file.size,pasta:pasta,tipo_documento:tipo});
+  const parte=sessao.parte_bytes||8*1024*1024;let driveId=null;
+  for(let ini=0;ini<file.size;ini+=parte){
+    const fim=Math.min(ini+parte,file.size);
+    toast('Enviando '+file.name+': '+Math.round(fim/file.size*100)+'%');
+    const r=await fetch(sessao.upload_url,{method:'PUT',
+      headers:{'Content-Range':'bytes '+ini+'-'+(fim-1)+'/'+file.size},
+      body:file.slice(ini,fim)});
+    if(r.status===308)continue;
+    if(!r.ok)throw new Error('Falha no envio em partes (HTTP '+r.status+'). Tente de novo.');
+    const j=await r.json().catch(()=>null);driveId=j&&j.id}
+  if(!driveId)throw new Error('O Drive não confirmou o envio. Tente de novo.');
+  await api('POST','/api/v1/arquivos/'+sessao.id+'/confirmar',{drive_id:driveId});
+  return {id:sessao.id,nome:file.name}}
+
+function obraHeader(){
+  const o=OBRA_DADOS.obra;
+  return `<header class="top"><div class="wrap"><div class="top-row">
+    <img class="logo claro" src="/logo/renovar-logo-light.svg" alt="Renovar" width="109" height="58">
+    <img class="logo escuro" src="/logo/renovar-logo-dark.svg" alt="Renovar" width="109" height="58">
+    <span class="pill">${esc(USER?USER.nome:'')}</span></div></div></header>`}
+function abasHTML(){
+  return `<nav class="abas-obra" aria-label="Abas da obra">${ABAS_OBRA.map(a=>
+    `<button type="button" class="${OBRA_ABA===a[0]?'on':''}" data-act="aba-obra" data-aba="${a[0]}">${a[1]}${a[2]?'<span class="soon">'+a[2]+'</span>':''}${a[0]==='visao'&&OBRA_DADOS.sugestoes_pendentes?' <span class="tag">'+OBRA_DADOS.sugestoes_pendentes+' sugestão(ões)</span>':''}</button>`).join('')}</nav>`}
+async function mostrarObra(id,aba){
+  OBRA=id;OBRA_ABA=aba||'visao';FICHA=null;
+  try{OBRA_DADOS=await api('GET','/api/v1/obras/'+id)}
+  catch(e){$('#app').innerHTML=`<main class="wrap"><h1>Obra não encontrada</h1><p class="lead">${esc(e.message)}</p><button type="button" class="btn" data-act="lista">Voltar às obras</button></main>`;return}
+  const o=OBRA_DADOS.obra;
+  $('#app').innerHTML=`${obraHeader()}<main class="wrap">${devBar()}
+    <button type="button" class="link" data-act="lista">← Obras e solicitações</button>
+    <h1>${esc(o.codigo||'Sem número')} · ${esc(o.cliente||'Sem nome')}</h1>
+    <p class="lead">${esc(o.cidade||'sem cidade')}${OBRA_DADOS.solicitacao?' · '+esc(ROT_SOL[OBRA_DADOS.solicitacao.status]||OBRA_DADOS.solicitacao.status):''}</p>
+    <div class="note"><b>Próxima ação:</b> ${esc(OBRA_DADOS.proxima_acao)}</div>
+    ${abasHTML()}<div id="aba-conteudo"><p class="lead">Carregando…</p></div></main>`;
+  window.scrollTo(0,0);
+  const alvo=$('#aba-conteudo');
+  try{
+    if(OBRA_ABA==='visao')alvo.innerHTML=await abaVisao();
+    else if(OBRA_ABA==='solicitacao')alvo.innerHTML=abaSolicitacao();
+    else if(OBRA_ABA==='orcamento')alvo.innerHTML=await abaOrcamento();
+    else if(OBRA_ABA==='arquivos')alvo.innerHTML=await abaArquivos();
+    else if(OBRA_ABA==='historico')alvo.innerHTML=await abaHistorico();
+    else alvo.innerHTML=`<div class="card"><h2>${esc((ABAS_OBRA.find(a=>a[0]===OBRA_ABA)||[])[1]||'')}</h2><p class="lead">Em breve: esta etapa entra nas próximas entregas (contrato, projetos, fabricação e montagem), sem fingir que já funciona.</p></div>`;
+  }catch(e){alvo.innerHTML=`<div class="errbox">${esc(e.message)}</div>`}
+}
+const recarregarObra=()=>mostrarObra(OBRA,OBRA_ABA);
+
+async function abaVisao(){
+  const o=OBRA_DADOS.obra,d=o.dados||{},cli=d.cliente||{},gal=d.galpao||{};
+  let html=`<div class="sec"><div class="sec-h"><h2>Dados da obra</h2></div>
+    <div class="kv"><span>Cliente</span><span>${esc(o.cliente||'—')}</span></div>
+    <div class="kv"><span>Cidade</span><span>${esc(o.cidade||'—')}</span></div>
+    ${cli.telefone?`<div class="kv"><span>Contato</span><span>${esc(cli.telefone)}</span></div>`:''}
+    ${cli.email?`<div class="kv"><span>E-mail</span><span>${esc(cli.email)}</span></div>`:''}
+    ${gal.largura&&gal.comprimento?`<div class="kv"><span>Galpão</span><span>${esc(gal.largura)} x ${esc(gal.comprimento)} m${gal.peDireito?' · pé-direito '+esc(gal.peDireito)+' m':''}</span></div>`:''}
+    ${o.prazo_desejado?`<div class="kv"><span>Prazo desejado</span><span>${esc(dataBR(o.prazo_desejado+'T12:00:00'))}</span></div>`:''}
+    ${o.origem==='cadastro_manual'?`<div class="kv"><span>Origem</span><span>Obra em andamento${o.etapa_atual?' · '+esc(o.etapa_atual):''}</span></div>`:''}
+    ${o.drive_url?`<div class="kv"><span>Pasta no Drive</span><span><a href="${esc(o.drive_url)}" target="_blank" rel="noopener">Abrir</a></span></div>`:''}
+  </div>`;
+  if(temPerm('cliente.link_gerar')){
+    const links=(await api('GET','/api/v1/obras/'+OBRA+'/links-cliente').catch(()=>({links:[]}))).links;
+    html+=`<div class="card"><h2>Link do cliente</h2>
+      <p class="hint" style="margin:0 0 10px">Link único, sem login, para o cliente preencher os dados iniciais no celular. O que ele enviar chega como sugestão para você revisar campo a campo — nada sobrescreve direto.</p>
+      <div class="sol-row"><select id="link-validade" aria-label="Validade do link">
+        <option value="7">Validade: 7 dias</option><option value="15" selected>Validade: 15 dias</option><option value="30">Validade: 30 dias</option></select>
+      <button type="button" class="btn pri" data-act="gerar-link">Gerar link do cliente</button>
+      <button type="button" class="btn" data-act="exportar-json">Baixar JSON (plugin Revit)</button></div>
+      <div id="link-gerado"></div>
+      ${links.length?`<ul class="files">${links.map(l=>`<li><span>${l.cancelado_em?'Cancelado':(new Date(l.expira_em)<new Date()?'Expirado':'Ativo')} · válido até ${esc(dataBR(l.expira_em))} · ${l.envios}/${l.max_envios} envio(s)</span>${!l.cancelado_em&&new Date(l.expira_em)>=new Date()?`<button type="button" class="link" data-act="cancelar-link" data-id="${esc(l.id)}">Cancelar</button>`:''}</li>`).join('')}</ul>`:''}
+    </div>`;
+  }
+  if(temPerm('cliente.sugestao_revisar')){
+    const r=await api('GET','/api/v1/obras/'+OBRA+'/sugestoes').catch(()=>({sugestoes:[],valores_atuais:{},rotulos:{}}));
+    const pendentes=r.sugestoes.filter(s=>s.status!=='revisada');
+    html+=`<div class="card"><h2>Sugestões do cliente</h2>`+(pendentes.length?pendentes.map(s=>
+      `<p class="hint">Recebida em ${esc(dataBR(s.criado_em))}. Aceite ou recuse campo a campo:</p>`+
+      Object.keys(s.campos).map(campo=>{
+        const decisao=s.decisoes[campo];
+        return `<div class="kv" style="align-items:center"><span><b>${esc(r.rotulos[campo]||campo)}</b><br>
+          <span style="color:var(--muted)">Hoje: ${esc(r.valores_atuais[campo]||'—')}</span><br>Sugerido: <b>${esc(s.campos[campo])}</b></span>
+          <span>${decisao?esc(decisao.decisao==='aceitar'?'Aceito':'Recusado'):
+            `<button type="button" class="btn sm pri" data-act="sugestao" data-id="${esc(s.id)}" data-campo="${esc(campo)}" data-decisao="aceitar">Aceitar</button>
+             <button type="button" class="btn sm" data-act="sugestao" data-id="${esc(s.id)}" data-campo="${esc(campo)}" data-decisao="recusar">Recusar</button>`}</span></div>`}).join('')
+    ).join(''):'<p class="lead">Nenhuma sugestão aguardando revisão.</p>')+`</div>`;
+  }
+  return html;
+}
+
+function abaSolicitacao(){
+  const s=OBRA_DADOS.solicitacao,o=OBRA_DADOS.obra;
+  if(o.origem==='cadastro_manual')return `<div class="card"><h2>Obra em andamento</h2>
+    <p class="lead">Entrou no sistema na etapa ${esc(o.etapa_atual||'atual')}, sem registro das etapas anteriores e sem solicitação de orçamento.</p>
+    <button type="button" class="btn pri full" data-act="abrir-ficha">Abrir a ficha</button></div>`;
+  if(!s)return `<div class="card"><h2>Solicitação</h2><p class="lead">A solicitação nasce do envio da ficha.</p>
+    <button type="button" class="btn pri full" data-act="abrir-ficha">Abrir a ficha</button></div>`;
+  const podeCiencia=temPerm('orcamento.elaborar')&&s.status==='aguardando_ciencia';
+  return `<div class="sec"><div class="sec-h"><h2>Solicitação de orçamento</h2><span class="tag">${esc(ROT_SOL[s.status]||s.status)}</span></div>
+    <div class="kv"><span>Prazo desejado</span><span>${s.prazo_desejado?esc(dataBR(s.prazo_desejado+'T12:00:00')):'—'}</span></div>
+    <div class="kv"><span>Prazo combinado</span><span>${s.prazo_combinado?esc(dataBR(s.prazo_combinado+'T12:00:00')):'—'}</span></div>
+    ${s.descricao?`<div class="kv"><span>Descrição</span><span>${esc(s.descricao)}</span></div>`:''}
+  </div>
+  ${podeCiencia?`<div class="card"><h2>Ciência do engenheiro</h2>
+    <p class="hint" style="margin:0 0 10px">Confirme o prazo desejado ou contraproponha. Ciência e início da elaboração são um clique só.</p>
+    <div class="sol-row"><input type="date" id="ciencia-prazo" value="${esc(s.prazo_desejado||'')}" aria-label="Prazo combinado">
+    <button type="button" class="btn pri" data-act="ciencia-obra" data-id="${esc(s.id)}">Dar ciência e elaborar</button></div></div>`:''}
+  <button type="button" class="btn full" data-act="abrir-ficha">Abrir a ficha completa</button>`;
+}
+
+async function abaOrcamento(){
+  if(!temPerm('ficha.ver'))return `<div class="card"><h2>Orçamento</h2><p class="lead">Valores do orçamento não ficam visíveis para a sua função.</p></div>`;
+  const r=await api('GET','/api/v1/obras/'+OBRA+'/orcamento');
+  if(!r.solicitacao)return `<div class="card"><h2>Orçamento</h2><p class="lead">Envie a ficha primeiro: as variantes vivem dentro da solicitação de orçamento.</p></div>`;
+  const engenheiro=USER.perfil==='engenheiro'||USER.perfil==='desenvolvedor';
+  const diretor=USER.perfil==='diretor'||USER.perfil==='desenvolvedor';
+  let html='';
+  if(engenheiro&&temPerm('orcamento.elaborar'))html+=`<div class="card"><h2>Nova variante</h2>
+    <p class="hint" style="margin:0 0 10px">Variantes ficam lado a lado na mesma solicitação (ex.: com/sem baldrame). Aprova-se uma; as demais ficam registradas.</p>
+    <div class="sol-row"><input type="text" id="variante-nome" placeholder="Ex.: Com baldrame" aria-label="Nome da variante">
+    <button type="button" class="btn pri" data-act="nova-variante">Criar variante</button></div></div>`;
+  if(!r.variantes.length)html+='<p class="lead">Nenhuma variante ainda.</p>';
+  html+='<div class="variantes-grid">'+r.variantes.map(v=>{
+    const ultima=v.revisoes[v.revisoes.length-1];
+    let corpo=`<div class="card variante"><h2>${esc(v.nome)}</h2>
+      <p><span class="tag">${esc(ROT_VAR[v.status]||v.status)}</span>${v.descricao?' '+esc(v.descricao):''}</p>`;
+    if(!v.revisoes.length)corpo+='<p class="lead">Sem revisões ainda.</p>';
+    corpo+=v.revisoes.map(rev=>{
+      let b=`<div class="revisao"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <b>${esc(rev.rotulo)}</b><span class="tag">${esc(ROT_REV[rev.status]||rev.status)}</span></div>
+        ${rev.publicada_em?`<div class="hint">Publicada em ${esc(dataBR(rev.publicada_em))} (congelada)</div>`:''}
+        ${rev.motivo_revisao?`<div class="hint">Motivo do pedido de revisão: ${esc(rev.motivo_revisao)}</div>`:''}
+        ${rev.mudanca_item?`<div class="hint">Mudança de item: ${esc(rev.mudanca_item)}</div>`:''}
+        <div class="kv"><span>Valor</span><span>${brl(rev.valor_centavos)}</span></div>
+        <div class="kv"><span>Área</span><span>${rev.area_m2?esc(String(rev.area_m2).replace('.',','))+' m²':'—'}</span></div>
+        <div class="kv"><span>Prazo</span><span>${rev.prazo_dias?esc(rev.prazo_dias)+' dias':'—'}</span></div>
+        ${rev.condicoes?`<div class="kv"><span>Condições</span><span>${esc(rev.condicoes)}</span></div>`:''}
+        ${rev.resumo?`<p style="margin:8px 0">${esc(rev.resumo)}</p>`:''}
+        <div class="hint">${rev.tem_planilha?'Planilha completa enviada (só o engenheiro vê).':'Sem planilha ainda.'}
+        ${rev.anteprojeto_arquivo_id?' Anteprojeto enviado.':' Sem anteprojeto ainda.'}</div>
+        ${rev.aprovada_interna_em?`<div class="hint">Aprovação interna em ${esc(dataBR(rev.aprovada_interna_em))}.</div>`:''}
+        ${rev.aceite_cliente_em?`<div class="hint">Aceite do cliente registrado em ${esc(dataBR(rev.aceite_cliente_em))}${rev.aceite_cliente_obs?': '+esc(rev.aceite_cliente_obs):''}.</div>`:''}
+        ${(rev.descontos||[]).map(d=>`<div class="hint">Desconto registrado: ${brl(d.valor_desconto_centavos)}${d.percentual?' ('+esc(String(d.percentual).replace('.',','))+'%)':''} → final <b>${brl(d.valor_final_centavos)}</b>${d.motivo?' · '+esc(d.motivo):''}</div>`).join('')}`;
+      if(rev.status==='rascunho'&&engenheiro){
+        b+=`<div class="form-rev" data-rev="${esc(rev.id)}">
+          <label class="mini">Valor (R$)<input type="text" inputmode="decimal" id="rev-valor-${esc(rev.id)}" value="${rev.valor_centavos?esc(String(rev.valor_centavos/100).replace('.',',')):''}"></label>
+          <label class="mini">Área (m²)<input type="text" inputmode="decimal" id="rev-area-${esc(rev.id)}" value="${rev.area_m2?esc(String(rev.area_m2).replace('.',',')):''}"></label>
+          <label class="mini">Prazo (dias)<input type="text" inputmode="numeric" id="rev-prazo-${esc(rev.id)}" value="${rev.prazo_dias?esc(rev.prazo_dias):''}"></label>
+          <label class="mini">Condições<input type="text" id="rev-cond-${esc(rev.id)}" value="${esc(rev.condicoes||'')}"></label>
+          <label class="mini">Resumo para o diretor<textarea id="rev-resumo-${esc(rev.id)}" rows="3">${esc(rev.resumo||'')}</textarea></label>
+          <label class="mini">Planilha completa (privada, só você vê)<input type="file" id="rev-planilha-${esc(rev.id)}"></label>
+          <label class="mini">Anteprojeto<input type="file" id="rev-ante-${esc(rev.id)}"></label>
+          <input type="hidden" id="rev-planilha-id-${esc(rev.id)}" value="${esc(rev.planilha_arquivo_id||'')}">
+          <input type="hidden" id="rev-ante-id-${esc(rev.id)}" value="${esc(rev.anteprojeto_arquivo_id||'')}">
+          <div class="sol-row"><button type="button" class="btn" data-act="salvar-revisao" data-id="${esc(rev.id)}">Salvar rascunho</button>
+          <button type="button" class="btn pri" data-act="publicar-revisao" data-id="${esc(rev.id)}">Publicar ${esc(rev.rotulo)}</button></div></div>`;
+      }
+      if(rev.status==='publicada'&&diretor){
+        b+=`<div class="sol-row"><input type="text" id="motivo-${esc(rev.id)}" placeholder="Motivo do pedido de revisão" aria-label="Motivo do pedido de revisão">
+          <button type="button" class="btn" data-act="pedir-revisao" data-id="${esc(rev.id)}">Pedir revisão</button></div>
+          <button type="button" class="btn pri full" style="margin-top:8px" data-act="aprovar-revisao" data-id="${esc(rev.id)}">Aprovar internamente esta variante</button>`;
+      }
+      if(rev.status==='aprovada_interna'){
+        b+=`<div class="sol-row"><input type="text" id="aceite-obs-${esc(rev.id)}" placeholder="Como o cliente aceitou (opcional)" aria-label="Observação do aceite">
+          <button type="button" class="btn pri" data-act="aceite-revisao" data-id="${esc(rev.id)}">Registrar aceite do cliente</button></div>`;
+      }
+      if(rev.status==='aprovada_interna'||rev.status==='aceita_cliente'){
+        b+=`<div class="sol-row"><input type="text" inputmode="decimal" id="desconto-${esc(rev.id)}" placeholder="Desconto %" aria-label="Desconto em percentual">
+          <button type="button" class="btn" data-act="desconto-revisao" data-id="${esc(rev.id)}">Registrar desconto</button></div>
+          <p class="hint">Desconto é registro comercial sobre a revisão aprovada; não gera revisão nova.</p>`;
+      }
+      if(engenheiro&&rev.status!=='rascunho'&&rev===ultima){
+        b+=`<div class="sol-row"><input type="text" id="mudanca-${esc(rev.id)}" placeholder="Mudança de item (gera revisão nova)" aria-label="Mudança de item">
+          <button type="button" class="btn" data-act="nova-revisao-item" data-id="${esc(rev.id)}">Gerar revisão nova</button></div>`;
+      }
+      return b+'</div>';
+    }).join('');
+    if(engenheiro&&(!ultima||ultima.status==='revisao_pedida')){
+      corpo+=`<button type="button" class="btn pri full" data-act="nova-revisao" data-id="${esc(v.id)}">${ultima?'Criar Rev. '+String(ultima.numero+1).padStart(2,'0'):'Criar Rev. 00'}</button>`;
+    }
+    return corpo+'</div>';
+  }).join('')+'</div>';
+  return html;
+}
+
+async function abaArquivos(){
+  const r=await api('GET','/api/v1/obras/'+OBRA+'/arquivos');
+  const pastas=r.pastas_visiveis;
+  let html='';
+  if(r.armazenamento==='simulado-teste')html+='<div class="note">Ambiente de teste sem Drive real: os arquivos ficam guardados só aqui, com limite de 10 MB. Em produção vão para as pastas da obra no Drive, e arquivo grande sobe em partes.</div>';
+  if(temPerm('arquivos.enviar')&&pastas.length)html+=`<div class="card"><h2>Enviar arquivo</h2>
+    <label class="mini">Pasta<select id="arq-pasta">${pastas.map(p=>`<option>${esc(p)}</option>`).join('')}</select></label>
+    <label class="mini">Tipo<select id="arq-tipo"><option value="geral">Arquivo geral</option>
+      ${temPerm('orcamento.planilha_ver')?'<option value="planilha_orcamento">Planilha do orçamento (só engenheiro)</option>':''}
+      <option value="anteprojeto">Anteprojeto</option></select></label>
+    <label class="mini">Arquivo<input type="file" id="arq-file"></label>
+    <button type="button" class="btn pri full" data-act="enviar-arquivo">Enviar</button>
+    <p class="hint">Até 25 MB pelo sistema; acima disso, direto ao Drive em partes (Revit, DWG).</p></div>`;
+  html+=pastas.map(pasta=>{
+    const arquivos=r.arquivos.filter(a=>a.pasta===pasta);
+    return `<div class="sec"><div class="sec-h"><h2>${esc(pasta)}</h2></div>`+
+      (arquivos.length?`<ul class="list">${arquivos.map(a=>`<li style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span><b>${esc(a.nome)}</b><br><span style="color:var(--muted)">${tamFmt(a.tamanho)} · ${esc(dataBR(a.criado_em))}${a.tipo_documento!=='geral'?' · '+esc(a.tipo_documento==='planilha_orcamento'?'planilha (privada)':'anteprojeto'):''}</span></span>
+        <span><button type="button" class="btn sm" data-act="baixar-arquivo" data-id="${esc(a.id)}" data-nome="${esc(a.nome)}">Baixar</button>
+        <button type="button" class="link" data-act="excluir-arquivo" data-id="${esc(a.id)}" data-nome="${esc(a.nome)}">Excluir</button></span></li>`).join('')}</ul>`
+      :'<p class="lead" style="padding:10px 18px">Nenhum arquivo nesta pasta.</p>')+'</div>';
+  }).join('');
+  if(!pastas.length)html+='<p class="lead">Nenhuma pasta visível para a sua função.</p>';
+  return html;
+}
+
+async function abaHistorico(){
+  const r=await api('GET','/api/v1/obras/'+OBRA+'/historico');
+  if(!r.historico.length)return '<p class="lead">Nada registrado ainda.</p>';
+  return `<div class="sec"><ul class="list">${r.historico.map(h=>`<li>
+    <b>${esc(h.titulo)}</b> <span style="color:var(--muted)">${esc(dataBR(h.quando))}</span>
+    ${h.mensagem?`<br>${esc(h.mensagem)}`:''}</li>`).join('')}</ul></div>`;
+}
+
+async function avisosHTML(){
+  try{
+    const r=await api('GET','/api/v1/avisos');
+    const pendentes=r.avisos.filter(a=>a.status!=='lido').slice(0,10);
+    let html=`<h1 style="margin-top:24px">Avisos</h1>
+      <div class="card"><label class="mini">Meu telefone (WhatsApp)<input type="tel" id="meu-telefone" value="${esc(USER&&USER.telefone||'')}" placeholder="(73) 90000-0000"></label>
+      <button type="button" class="btn sm" data-act="salvar-telefone">Salvar telefone</button>
+      <p class="hint">O botão de WhatsApp abre a conversa com a mensagem pronta e o link da pendência; dá para trocar o número na hora do envio.</p></div>`;
+    html+=pendentes.length?pendentes.map(a=>`<div class="card" style="padding:14px 16px">
+      <b>${esc(a.titulo)}</b><div style="color:var(--muted)">${esc(a.mensagem)}</div>
+      <div class="sol-row"><button type="button" class="btn sm" data-act="aviso-abrir" data-link="${esc(a.link)}" data-id="${esc(a.id)}">Abrir pendência</button>
+      <button type="button" class="btn sm pri" data-act="aviso-whatsapp" data-id="${esc(a.id)}" data-telefone="${esc(a.telefone_destino||'')}">WhatsApp</button></div></div>`).join('')
+      :'<p class="lead">Nenhum aviso pendente.</p>';
+    return html;
+  }catch(e){return ''}
+}
+
+app.addEventListener('click',async e=>{
+  const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
+  const val=id=>{const el=document.getElementById(id);return el?el.value.trim():''};
+  try{
+    if(act==='obra'){location.hash='#obra/'+a.dataset.id+'/visao'}
+    else if(act==='aba-obra'){location.hash='#obra/'+OBRA+'/'+a.dataset.aba}
+    else if(act==='abrir-ficha'){location.hash='#f/'+OBRA}
+    else if(act==='ciencia-obra'){
+      await api('POST','/api/v1/solicitacoes/'+a.dataset.id+'/ciencia',{prazo_combinado:val('ciencia-prazo')||null});
+      toast('Ciência registrada: em elaboração.');recarregarObra()}
+    else if(act==='gerar-link'){
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/links-cliente',{validade_dias:Number(val('link-validade')||15)});
+      const alvo=$('#link-gerado');
+      if(alvo)alvo.innerHTML=`<div class="note" style="margin-top:12px"><b>Link gerado</b> (válido até ${esc(dataBR(r.expira_em))}). Copie agora: por segurança, ele só aparece desta vez.
+        <input type="text" readonly value="${esc(r.url)}" style="margin:8px 0" aria-label="Link do cliente">
+        <div class="sol-row"><button type="button" class="btn sm" data-act="copiar-link" data-url="${esc(r.url)}">Copiar link</button>
+        <a class="btn sm pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none" target="_blank" rel="noopener"
+          href="https://wa.me/?text=${encodeURIComponent('Olá! Para o orçamento do seu galpão, confira e complete seus dados neste link da Renovar: '+r.url)}">Enviar por WhatsApp</a></div></div>`;
+      toast('Link do cliente gerado.')}
+    else if(act==='exportar-json'){
+      const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();const r=await fetch('/api/v1/obras/'+OBRA+'/exportar-json',{headers:h,credentials:'same-origin'});
+      if(!r.ok)throw new Error('Não foi possível baixar o JSON.');
+      const b=await r.blob();const a2=document.createElement('a');a2.href=URL.createObjectURL(b);
+      a2.download='solicitacao.json';a2.click();setTimeout(()=>URL.revokeObjectURL(a2.href),4000);
+      toast('JSON do contrato baixado.')}
+    else if(act==='copiar-link'){
+      try{await navigator.clipboard.writeText(a.dataset.url);toast('Link copiado.')}
+      catch(err){toast('Selecione o link e copie manualmente.')}}
+    else if(act==='cancelar-link'){
+      ask('Cancelar este link do cliente? Ele para de funcionar na hora.','Cancelar link',async()=>{
+        await api('POST','/api/v1/links-cliente/'+a.dataset.id+'/cancelar',{});toast('Link cancelado.');recarregarObra()})}
+    else if(act==='sugestao'){
+      await api('POST','/api/v1/sugestoes/'+a.dataset.id+'/campos/'+a.dataset.campo,{decisao:a.dataset.decisao});
+      toast(a.dataset.decisao==='aceitar'?'Campo aceito e aplicado à ficha.':'Campo recusado.');recarregarObra()}
+    else if(act==='nova-variante'){
+      const nome=val('variante-nome');if(!nome){toast('Dê um nome à variante.');return}
+      await api('POST','/api/v1/obras/'+OBRA+'/orcamento/variantes',{nome});toast('Variante criada.');recarregarObra()}
+    else if(act==='nova-revisao'){
+      const r=await api('POST','/api/v1/orcamento/variantes/'+a.dataset.id+'/revisoes',{});
+      toast(r.rotulo+' criada em rascunho.');recarregarObra()}
+    else if(act==='salvar-revisao'||act==='publicar-revisao'){
+      const id=a.dataset.id;
+      const planFile=document.getElementById('rev-planilha-'+id);
+      const anteFile=document.getElementById('rev-ante-'+id);
+      let planilhaId=val('rev-planilha-id-'+id),anteId=val('rev-ante-id-'+id);
+      if(planFile&&planFile.files[0]){toast('Subindo a planilha (privada)…');
+        planilhaId=(await subirArquivo(OBRA,planFile.files[0],'Comercial','planilha_orcamento')).id}
+      if(anteFile&&anteFile.files[0]){toast('Subindo o anteprojeto…');
+        anteId=(await subirArquivo(OBRA,anteFile.files[0],'Arquitetonico','anteprojeto')).id}
+      await api('PUT','/api/v1/orcamento/revisoes/'+id,{
+        valor:parseNum(val('rev-valor-'+id)),area_m2:parseNum(val('rev-area-'+id)),
+        prazo_dias:parseNum(val('rev-prazo-'+id)),condicoes:val('rev-cond-'+id),resumo:val('rev-resumo-'+id),
+        planilha_arquivo_id:planilhaId||undefined,anteprojeto_arquivo_id:anteId||undefined});
+      if(act==='publicar-revisao'){
+        const r=await api('POST','/api/v1/orcamento/revisoes/'+id+'/publicar',{});
+        toast(r.rotulo+' publicada e congelada. O diretor foi avisado.')}
+      else toast('Rascunho salvo.');
+      recarregarObra()}
+    else if(act==='pedir-revisao'){
+      const motivo=val('motivo-'+a.dataset.id);if(!motivo){toast('Informe o motivo do pedido de revisão.');return}
+      await api('POST','/api/v1/orcamento/revisoes/'+a.dataset.id+'/pedir-revisao',{motivo});
+      toast('Revisão pedida. O engenheiro foi avisado.');recarregarObra()}
+    else if(act==='aprovar-revisao'){
+      ask('Aprovar internamente esta variante? As demais ficam registradas como não escolhidas.','Aprovar',async()=>{
+        await api('POST','/api/v1/orcamento/revisoes/'+a.dataset.id+'/aprovar-interna',{});
+        toast('Aprovada internamente. Falta o aceite do cliente.');recarregarObra()})}
+    else if(act==='aceite-revisao'){
+      await api('POST','/api/v1/orcamento/revisoes/'+a.dataset.id+'/aceite-cliente',
+        {observacao:val('aceite-obs-'+a.dataset.id)});
+      toast('Aceite do cliente registrado.');recarregarObra()}
+    else if(act==='desconto-revisao'){
+      const pct=parseNum(val('desconto-'+a.dataset.id));
+      if(!pct){toast('Informe o desconto em %.');return}
+      const r=await api('POST','/api/v1/orcamento/revisoes/'+a.dataset.id+'/desconto',{percentual:pct});
+      toast('Desconto registrado. Valor final: '+brl(r.final_centavos));recarregarObra()}
+    else if(act==='nova-revisao-item'){
+      const mudanca=val('mudanca-'+a.dataset.id);if(!mudanca){toast('Descreva a mudança de item.');return}
+      const r=await api('POST','/api/v1/orcamento/revisoes/'+a.dataset.id+'/nova-revisao',{mudanca_item:mudanca});
+      toast(r.rotulo+' criada em rascunho.');recarregarObra()}
+    else if(act==='enviar-arquivo'){
+      const input=document.getElementById('arq-file');
+      if(!input||!input.files[0]){toast('Escolha o arquivo.');return}
+      toast('Enviando '+input.files[0].name+'…');
+      await subirArquivo(OBRA,input.files[0],val('arq-pasta'),val('arq-tipo'));
+      toast('Arquivo enviado.');recarregarObra()}
+    else if(act==='baixar-arquivo'){await baixarArquivo(a.dataset.id,a.dataset.nome)}
+    else if(act==='excluir-arquivo'){
+      ask('Excluir '+a.dataset.nome+' do sistema? O arquivo no Drive continua.','Excluir',async()=>{
+        await api('DELETE','/api/v1/arquivos/'+a.dataset.id);toast('Arquivo excluído.');recarregarObra()})}
+    else if(act==='salvar-telefone'){
+      const r=await api('PUT','/api/v1/me/telefone',{telefone:val('meu-telefone')});
+      if(USER)USER.telefone=r.telefone;toast('Telefone salvo.')}
+    else if(act==='aviso-abrir'){
+      await api('POST','/api/v1/avisos/'+a.dataset.id+'/lido',{}).catch(()=>null);
+      if(a.dataset.link&&a.dataset.link.startsWith('/#'))location.hash=a.dataset.link.slice(1);
+      else mostrarLista()}
+    else if(act==='aviso-whatsapp'){
+      const numero=prompt('Enviar WhatsApp para qual número? (com DDD)',a.dataset.telefone||(USER&&USER.telefone)||'');
+      if(numero===null)return;
+      const r=await api('GET','/api/v1/avisos/'+a.dataset.id+'/whatsapp?telefone='+encodeURIComponent(numero));
+      window.open(r.url,'_blank','noopener')}
+  }catch(err){toast(err.message)}
+});
 
 /* Navegação principal com itens futuros (em breve), sem fingir que funcionam. */
 function navHTML(){

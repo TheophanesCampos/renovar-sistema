@@ -1,0 +1,152 @@
+{
+  "versao": "1.0",
+  "unidades": "m",
+  "geradoEm": "2026-12-16T12:00:00.000Z",
+  "identificacao": {
+    "obraCodigo": "2026-011",
+    "fichaId": "ficha-exemplo",
+    "solicitacaoId": "sol-exemplo",
+    "solicitacaoStatus": "em_elaboracao",
+    "variante": null,
+    "revisao": null
+  },
+  "cliente": {
+    "nome": "Cliente Exemplo",
+    "telefone": null,
+    "email": null,
+    "contato": null
+  },
+  "obra": {
+    "cidade": "Eunápolis",
+    "endereco": "Centro, Eunápolis - BA",
+    "lat": -16.373,
+    "lng": -39.582,
+    "localizacao": null,
+    "distanciaKm": null,
+    "terrenoLargura": 30,
+    "terrenoComprimento": 60,
+    "prazoDesejadoDias": null
+  },
+  "galpao": {
+    "uso": "deposito",
+    "largura": 20,
+    "comprimento": 40,
+    "peDireito": 6,
+    "pavimentos": 1,
+    "vaoLivreDesejado": 20,
+    "telhado": {
+      "aguas": 2,
+      "inclinacaoPct": 20,
+      "cobertura": true,
+      "telha": "galvanizada"
+    }
+  },
+  "adicionais": {
+    "piso": {
+      "tem": true,
+      "trafego": "pesado"
+    },
+    "baldrame": {
+      "tem": true,
+      "onde": "perimetro",
+      "nivel": "mesmo_piso"
+    },
+    "marquise": {
+      "tem": true,
+      "projecao": 2.5,
+      "alturaLivre": 4.5,
+      "lados": [
+        "frente"
+      ]
+    },
+    "anexo": {
+      "tem": false,
+      "uso": null,
+      "largura": null,
+      "comprimento": null,
+      "peDireito": null,
+      "lado": null
+    },
+    "mezanino": {
+      "tipo": "parcial",
+      "de": 0,
+      "ate": 10,
+      "escada": true,
+      "esperaLaje": false
+    }
+  },
+  "lados": {
+    "frente": {
+      "divisa": false,
+      "alvenaria": null,
+      "telha": null,
+      "portoes": [],
+      "beiral": 0,
+      "marquise": 2.5,
+      "platibanda": false,
+      "calha": false
+    },
+    "fundo": {
+      "divisa": false,
+      "alvenaria": null,
+      "telha": null,
+      "portoes": [],
+      "beiral": 0,
+      "marquise": 0,
+      "platibanda": false,
+      "calha": false
+    },
+    "esquerda": {
+      "divisa": false,
+      "alvenaria": null,
+      "telha": null,
+      "portoes": [],
+      "beiral": 0,
+      "marquise": 0,
+      "platibanda": false,
+      "calha": false
+    },
+    "direita": {
+      "divisa": false,
+      "alvenaria": null,
+      "telha": null,
+      "portoes": [],
+      "beiral": 0,
+      "marquise": 0,
+      "platibanda": false,
+      "calha": false
+    }
+  },
+  "captacaoAgua": true,
+  "tecnico": {
+    "vaosPorticos": [
+      6.67,
+      6.67,
+      6.67,
+      6.67,
+      6.66,
+      6.66
+    ],
+    "profundidadeBasePilar": 1.75,
+    "cobertura": {
+      "aguas": 2,
+      "inclinacaoPct": 20,
+      "telha": "galvanizada",
+      "espacamentoMaxTercas": 1.85
+    },
+    "frente": {
+      "apoio": "tesoura"
+    },
+    "fundo": {
+      "apoio": "tesoura"
+    },
+    "oitao": {
+      "pilaresIntermediarios": 1,
+      "recuoViga": 0.15
+    },
+    "platibanda": false,
+    "origemValores": "derivado",
+    "observacoes": null
+  },
+  "observacoes": ""
+}
