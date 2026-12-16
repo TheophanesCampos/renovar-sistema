@@ -8,7 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="/logo/renovar-icon-dark.svg" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* Layout: uma coluna estreita, cabeçalho e rodapé fixos, uma etapa por tela. */
 :root{
@@ -199,6 +199,81 @@ textarea.json{font:13px/1.35 ui-monospace,Consolas,monospace;min-height:260px;mi
 .modal .box{background:var(--card);border-radius:12px;padding:18px;max-width:520px;width:100%;margin-bottom:env(safe-area-inset-bottom)}
 .modal .row{display:flex;gap:10px;margin-top:14px}.modal .row .btn{flex:1}
 @media (prefers-reduced-motion:no-preference){.ch,.btn,.tab{transition:background .12s}}
+/* ===== Visual aprovado no mockup (marca Renovar) ===== */
+:root{--ink:#23272E;--muted:#5b6470;--paper:#F4F6F8;--card:#ffffff;--line:#e2e6eb;
+ --accent:#B8121B;--on-accent:#ffffff;--accent-soft:#fbe9ea;--grafite:#23272E;--grafite2:#2B3038;
+ --f-disp:"Inter",system-ui,sans-serif;--f-body:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+ --shadow:0 1px 2px rgba(35,39,46,.05),0 8px 24px -12px rgba(35,39,46,.14)}
+body{font-size:16px;background:var(--paper)}
+h1{font:800 28px/1.15 var(--f-body);text-transform:none;letter-spacing:-.02em;margin:26px 0 6px}
+h2{font:700 18px/1.25 var(--f-body);text-transform:none;letter-spacing:-.01em}
+.lead{font-size:15px}
+.card,.sec,.planwrap{border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:20px 20px 6px}
+.sec{padding:0}.sec-h{background:#fbfcfd;padding:12px 18px;border-bottom:1px solid var(--line)}
+.kv,.list li{padding:10px 18px}
+.btn{border:1px solid var(--line);border-radius:12px;min-height:52px;font-size:16px;background:var(--card);box-shadow:var(--shadow)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.pri:hover{background:#9d0f17}
+.btn.ghost{box-shadow:none}
+input[type=text],input[type=tel],input[type=url],input[type=date],select,textarea{border:1.5px solid #cfd6de;border-radius:12px;min-height:50px;font-size:16px;background:#fff}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:3px solid var(--accent-soft)}
+.ch,.tab,.attach label{border:1.5px solid #cfd6de;border-radius:12px;min-height:50px;background:#fff}
+.ch.on,.tab.on{background:var(--grafite);border-color:var(--grafite);color:#fff}
+.pill{background:var(--accent-soft);color:var(--accent);padding:5px 12px}
+.tag{background:#fff4e0;color:#8a5a00;padding:3px 10px}
+.note{background:#eef2f7;border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+header.top{background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.logo{height:46px}
+.prog i{height:6px;border-radius:99px;background:#e2e6eb}.prog i.on{background:var(--accent)}.prog i.now{background:var(--grafite)}
+footer.nav{background:rgba(255,255,255,.95);border-top:1px solid var(--line)}
+/* Navegação principal + itens futuros */
+.mainnav{display:none}
+.mainnav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:#cbd2da;
+ font:600 15px var(--f-body);padding:11px 12px;border-radius:10px;cursor:pointer}
+.mainnav button.on{background:rgba(255,255,255,.1);color:#fff}
+.mainnav button .soon{margin-left:auto;font-size:11px;font-weight:700;background:rgba(255,255,255,.14);color:#e8ecf0;padding:2px 8px;border-radius:99px}
+.mainnav button:disabled{opacity:.75;cursor:not-allowed}
+.bottomnav{display:none}
+@media (min-width:900px){
+ body:not(.view-mobile){padding-left:252px}
+ body:not(.view-mobile) header.top{position:fixed;left:0;top:0;bottom:0;width:252px;background:var(--grafite);border:0;z-index:8}
+ body:not(.view-mobile) header.top .wrap{padding:22px 18px}
+ body:not(.view-mobile) .top-row{flex-direction:column;align-items:flex-start;gap:14px}
+ body:not(.view-mobile) .logo.claro{display:none}
+ body:not(.view-mobile) .logo.escuro{display:block;height:54px}
+ body:not(.view-mobile) .brand{color:#fff}
+ body:not(.view-mobile) .pill{background:rgba(255,255,255,.12);color:#fff}
+ body:not(.view-mobile) .mainnav{display:grid;gap:4px;margin-top:26px}
+ body:not(.view-mobile) footer.nav{left:252px}
+ body:not(.view-mobile) .prog,body:not(.view-mobile) .stepname{margin-top:18px}
+ body:not(.view-mobile) .stepname{color:#aeb6c0}
+}
+body.view-desktop{padding-left:252px}
+body.view-desktop header.top{position:fixed;left:0;top:0;bottom:0;width:252px;background:var(--grafite);border:0;z-index:8}
+body.view-desktop header.top .wrap{padding:22px 18px}
+body.view-desktop .top-row{flex-direction:column;align-items:flex-start;gap:14px}
+body.view-desktop .logo.claro{display:none}
+body.view-desktop .logo.escuro{display:block;height:54px}
+body.view-desktop .brand{color:#fff}
+body.view-desktop .pill{background:rgba(255,255,255,.12);color:#fff}
+body.view-desktop .mainnav{display:grid;gap:4px;margin-top:26px}
+body.view-desktop footer.nav{left:252px}
+body.view-desktop .stepname{color:#aeb6c0}
+@media (max-width:899px){
+ body:not(.view-desktop){padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+ body:not(.view-desktop) .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:7;background:#fff;border-top:1px solid var(--line);
+  padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:4px}
+ body:not(.view-desktop) footer.nav{bottom:calc(64px + env(safe-area-inset-bottom))}
+}
+body.view-mobile{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+body.view-mobile .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:7;max-width:430px;margin:0 auto;background:#fff;border-top:1px solid var(--line);
+ padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:4px}
+body.view-mobile footer.nav{bottom:calc(64px + env(safe-area-inset-bottom))}
+.bottomnav button{flex:1;background:none;border:0;border-radius:10px;padding:8px 2px;font:600 12px var(--f-body);color:var(--muted);cursor:pointer}
+.bottomnav button.on{color:var(--accent);background:var(--accent-soft)}
+.bottomnav button:disabled{opacity:.65;cursor:not-allowed}
+.bottomnav .soon{display:block;font-size:10px;font-weight:700}
+
 </style>
 </head>
 <body>
@@ -726,6 +801,36 @@ async function rota(){
 window.addEventListener('hashchange',rota);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)gravar()});
 window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&JSON.stringify(S)!==LAST){try{fetch('/api/fichas/'+FICHA.id,{method:'PUT',keepalive:true,headers:Object.assign({'Content-Type':'application/json'},ATUAR()?{'X-Atuar-Como':ATUAR()}:{}),body:JSON.stringify({versao:FICHA.versao,dados:S})})}catch(e){}}});
+
+/* Navegação principal com itens futuros (em breve), sem fingir que funcionam. */
+function navHTML(){
+  const enc=USER&&USER.perfil==='encarregado';
+  const futuros=[['Contrato','Contrato gerado do orçamento aprovado, com link para o cliente preencher os dados.'],
+   ['Projetos','Projeto montagem/legal com verificação e fabricação por partes.'],
+   ['Fabricação','Checklist por peça, cura e lista do que falta.'],
+   ['Montagem','Avanço da montagem, fotos e prontidão.'],
+   ['Planejamento','Prazos de todas as obras numa tela só.'],
+   ['Administração','Usuários, funções e permissões.']]
+   .filter(f=>!(enc&&f[0]==='Contrato'));
+  const item=f=>`<button type="button" data-soon="${esc(f[0])}" data-desc="${esc(f[1])}" aria-disabled="true">${esc(f[0])}<span class="soon">em breve</span></button>`;
+  return `<nav class="mainnav" aria-label="Navegação principal">
+    <button type="button" class="on" data-act="lista">Início</button>
+    <button type="button" data-act="lista">Obras e solicitações</button>
+    ${futuros.map(item).join('')}</nav>
+  <nav class="bottomnav" aria-label="Navegação principal">
+    <button type="button" class="on" data-act="lista">Início</button>
+    <button type="button" data-act="lista">Obras</button>
+    <button type="button" data-soon="Projetos" data-desc="Projeto montagem/legal com verificação e fabricação por partes." aria-disabled="true">Projetos<span class="soon">em breve</span></button>
+    <button type="button" data-soon="Fabricação" data-desc="Checklist por peça, cura e lista do que falta." aria-disabled="true">Fabricação<span class="soon">em breve</span></button>
+  </nav>`}
+function injetarNav(){
+  const h=document.querySelector('header.top .wrap');
+  if(h&&!h.querySelector('.mainnav'))h.insertAdjacentHTML('beforeend',navHTML());
+  else if(!h&&!document.querySelector('.bottomnav'))document.body.insertAdjacentHTML('beforeend',navHTML())}
+new MutationObserver(()=>injetarNav()).observe(document.getElementById('app'),{childList:true});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-soon]');
+  if(b)toast(b.dataset.soon+' — em breve. '+b.dataset.desc)});
+
 (async()=>{aplicarView();
   try{USER=await api('GET','/api/me')}
   catch(e){$('#app').innerHTML=`<main class="wrap"><h1>Sem acesso</h1><p class="lead">${esc(e.message)}. Peça ao engenheiro para liberar o seu e-mail.</p></main>`;return}
