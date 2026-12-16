@@ -50,6 +50,12 @@ export function prePreencher(dados: Record<string, unknown>): Record<CampoClient
     if (g.largura && g.comprimento) saida.tamanho_galpao = `${g.largura} x ${g.comprimento} m`;
   }
   if (saida.pe_direito && !/m$/.test(saida.pe_direito.trim())) saida.pe_direito = `${saida.pe_direito} m`;
+  if (!saida.tamanho_terreno) {
+    const o = (dados.obra ?? {}) as Record<string, unknown>;
+    if (o.terrenoLargura && o.terrenoComprimento) {
+      saida.tamanho_terreno = `${o.terrenoLargura} x ${o.terrenoComprimento} m`;
+    }
+  }
   return saida;
 }
 
@@ -72,8 +78,16 @@ export function aplicarCampoAceito(
     atual = atual[k] as Record<string, unknown>;
   }
   const ultimo = caminho[caminho.length - 1] as string;
-  // Pé-direito numérico continua número na ficha quando dá para ler.
-  if (campo === 'pe_direito') {
+  // Tamanho do terreno "30 x 60 m" também vira largura/comprimento
+  // numéricos na ficha (contrato JSON), além do texto original.
+  if (campo === 'tamanho_terreno') {
+    const nums = String(valor).replace(',', '.').match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    atual[ultimo] = valor;
+    if (nums.length >= 2 && nums[0] > 0 && nums[1] > 0) {
+      atual.terrenoLargura = nums[0];
+      atual.terrenoComprimento = nums[1];
+    }
+  } else if (campo === 'pe_direito') {
     const n = Number(String(valor).replace(',', '.').replace(/[^\d.]/g, ''));
     atual[ultimo] = Number.isFinite(n) && n > 0 ? n : valor;
   } else {
@@ -149,8 +163,8 @@ linksCliente.post('/obras/:fichaId/links-cliente', exigirPermissao('cliente.link
   const agora = new Date();
   const expira = new Date(agora.getTime() + dias * 86_400_000);
   await c.env.DB.prepare(
-    `INSERT INTO links_cliente (id, ficha_id, solicitacao_id, etapa, token_hash, criado_por, criado_em, expira_em)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO links_cliente (id, ficha_id, solicitacao_id, etapa, token_hash, criado_por, criado_em, expira_em, max_envios)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
   )
     .bind(id, ficha.id, solicitacao?.id ?? null, etapa, await sha256hex(token), u.email, agora.toISOString(), expira.toISOString())
     .run();
@@ -164,10 +178,12 @@ linksCliente.post('/obras/:fichaId/links-cliente', exigirPermissao('cliente.link
 
 linksCliente.get('/obras/:fichaId/links-cliente', exigirPermissao('cliente.link_gerar'), async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT id, etapa, criado_por, criado_em, expira_em, cancelado_em, max_envios, envios, ultimo_envio_em
-     FROM links_cliente WHERE ficha_id = ? ORDER BY criado_em DESC LIMIT 50`,
+`SELECT id, etapa, criado_por, criado_em, expira_em, cancelado_em, max_envios, envios, ultimo_envio_em
+     FROM links_cliente
+     WHERE ficha_id = ? AND cancelado_em IS NULL AND envios = 0 AND expira_em > ?
+     ORDER BY criado_em DESC LIMIT 50`,
   )
-    .bind(c.req.param('fichaId'))
+    .bind(c.req.param('fichaId'), new Date().toISOString())
     .all();
   return c.json({ links: results });
 });
@@ -327,7 +343,7 @@ clientePublico.get('/cliente/:token', async (c) => {
   const estado = estadoLink(link);
   if (!estado.ok) {
     const texto = estado.motivo === 'limite'
-      ? 'Este link já recebeu o número máximo de envios.'
+      ? 'Este link já foi utilizado e deixou de existir. Peça um link novo à Renovar se precisar corrigir algo.'
       : 'Este link não está mais válido. Peça um link novo à Renovar.';
     return c.html(pagina('Link encerrado', `<h1>Link encerrado</h1><p class="lead">${texto}</p>`), 410);
   }
@@ -361,7 +377,7 @@ clientePublico.get('/cliente/:token', async (c) => {
         const r = await fetch(location.pathname + '/enviar', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo)});
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.erro || 'Não foi possível enviar. Tente de novo.');
-        document.querySelector('main').innerHTML = '<h1>Recebido!</h1><div class="ok">Obrigado. Suas informações foram enviadas e a equipe da Renovar vai conferir. Se precisar corrigir algo, é só enviar de novo por este mesmo link.</div>';
+        document.querySelector('main').innerHTML = '<h1>Recebido!</h1><div class="ok">Obrigado. Suas informações foram enviadas e a equipe da Renovar vai conferir. Este link era de uso único e já foi encerrado.</div>';
       } catch (err) { msg.textContent = err.message; btn.disabled = false; }
     });
     </script>`));

@@ -308,6 +308,18 @@ body.view-mobile .variantes-grid{grid-template-columns:1fr}
 .card .mini input,.card .mini select{margin-top:4px}
 
 /* Ficha: mapa, adicionais e prévia geométrica */
+.ficha-grid{display:block}
+.previa-fixa{margin:0 0 14px}
+.previa-fixa details{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:12px 16px}
+.previa-fixa summary{font-weight:700;cursor:pointer;padding:4px 0}
+.previa-fixa .card{border:0;box-shadow:none;padding:8px 0 0;margin:0}
+@media (min-width:900px){
+ body:not(.view-mobile) .ficha-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+ body:not(.view-mobile) .previa-fixa{position:sticky;top:18px}
+}
+body.view-desktop .ficha-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+body.view-desktop .previa-fixa{position:sticky;top:18px}
+body.view-mobile .ficha-grid{display:block}
 #mapa{height:320px;border-radius:14px;border:1px solid var(--line);margin-top:10px;z-index:0}
 .adicional{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;border:1.5px solid #cfd6de;background:#fff;border-radius:14px;padding:14px;margin:0 0 10px;cursor:pointer}
 .adicional.on{border-color:var(--accent);background:var(--accent-soft)}
@@ -348,8 +360,8 @@ const CIDADES=['Eunápolis','Porto Seguro','Itabela','Santa Cruz Cabrália','Bel
 const USOS=[['comercial','Comercial'],['academia','Academia'],['deposito','Depósito'],['secador','Secador'],['outro','Outro']];
 const STEPS=[
   {t:'Cliente e obra',s:'Quem pede e onde será a obra. Telefone é opcional.'},
+  {t:'Galpão',s:'Tamanho e telhado. A prévia acompanha todas as etapas.'},
   {t:'Adicionais',s:'Marque o que o galpão terá. Os detalhes só aparecem para o que estiver marcado.'},
-  {t:'Galpão',s:'Tamanho e telhado, com prévia geométrica.'},
   {t:'Detalhes dos adicionais',s:'Só os detalhes do que você marcou nos Adicionais.'},
   {t:'Lado a lado',s:'Toque em cada lado do desenho e responda.'},
   {t:'Água e anexos',s:'Captação de água, fotos e observações.'},
@@ -367,7 +379,7 @@ const PLAB={
  'galpao.vaoLivreDesejado':'Vão livre desejado','galpao.telhado.aguas':'Águas do telhado','galpao.telhado.cobertura':'Cobertura',
  'galpao.telhado.telha':'Telha','obra.prazoDesejadoDias':'Prazo desejado','obra.prazoDesejadoData':'Prazo desejado do orçamento','mezanino.tipo':'Mezanino','mezanino.de':'Mezanino: início',
  'mezanino.ate':'Mezanino: fim','escada':'Escada','esperaLaje':'Espera de laje','piso.tem':'Piso','piso.trafego':'Tráfego do piso',
- 'captacaoAgua':'Captação de água'};
+ 'captacaoAgua':'Captação de água','obra.terrenoLargura':'Terreno: largura','obra.terrenoComprimento':'Terreno: comprimento'};
 const LF={divisa:'divisa',alvenaria:'alvenaria',platibanda:'platibanda',calha:'calha',beiral:'beiral',marquise:'marquise'};
 function plabel(p){const m=/^lados\.(\w+)\.(\w+)$/.exec(p);return m?LN[m[1]]+': '+(LF[m[2]]||m[2]):(PLAB[p]||p)}
 
@@ -375,7 +387,7 @@ function plabel(p){const m=/^lados\.(\w+)\.(\w+)$/.exec(p);return m?LN[m[1]]+': 
 const lado0=()=>({divisa:null,alvenaria:null,telha:null,portoes:[],beiral:0,marquise:0,platibanda:null,calha:null});
 const def=()=>({v:2,step:0,sel:'frente',enviada:false,ui:{cidadeOutra:false,mapaAberto:false},ns:{},
  cliente:{nome:'',telefone:''},
- obra:{cidade:'',localizacao:'',lat:null,lng:null,endereco:'',prazoDesejadoDias:null,prazoDesejadoData:''},
+ obra:{cidade:'',localizacao:'',lat:null,lng:null,endereco:'',terrenoLargura:null,terrenoComprimento:null,prazoDesejadoDias:null,prazoDesejadoData:''},
  adicionais:{piso:false,baldrame:false,marquise:false,anexo:false,mezanino:false},
  baldrame:{onde:null,nivel:null},
  marquiseDetalhe:{projecao:null,alturaLivre:null},
@@ -435,7 +447,7 @@ function reqs(step){
   const r=[],add=(p,l,k,nsok=true)=>r.push({p,l,k,nsok}),g=S.galpao;
   // Telefone do cliente é opcional: não trava criação nem envio.
   if(step===0){add('cliente.nome','Nome','t',false);add('obra.cidade','Cidade','t',false)}
-  if(step===2){add('galpao.uso','Uso','c',false);add('galpao.largura','Largura','n');add('galpao.comprimento','Comprimento','n');
+  if(step===1){add('galpao.uso','Uso','c',false);add('galpao.largura','Largura','n');add('galpao.comprimento','Comprimento','n');
     add('galpao.peDireito','Pé-direito','n');add('galpao.pavimentos','Pavimentos','c');add('galpao.telhado.aguas','Águas do telhado','c');
     add('galpao.telhado.cobertura','Cobertura','c');if(g.telhado.cobertura===true)add('galpao.telhado.telha','Telha','c')}
   if(step===3){
@@ -473,6 +485,10 @@ function s0(){
     <select id="cidade" data-cidade><option value="">Escolha…</option>${CIDADES.map(c=>`<option${selVal===c?' selected':''}>${c}</option>`).join('')}<option value="__outra"${outra?' selected':''}>Outra cidade…</option></select>
     ${outra?`<input id="cidade_outra" type="text" style="margin-top:8px" data-text="obra.cidade" value="${esc(S.obra.cidade)}" placeholder="Nome da cidade" aria-label="Nome da outra cidade">`:''}
     ${errMsg('obra.cidade',{})}</div></div>
+  <div class="card"><h2>Tamanho do terreno</h2>
+  ${fNum('obra.terrenoLargura','Largura do terreno',{unit:'m',ns:true,ph:'30',hint:'Frente do terreno, se souber.'})}
+  ${fNum('obra.terrenoComprimento','Comprimento do terreno',{unit:'m',ns:true,ph:'60',hint:'Da frente até o fundo. Área: '+(S.obra.terrenoLargura>0&&S.obra.terrenoComprimento>0?fmt(Math.round(S.obra.terrenoLargura*S.obra.terrenoComprimento))+' m²':'largura x comprimento')+'.'})}
+  </div>
   <div class="card">
   <div class="f"><div class="fl"><label for="${idOf('obra.localizacao')}">Localização do terreno</label></div>
     <input id="${idOf('obra.localizacao')}" type="text" inputmode="url" data-text="obra.localizacao" value="${esc(S.obra.localizacao)}" placeholder="Cole o link do mapa ou marque no mapa abaixo">
@@ -579,7 +595,7 @@ function s1(){
   ${fChoice('galpao.telhado.aguas','Águas do telhado',[{v:2,l:'2 águas'},{v:1,l:'1 água'}],{req:true,ns:true,hint:'2 águas: o telhado cai para os dois lados.'})}
   ${fChoice('galpao.telhado.cobertura','Terá cobertura?',YN,{req:true,ns:true})}
   ${g.telhado.cobertura===true?fChoice('galpao.telhado.telha','Tipo de telha',[{v:'galvanizada',l:'Galvanizada'},{v:'termoacustica',l:'Termoacústica'}],{req:true,ns:true}):''}</div>
-  ${previaHTML()}`}
+  `}
 
 function s2(){
   const a=S.adicionais,m=S.mezanino;
@@ -684,9 +700,9 @@ function s5(){
     bits.push('calha '+(S.ns[`lados.${l}.calha`]?'não sei':yn(d.calha)||'—'));
     return `<div class="kv"><span>${LN[l]}</span><span style="font-weight:600;font-size:15px">${bits.map(esc).join(' · ')}</span></div>`}).join('');
   const marcados=ADICIONAIS.filter(([k])=>S.adicionais[k]).map(([,nome])=>nome);
-  return `${sec('Cliente e obra',0,kv('Nome','x',S.cliente.nome)+kv('Telefone (opcional)','x',S.cliente.telefone||'Não informado')+kv('Cidade','x',S.obra.cidade)+kv('Localização','x',S.obra.lat!=null?String(S.obra.lat).replace('.',',')+', '+String(S.obra.lng).replace('.',',')+(S.obra.endereco?' · '+S.obra.endereco.slice(0,60):''):S.obra.localizacao)+kv('Prazo desejado do orçamento','x',S.obra.prazoDesejadoData?dataBR(S.obra.prazoDesejadoData+'T12:00:00'):null))}
-  ${sec('Adicionais',1,kv('Marcados','x',marcados.length?marcados.join(', '):'Nenhum'))}
-  ${sec('Galpão',2,kv('Uso','x',uso)+kv('Largura','galpao.largura',meters(g.largura))+kv('Comprimento','galpao.comprimento',meters(g.comprimento))+kv('Pé-direito','galpao.peDireito',meters(g.peDireito))+kv('Pavimentos','galpao.pavimentos',g.pavimentos===3?'3 ou mais':g.pavimentos)+kv('Águas','galpao.telhado.aguas',g.telhado.aguas)+kv('Cobertura','galpao.telhado.cobertura',yn(g.telhado.cobertura)+(g.telhado.cobertura&&g.telhado.telha?' · '+g.telhado.telha:'')))}
+  return `${sec('Cliente e obra',0,kv('Nome','x',S.cliente.nome)+kv('Telefone (opcional)','x',S.cliente.telefone||'Não informado')+kv('Cidade','x',S.obra.cidade)+kv('Terreno','x',S.obra.terrenoLargura&&S.obra.terrenoComprimento?fmt(S.obra.terrenoLargura)+' x '+fmt(S.obra.terrenoComprimento)+' m ('+fmt(Math.round(S.obra.terrenoLargura*S.obra.terrenoComprimento))+' m²)':null)+kv('Localização','x',S.obra.lat!=null?String(S.obra.lat).replace('.',',')+', '+String(S.obra.lng).replace('.',',')+(S.obra.endereco?' · '+S.obra.endereco.slice(0,60):''):S.obra.localizacao)+kv('Prazo desejado do orçamento','x',S.obra.prazoDesejadoData?dataBR(S.obra.prazoDesejadoData+'T12:00:00'):null))}
+  ${sec('Adicionais',2,kv('Marcados','x',marcados.length?marcados.join(', '):'Nenhum'))}
+  ${sec('Galpão',1,kv('Uso','x',uso)+kv('Largura','galpao.largura',meters(g.largura))+kv('Comprimento','galpao.comprimento',meters(g.comprimento))+kv('Pé-direito','galpao.peDireito',meters(g.peDireito))+kv('Pavimentos','galpao.pavimentos',g.pavimentos===3?'3 ou mais':g.pavimentos)+kv('Águas','galpao.telhado.aguas',g.telhado.aguas)+kv('Cobertura','galpao.telhado.cobertura',yn(g.telhado.cobertura)+(g.telhado.cobertura&&g.telhado.telha?' · '+g.telhado.telha:'')))}
   ${sec('Detalhes dos adicionais',3,
     (S.adicionais.piso?kv('Piso','piso.trafego','Sim'+(S.piso.trafego?' · '+S.piso.trafego:'')):'')+
     (S.adicionais.baldrame?kv('Vigas baldrames','baldrame.onde',({perimetro:'Perímetro todo',laterais:'Só laterais',frente_fundo:'Frente e fundo'}[S.baldrame.onde]||'—')):'')+
@@ -694,7 +710,6 @@ function s5(){
     (S.adicionais.anexo?kv('Anexo','anexo.largura',(S.anexo.uso?S.anexo.uso+' · ':'')+(S.anexo.largura&&S.anexo.comprimento?fmt(S.anexo.largura)+' x '+fmt(S.anexo.comprimento)+' m':'—')):'')+
     (S.adicionais.mezanino?kv('Mezanino','mezanino.tipo',mt+(m.tipo==='parcial'&&m.de!=null&&m.ate!=null?` · de ${fmt(m.de)} a ${fmt(m.ate)} m`:''))+kv('Escada','escada',yn(S.escada))+kv('Espera de laje','esperaLaje',yn(S.esperaLaje)):'')+
     (marcados.length?'':kv('Adicionais','x','Nenhum')))}
-  ${previaHTML()}
   ${sec('Lados',4,lados)}
   ${sec('Água e anexos',5,kv('Captação de água','captacaoAgua',yn(S.captacaoAgua))+kv('Anexos','x',S.anexos.length?S.anexos.length+' arquivo(s)':'Nenhum')+kv('Observações','x',S.observacoes?S.observacoes.slice(0,60):''))}
   <section class="sec"><div class="sec-h"><h2>Avisos</h2></div>${av.length?`<ul class="list">${av.map(x=>`<li class="aviso">${esc(x)}</li>`).join('')}</ul>`:'<div class="okline">Nenhum aviso.</div>'}
@@ -752,7 +767,7 @@ function buildJSON(){
       beiral:d.beiral||0,marquise:d.marquise||0,platibanda:d.platibanda,calha:d.calha}});
   return {versao:'0.3',status:(FICHA&&FICHA.status)||'rascunho',unidades:'m',
     cliente:{nome:S.cliente.nome.trim(),telefone:S.cliente.telefone.trim()||null},
-    obra:{codigo:(FICHA&&FICHA.codigo)||null,cidade:S.obra.cidade.trim(),distanciaKm:null,prazoDesejadoDias:S.obra.prazoDesejadoDias,prazoDesejadoData:S.obra.prazoDesejadoData||null,localizacao:S.obra.localizacao.trim()||null,lat:S.obra.lat,lng:S.obra.lng,endereco:S.obra.endereco||null},
+    obra:{codigo:(FICHA&&FICHA.codigo)||null,cidade:S.obra.cidade.trim(),distanciaKm:null,prazoDesejadoDias:S.obra.prazoDesejadoDias,prazoDesejadoData:S.obra.prazoDesejadoData||null,terrenoLargura:S.obra.terrenoLargura,terrenoComprimento:S.obra.terrenoComprimento,localizacao:S.obra.localizacao.trim()||null,lat:S.obra.lat,lng:S.obra.lng,endereco:S.obra.endereco||null},
     adicionais:{...S.adicionais},
     baldrame:S.adicionais.baldrame?{onde:S.baldrame.onde,nivel:S.baldrame.nivel}:null,
     marquise:S.adicionais.marquise?{projecao:S.marquiseDetalhe.projecao,alturaLivre:S.marquiseDetalhe.alturaLivre}:null,
@@ -773,11 +788,11 @@ function buildJSON(){
 function chrome(){
   const st=STEPS[S.step],last=S.step===STEPS.length-1;
   const bars=STEPS.map((_,i)=>`<i class="${i<S.step?'on':i===S.step?'now':''}"></i>`).join('');
-  const body=[s0,sAdicionais,s1,s2,s3,s4,s5][S.step]();
+  const body=[s0,s1,sAdicionais,s2,s3,s4,s5][S.step]();
   return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc((FICHA&&FICHA.codigo)||'Rascunho')}</span><button type="button" class="link" data-act="lista">Minhas fichas</button><span class="pill" id="saveinfo">${rotulo()}</span></div>
    <div class="prog" role="progressbar" aria-valuemin="1" aria-valuemax="7" aria-valuenow="${S.step+1}">${bars}</div>
    <div class="stepname">Etapa ${S.step+1} de ${STEPS.length} · ${st.t}</div></div></header>
-  <main class="wrap">${devBar()}${FICHA&&FICHA.origem==='cadastro_manual'?`<div class="note" style="margin-top:12px"><b>Obra em andamento</b>${FICHA.etapa_atual?' · etapa atual: '+esc(FICHA.etapa_atual):''}. Etapas anteriores sem registro; esta ficha não gera solicitação de orçamento.</div>`:''}${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===4?'':errBox()}${S.step===4&&TRIED===4?errBox():''}${body}</main>
+  <main class="wrap">${devBar()}${FICHA&&FICHA.origem==='cadastro_manual'?`<div class="note" style="margin-top:12px"><b>Obra em andamento</b>${FICHA.etapa_atual?' · etapa atual: '+esc(FICHA.etapa_atual):''}. Etapas anteriores sem registro; esta ficha não gera solicitação de orçamento.</div>`:''}${CONFLITO?conflitoBox():''}<h1>${st.t}</h1><p class="lead">${st.s}</p>${S.step===4?'':errBox()}${S.step===4&&TRIED===4?errBox():''}<div class="ficha-grid"><div class="ficha-form">${body}</div><aside class="previa-fixa"><details open><summary>Visão do galpão</summary>${previaHTML()}</details></aside></div></main>
   <footer class="nav"><div class="wrap">${S.step>0?'<button type="button" class="btn" data-act="back">Voltar</button>':''}
    <button type="button" class="btn pri" data-act="${last?(rasc()?'enviar':'lista'):'next'}">${last?(rasc()?(FICHA&&FICHA.origem==='cadastro_manual'?'Enviar ficha da obra':'Enviar e solicitar orçamento'):'Voltar à lista'):'Continuar'}</button></div></footer>`}
 function driveBox(){
@@ -793,7 +808,9 @@ function sentView(){
     ? `A ficha <b>${esc(FICHA.codigo)}</b> da obra em andamento foi enviada. Ela continua editável por você.`
     : `A ficha <b>${esc(FICHA.codigo)}</b> foi enviada e gerou a <b>solicitação de orçamento</b>: o engenheiro foi avisado e vai dar ciência confirmando ou contrapropondo o prazo. Ela continua editável por você.`}</div>
   ${driveBox()}
+  <div class="note">O resumo da solicitação em PDF, com planta e corte do galpão, está pronto para baixar:</div>
   ${jsonBtns()}
+  <aside class="previa-fixa"><details open><summary>Visão do galpão</summary>${previaHTML()}</details></aside>
   <textarea id="jsonout" class="json" readonly aria-label="JSON da ficha">${esc(json)}</textarea>
   <div class="chs" style="margin-top:12px"><button type="button" class="btn ghost" data-act="reabrir" style="flex:1">Voltar e editar</button><button type="button" class="btn ghost" data-act="lista" style="flex:1">Minhas fichas</button></div></main>`}
 function render(top){
@@ -803,7 +820,7 @@ function render(top){
   $('#app').innerHTML=SENT?sentView():chrome();
   window.scrollTo(0,y);save();
   if(!SENT&&S.step===0&&S.ui.mapaAberto)initMapa();
-  if(!SENT&&(S.step===2||S.step===6))initPrevia()}
+  initPrevia()}
 
 /* ===== Utilidades de interface ===== */
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2600)}
@@ -811,13 +828,27 @@ function ask(msg,okLabel,fn){const m=$('#modal');
   m.innerHTML=`<div class="modal" role="dialog" aria-modal="true"><div class="box"><p style="margin:0;font-weight:600">${esc(msg)}</p><div class="row"><button type="button" class="btn" data-m="no">Cancelar</button><button type="button" class="btn pri" data-m="ok">${esc(okLabel)}</button></div></div></div>`;
   m.onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;m.innerHTML='';if(b.dataset.m==='ok')fn()}}
 function parseNum(s){const t=String(s).replace(',','.').trim();if(t==='')return null;const n=parseFloat(t);return isFinite(n)?n:null}
-function after(){save();if(S.step===4){const b=$('#planbox');if(b)b.innerHTML=planSVG()}if(PREVIA&&(S.step===2||S.step===6))PREVIA()}
+function after(){save();if(S.step===4){const b=$('#planbox');if(b)b.innerHTML=planSVG()}if(PREVIA)PREVIA()}
 async function copyText(txt){try{await navigator.clipboard.writeText(txt);return true}catch(e){}
   try{const t=$('#jsonout');if(t){t.focus();t.select();return document.execCommand('copy')}}catch(e){}return false}
 async function baixar(){
   const txt=JSON.stringify(buildJSON(),null,2),nome='ficha-'+((FICHA&&FICHA.codigo)||'obra')+'.json';
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=nome;document.body.appendChild(a);a.click();a.remove()}
   catch(e){toast('Não foi possível baixar. Use “Copiar JSON”.')}}
+
+async function baixarPdf(id){
+  const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();
+  const r=await fetch('/api/v1/obras/'+id+'/resumo.pdf',{headers:h,credentials:'same-origin'});
+  if(!r.ok){let j=null;try{j=await r.json()}catch(e){}throw new Error((j&&j.erro)||'Não foi possível gerar o PDF.')}
+  const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());
+  a.download='resumo-'+((FICHA&&FICHA.codigo)||'solicitacao')+'.pdf';document.body.appendChild(a);a.click();a.remove();
+  toast('Resumo em PDF baixado, com planta e corte do galpão.')}
+async function baixarPdfObra(){
+  const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();
+  const r=await fetch('/api/v1/obras/'+OBRA+'/resumo.pdf',{headers:h,credentials:'same-origin'});
+  if(!r.ok)throw new Error('Não foi possível gerar o PDF.');
+  const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());
+  a.download='resumo-'+((OBRA_DADOS&&OBRA_DADOS.obra.codigo)||'solicitacao')+'.pdf';document.body.appendChild(a);a.click();a.remove()}
 
 /* ===== Eventos ===== */
 const app=$('#app');
@@ -889,7 +920,7 @@ app.addEventListener('click',e=>{
     ask('Excluir a ficha de '+a.dataset.nome+'? Ela some do sistema, mas a pasta no Drive continua.','Excluir',()=>{
       api('DELETE','/api/fichas/'+id).then(()=>{toast('Ficha excluída.');mostrarLista()}).catch(e=>toast(e.message))})}
   else if(act==='lista'){if(location.hash==='#lista')rota();else location.hash='#lista'}
-  else if(act==='abrir')location.hash='#f/'+a.dataset.id;
+  else if(act==='abrir')location.hash='#f/'+a.dataset.id+'/resumo';
   else if(act==='ciencia'){
     const inp=document.getElementById('prazo-'+a.dataset.id);
     api('POST','/api/v1/solicitacoes/'+a.dataset.id+'/ciencia',{prazo_combinado:inp?inp.value||null:null})
@@ -903,6 +934,7 @@ app.addEventListener('click',e=>{
       .then(r=>{location.hash='#f/'+r.id}).catch(e=>toast(e.message))}
   else if(act==='recarregar')abrir(FICHA.id);
   else if(act==='baixar')baixar();
+  else if(act==='baixar-pdf'){baixarPdf(FICHA.id).catch(e=>toast(e.message))}
   else if(act==='copiarjson')copyText(JSON.stringify(buildJSON(),null,2)).then(ok=>toast(ok?'JSON copiado.':'Não foi possível copiar. Selecione o texto e copie.'));
   else if(act==='reabrir'){SENT=false;S.step=STEPS.length-1;render(true)}
 });
@@ -912,7 +944,7 @@ app.addEventListener('click',e=>{
 /* ===== Servidor ===== */
 let FICHA=null,USER=null,LAST='',TIMER=null,GRAVANDO=null,ESTADO='salvo',CONFLITO=false,SENT=false;
 const rasc=()=>!FICHA||FICHA.status==='rascunho';
-const jsonBtns=()=>rasc()?'':`<div class="chs" style="margin-bottom:12px"><button type="button" class="btn" data-act="baixar" style="flex:1">Baixar JSON</button><button type="button" class="btn" data-act="copiarjson" style="flex:1">Copiar JSON</button></div>`;
+const jsonBtns=()=>rasc()?'':`<div class="chs" style="margin-bottom:12px"><button type="button" class="btn pri" data-act="baixar-pdf" style="flex:1">Baixar resumo em PDF</button><button type="button" class="btn" data-act="baixar" style="flex:1">Baixar JSON</button><button type="button" class="btn" data-act="copiarjson" style="flex:1">Copiar JSON</button></div>`;
 const ATUAR=()=>localStorage.getItem('atuarComo')||'';
 async function api(m,u,b){
   const h={};if(b)h['Content-Type']='application/json';if(ATUAR())h['X-Atuar-Como']=ATUAR();
@@ -948,10 +980,10 @@ async function gravar(){
     }
     GRAVANDO=null;marca()})();
   await GRAVANDO}
-async function abrir(id){
+async function abrir(id,etapa){
   try{
     const r=await api('GET','/api/fichas/'+id);
-    FICHA=r;S=normalizar(r.dados||{});LAST=JSON.stringify(S);ESTADO='salvo';CONFLITO=false;SENT=false;TRIED=-1;
+    FICHA=r;S=normalizar(r.dados||{});if(etapa!=null)S.step=etapa;LAST=JSON.stringify(S);ESTADO='salvo';CONFLITO=false;SENT=false;TRIED=-1;
     render(true);
   }catch(e){toast(e.status===404?'Ficha não encontrada.':e.message);location.hash='#lista'}}
 const dataBR=iso=>{try{return new Date(iso).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'})}catch(e){return ''}};
@@ -1018,8 +1050,8 @@ async function rota(){
   if(FICHA&&!CONFLITO)await gravar();
   const obra=/^#obra\/([\w-]+)(?:\/(\w+))?$/.exec(location.hash);
   if(obra){await mostrarObra(obra[1],obra[2]||'visao');return}
-  const m=/^#f\/([\w-]+)$/.exec(location.hash);
-  if(m)await abrir(m[1]);else await mostrarLista()}
+  const m=/^#f\/([\w-]+)(\/resumo)?$/.exec(location.hash);
+  if(m)await abrir(m[1],m[2]?STEPS.length-1:null);else await mostrarLista()}
 window.addEventListener('hashchange',rota);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)gravar()});
 window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&JSON.stringify(S)!==LAST){try{fetch('/api/fichas/'+FICHA.id,{method:'PUT',keepalive:true,headers:Object.assign({'Content-Type':'application/json'},ATUAR()?{'X-Atuar-Como':ATUAR()}:{}),body:JSON.stringify({versao:FICHA.versao,dados:S})})}catch(e){}}});
@@ -1109,15 +1141,19 @@ async function abaVisao(){
     <div class="kv"><span>Cidade</span><span>${esc(o.cidade||'—')}</span></div>
     ${cli.telefone?`<div class="kv"><span>Contato</span><span>${esc(cli.telefone)}</span></div>`:''}
     ${cli.email?`<div class="kv"><span>E-mail</span><span>${esc(cli.email)}</span></div>`:''}
+    ${d.obra&&d.obra.terrenoLargura&&d.obra.terrenoComprimento?`<div class="kv"><span>Terreno</span><span>${esc(d.obra.terrenoLargura)} x ${esc(d.obra.terrenoComprimento)} m</span></div>`:''}
     ${gal.largura&&gal.comprimento?`<div class="kv"><span>Galpão</span><span>${esc(gal.largura)} x ${esc(gal.comprimento)} m${gal.peDireito?' · pé-direito '+esc(gal.peDireito)+' m':''}</span></div>`:''}
     ${o.prazo_desejado?`<div class="kv"><span>Prazo desejado</span><span>${esc(dataBR(o.prazo_desejado+'T12:00:00'))}</span></div>`:''}
     ${o.origem==='cadastro_manual'?`<div class="kv"><span>Origem</span><span>Obra em andamento${o.etapa_atual?' · '+esc(o.etapa_atual):''}</span></div>`:''}
     ${o.drive_url?`<div class="kv"><span>Pasta no Drive</span><span><a href="${esc(o.drive_url)}" target="_blank" rel="noopener">Abrir</a></span></div>`:''}
-  </div>`;
+  </div>
+  <div class="card"><h2>Resumo da solicitação</h2>
+    <p class="hint" style="margin:0 0 10px">PDF com os dados da ficha e o esquema do galpão em planta e corte.</p>
+    <button type="button" class="btn pri full" data-act="baixar-pdf-obra">Baixar resumo em PDF</button></div>`;
   if(temPerm('cliente.link_gerar')){
     const links=(await api('GET','/api/v1/obras/'+OBRA+'/links-cliente').catch(()=>({links:[]}))).links;
     html+=`<div class="card"><h2>Link do cliente</h2>
-      <p class="hint" style="margin:0 0 10px">Link único, sem login, para o cliente preencher os dados iniciais no celular. O que ele enviar chega como sugestão para você revisar campo a campo — nada sobrescreve direto.</p>
+      <p class="hint" style="margin:0 0 10px">Link único e de uso único, sem login, para o cliente preencher os dados iniciais no celular. Depois que ele enviar, o link deixa de existir. O que ele enviar chega como sugestão para você revisar campo a campo — nada sobrescreve direto.</p>
       <div class="sol-row"><select id="link-validade" aria-label="Validade do link">
         <option value="7">Validade: 7 dias</option><option value="15" selected>Validade: 15 dias</option><option value="30">Validade: 30 dias</option></select>
       <button type="button" class="btn pri" data-act="gerar-link">Gerar link do cliente</button>
@@ -1147,9 +1183,9 @@ function abaSolicitacao(){
   const s=OBRA_DADOS.solicitacao,o=OBRA_DADOS.obra;
   if(o.origem==='cadastro_manual')return `<div class="card"><h2>Obra em andamento</h2>
     <p class="lead">Entrou no sistema na etapa ${esc(o.etapa_atual||'atual')}, sem registro das etapas anteriores e sem solicitação de orçamento.</p>
-    <button type="button" class="btn pri full" data-act="abrir-ficha">Abrir a ficha</button></div>`;
+    <button type="button" class="btn pri full" data-act="abrir-ficha">Abrir o resumo da ficha</button></div>`;
   if(!s)return `<div class="card"><h2>Solicitação</h2><p class="lead">A solicitação nasce do envio da ficha.</p>
-    <button type="button" class="btn pri full" data-act="abrir-ficha">Abrir a ficha</button></div>`;
+    <button type="button" class="btn pri full" data-act="abrir-ficha">Abrir o resumo da ficha</button></div>`;
   const podeCiencia=temPerm('orcamento.elaborar')&&s.status==='aguardando_ciencia';
   return `<div class="sec"><div class="sec-h"><h2>Solicitação de orçamento</h2><span class="tag">${esc(ROT_SOL[s.status]||s.status)}</span></div>
     <div class="kv"><span>Prazo desejado</span><span>${s.prazo_desejado?esc(dataBR(s.prazo_desejado+'T12:00:00')):'—'}</span></div>
@@ -1160,7 +1196,7 @@ function abaSolicitacao(){
     <p class="hint" style="margin:0 0 10px">Confirme o prazo desejado ou contraproponha. Ciência e início da elaboração são um clique só.</p>
     <div class="sol-row"><input type="date" id="ciencia-prazo" value="${esc(s.prazo_desejado||'')}" aria-label="Prazo combinado">
     <button type="button" class="btn pri" data-act="ciencia-obra" data-id="${esc(s.id)}">Dar ciência e elaborar</button></div></div>`:''}
-  <button type="button" class="btn full" data-act="abrir-ficha">Abrir a ficha completa</button>`;
+  <button type="button" class="btn full" data-act="abrir-ficha">Abrir o resumo da ficha</button>`;
 }
 
 async function abaOrcamento(){
@@ -1295,7 +1331,7 @@ app.addEventListener('click',async e=>{
   try{
     if(act==='obra'){location.hash='#obra/'+a.dataset.id+'/visao'}
     else if(act==='aba-obra'){location.hash='#obra/'+OBRA+'/'+a.dataset.aba}
-    else if(act==='abrir-ficha'){location.hash='#f/'+OBRA}
+    else if(act==='abrir-ficha'){location.hash='#f/'+OBRA+'/resumo'}
     else if(act==='ciencia-obra'){
       await api('POST','/api/v1/solicitacoes/'+a.dataset.id+'/ciencia',{prazo_combinado:val('ciencia-prazo')||null});
       toast('Ciência registrada: em elaboração.');recarregarObra()}
@@ -1308,6 +1344,7 @@ app.addEventListener('click',async e=>{
         <a class="btn sm pri" style="display:flex;align-items:center;justify-content:center;text-decoration:none" target="_blank" rel="noopener"
           href="https://wa.me/?text=${encodeURIComponent('Olá! Para o orçamento do seu galpão, confira e complete seus dados neste link da Renovar: '+r.url)}">Enviar por WhatsApp</a></div></div>`;
       toast('Link do cliente gerado.')}
+    else if(act==='baixar-pdf-obra'){await baixarPdfObra();toast('Resumo em PDF baixado.')}
     else if(act==='exportar-json'){
       const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();const r=await fetch('/api/v1/obras/'+OBRA+'/exportar-json',{headers:h,credentials:'same-origin'});
       if(!r.ok)throw new Error('Não foi possível baixar o JSON.');

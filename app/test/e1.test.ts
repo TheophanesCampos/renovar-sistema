@@ -247,6 +247,9 @@ describe('E1 de ponta a ponta (Worker + migrações reais)', () => {
 
     const ficha = await chamar('GET', `/api/fichas/${fichaId}`, undefined, 'engenheiro');
     expect(ficha.corpo.dados.cliente.telefone).toBe('(73) 91111-1111');
+    // Tamanho do terreno aceito vira largura/comprimento numéricos (JSON).
+    expect(ficha.corpo.dados.obra.terrenoLargura).toBe(30);
+    expect(ficha.corpo.dados.obra.terrenoComprimento).toBe(60);
     expect(ficha.corpo.dados.cliente.email).toBe('cliente@exemplo.com');
     expect(ficha.corpo.dados.galpao.peDireito).toBe(6); // recusado continua fora
 
@@ -255,6 +258,35 @@ describe('E1 de ponta a ponta (Worker + migrações reais)', () => {
 
     const deNovo = await chamar('POST', `/api/v1/sugestoes/${sugestaoId}/aceitar-tudo`, {}, 'engenheiro');
     expect(deNovo.status).toBe(409);
+  });
+
+  it('link é de uso único: depois do envio deixa de existir e some do painel', async () => {
+    // Segundo envio pelo mesmo link e reabertura da página: 410.
+    expect((await chamar('POST', `/cliente/${tokenCliente}/enviar`, { nome: 'De novo' })).status).toBe(410);
+    expect((await chamar('GET', `/cliente/${tokenCliente}`)).status).toBe(410);
+    // Painel não lista link usado.
+    const links = await chamar('GET', `/api/v1/obras/${fichaId}/links-cliente`, undefined, 'diretor');
+    expect(links.corpo.links).toEqual([]);
+  });
+
+  it('aceitar sugestão altera a solicitação na hora; resumo em PDF sai com planta e corte', async () => {
+    const link = await chamar('POST', `/api/v1/obras/${fichaId}/links-cliente`, { validade_dias: 15 }, 'diretor');
+    const token = link.corpo.url.split('/cliente/')[1];
+    const envio = await chamar('POST', `/cliente/${token}/enviar`, { pe_direito: '7,5 m' });
+    expect(envio.status).toBe(201);
+    const aceito = await chamar('POST', `/api/v1/sugestoes/${envio.corpo.sugestao_id}/aceitar-tudo`, {}, 'engenheiro');
+    expect(aceito.status).toBe(200);
+    const ficha = await chamar('GET', `/api/fichas/${fichaId}`, undefined, 'engenheiro');
+    expect(ficha.corpo.dados.galpao.peDireito).toBe(7.5);
+    const lista = await chamar('GET', `/api/v1/obras/${fichaId}/sugestoes`, undefined, 'engenheiro');
+    expect(lista.corpo.valores_atuais.pe_direito).toBe('7.5 m');
+
+    const pdf = await chamar('GET', `/api/v1/obras/${fichaId}/resumo.pdf`, undefined, 'engenheiro');
+    expect(pdf.status).toBe(200);
+    expect(pdf.texto.startsWith('%PDF-')).toBe(true);
+    expect(pdf.texto).toContain('Planta');
+    expect(pdf.texto).toContain('Corte');
+    expect((await chamar('GET', `/api/v1/obras/${fichaId}/resumo.pdf`, undefined, 'encarregado')).status).toBe(403);
   });
 
   it('link cancelado e expirado respondem 410 na página e no envio', async () => {

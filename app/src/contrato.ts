@@ -5,6 +5,7 @@
 import { Hono } from "hono";
 import type { Env, Usuario } from "./types";
 import { carregarFicha, dadosDaFicha, solicitacaoDaFicha } from "./obra-base";
+import { gerarResumoPdf } from "./resumo-pdf";
 
 export const VERSAO_CONTRATO = "1.0";
 
@@ -229,6 +230,23 @@ contrato.get("/obras/:fichaId/exportar-json", async (c) => {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": `attachment; filename="solicitacao-${ficha.codigo ?? ficha.id}.json"`,
+    },
+  });
+});
+
+
+// GET /obras/:fichaId/resumo.pdf — resumo da solicitação em PDF com
+// esquema do galpão (planta e corte). Mesma permissão do JSON.
+contrato.get("/obras/:fichaId/resumo.pdf", async (c) => {
+  const u = c.get("usuario");
+  if (!u.permissoes.includes("ficha.ver")) return c.json({ erro: "sem permissão" }, 403);
+  const ficha = await carregarFicha(c.env, c.req.param("fichaId"));
+  if (!ficha) return c.json({ erro: "obra não encontrada" }, 404);
+  const pdf = gerarResumoPdf({ codigo: ficha.codigo, dados: dadosDaFicha(ficha) });
+  return new Response(pdf, {
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="resumo-${ficha.codigo ?? ficha.id}.pdf"`,
     },
   });
 });
