@@ -396,8 +396,8 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   }
 
   cor(CINZA, false);
-  texto(42, 42, 9, 'F1', 'Esquema ilustrativo a partir da ficha de solicitação. Não é projeto: medidas e estrutura são confirmadas pelo engenheiro.');
-  texto(42, 28, 9, 'F1', `Gerado em ${new Date().toLocaleDateString('pt-BR')} pelo Renovar Sistema.`);
+  texto(42, 30, 9, 'F1', 'Esquema ilustrativo a partir da ficha de solicitação. Não é projeto: medidas e estrutura são confirmadas pelo engenheiro.');
+  texto(42, 16, 9, 'F1', `Gerado em ${new Date().toLocaleDateString('pt-BR')} pelo Renovar Sistema.`);
 
   const conteudo = ops.join('\n');
   const objetos = [
