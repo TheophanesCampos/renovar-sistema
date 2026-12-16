@@ -1,4 +1,4 @@
-import { SUBPASTAS, nomePasta } from './drive-nome';
+import { PASTAS_OBRA, nomePasta, type PastaObra } from './drive-nome';
 import type { Env } from './types';
 
 const RAIZ = 'Renovar-Sistema';
@@ -138,16 +138,99 @@ async function gravarJson(token: string, pai: string, nome: string, conteudo: st
   });
 }
 
-/** Cria (ou reaproveita) Renovar-Sistema/AAAA-NNN Cliente - Cidade/{Comercial,Tecnico} e grava ficha.json. */
+/** Garante Renovar-Sistema/AAAA-NNN Cliente - Cidade/{Cliente,Arquitetonico,Comercial,Tecnico/Montagem,Tecnico/Fabricacao}. */
+export async function garantirPastas(
+  env: Env,
+  f: { codigo: string; cliente: string; cidade: string },
+): Promise<{ obra: { id: string; url: string }; pastas: Record<PastaObra, string> }> {
+  const token = await tokenDeAcesso(env);
+  const raiz = await acharOuCriarPasta(token, RAIZ, 'root');
+  const obra = await acharOuCriarPasta(token, nomePasta(f.codigo, f.cliente, f.cidade), raiz.id);
+  const pastas = {} as Record<PastaObra, string>;
+  for (const pasta of PASTAS_OBRA) {
+    let pai = obra.id;
+    for (const parte of pasta.split('/')) {
+      pai = (await acharOuCriarPasta(token, parte, pai)).id;
+    }
+    pastas[pasta] = pai;
+  }
+  return { obra, pastas };
+}
+
+/** Cria (ou reaproveita) a pasta da obra com as subpastas e grava ficha.json. */
 export async function sincronizarPasta(
   env: Env,
   f: { codigo: string; cliente: string; cidade: string },
   json: string,
 ): Promise<{ id: string; url: string }> {
   const token = await tokenDeAcesso(env);
-  const raiz = await acharOuCriarPasta(token, RAIZ, 'root');
-  const obra = await acharOuCriarPasta(token, nomePasta(f.codigo, f.cliente, f.cidade), raiz.id);
-  for (const s of SUBPASTAS) await acharOuCriarPasta(token, s, obra.id);
+  const { obra } = await garantirPastas(env, f);
   await gravarJson(token, obra.id, 'ficha.json', json);
   return obra;
+}
+
+/** Envia arquivo pelo Worker (até o limite da rota). Devolve o id no Drive. */
+export async function enviarArquivoDrive(
+  env: Env,
+  pastaId: string,
+  nome: string,
+  mime: string,
+  conteudo: ArrayBuffer,
+): Promise<string> {
+  const token = await tokenDeAcesso(env);
+  const lim = `lim${crypto.randomUUID()}`;
+  const cabeca = new TextEncoder().encode(
+    `--${lim}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
+      `${JSON.stringify({ name: nome, parents: [pastaId] })}\r\n--${lim}\r\nContent-Type: ${mime}\r\n\r\n`,
+  );
+  const pe = new TextEncoder().encode(`\r\n--${lim}--`);
+  const corpo = new Uint8Array(cabeca.length + conteudo.byteLength + pe.length);
+  corpo.set(cabeca, 0);
+  corpo.set(new Uint8Array(conteudo), cabeca.length);
+  corpo.set(pe, cabeca.length + conteudo.byteLength);
+  const r = await drive<{ id: string }>(token, `${UP}/files?uploadType=multipart&fields=id`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/related; boundary=${lim}` },
+    body: corpo,
+  });
+  return r.id;
+}
+
+/**
+ * Arquivo grande (Revit, DWG): o servidor abre a sessão de upload resumível
+ * no Drive e o navegador envia direto, em partes, sem passar pelo Worker.
+ * A URL da sessão é uma credencial temporária: só quem tem permissão recebe.
+ */
+export async function iniciarUploadResumivel(
+  env: Env,
+  pastaId: string,
+  nome: string,
+  mime: string,
+  tamanho: number,
+): Promise<string> {
+  const token = await tokenDeAcesso(env);
+  const r = await fetch(`${UP}/files?uploadType=resumable&fields=id`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json; charset=UTF-8',
+      'X-Upload-Content-Type': mime,
+      'X-Upload-Content-Length': String(tamanho),
+    },
+    body: JSON.stringify({ name: nome, parents: [pastaId] }),
+  });
+  if (!r.ok) throw new Error(`drive resumível ${r.status}`);
+  const url = r.headers.get('Location');
+  if (!url) throw new Error('drive resumível sem URL de sessão');
+  return url;
+}
+
+/** Baixa o conteúdo do Drive para entregar a quem tem permissão na pasta. */
+export async function baixarArquivoDrive(env: Env, driveId: string): Promise<Response> {
+  const token = await tokenDeAcesso(env);
+  const r = await fetch(`${API}/files/${encodeURIComponent(driveId)}?alt=media`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) throw new Error(`drive download ${r.status}`);
+  return r;
 }

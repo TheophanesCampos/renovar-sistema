@@ -54,10 +54,14 @@ const fichaValida = (f: unknown): boolean =>
 
 export const fichas = new Hono<Ctx>();
 
-// Encarregado não usa a ficha nesta entrega: sem ficha.ver, não entra.
-fichas.use('*', exigirPermissao('ficha.ver'));
-
+// Lista: diretor/engenheiro veem tudo; encarregado vê o básico da obra
+// (sem valores) para chegar às pastas Tecnico. A ficha completa (GET /:id)
+// continua exigindo ficha.ver.
 fichas.get('/', async (c) => {
+  const u = c.get('usuario');
+  if (!u.permissoes.includes('ficha.ver') && !u.permissoes.includes('producao.atualizar')) {
+    return c.json({ erro: 'sem permissão' }, 403);
+  }
   const { results } = await c.env.DB.prepare(
     `SELECT f.id, f.codigo, f.status, f.cliente, f.cidade, f.atualizado_em,
             f.origem, f.etapa_atual, f.prazo_desejado,
@@ -107,7 +111,7 @@ async function carregar(c: { env: Env }, id: string): Promise<Linha | null> {
   return c.env.DB.prepare('SELECT * FROM fichas WHERE id = ? AND excluida_em IS NULL').bind(id).first<Linha>();
 }
 
-fichas.get('/:id', async (c) => {
+fichas.get('/:id', exigirPermissao('ficha.ver'), async (c) => {
   const l = await carregar(c, c.req.param('id'));
   if (!l || !pode(c.get('usuario'), l)) return c.json({ erro: 'ficha não encontrada' }, 404);
   const { dados, criado_por: _cp, ...resto } = l;
@@ -215,12 +219,36 @@ fichas.post('/:id/enviar', exigirPermissao('ficha.editar'), async (c) => {
         .run();
     }
   }
+  // Lado a lado pulado/incompleto não trava o envio: vira pendência visível.
+  let ladoALadoPendente = false;
+  try {
+    const dados = JSON.parse(nova?.dados ?? '{}') as Record<string, unknown>;
+    const lados = (dados.lados ?? {}) as Record<string, Record<string, unknown>>;
+    const ns = (dados.ns ?? {}) as Record<string, unknown>;
+    ladoALadoPendente = ['frente', 'fundo', 'esquerda', 'direita'].some((l) =>
+      ['divisa', 'alvenaria', 'platibanda', 'calha'].some(
+        (f) => (lados[l]?.[f] ?? null) === null && ns[`lados.${l}.${f}`] !== true,
+      ),
+    );
+  } catch { ladoALadoPendente = false; }
+  if (ladoALadoPendente) {
+    await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
+      .bind(l.id, u.email, agora, 'enviou com o Lado a lado pendente para completar depois')
+      .run();
+    await registrarEvento(c.env.DB, u, {
+      tipo: 'ficha.lado_a_lado_pendente', entidade: 'ficha', entidadeId: l.id,
+      titulo: 'Lado a lado pendente',
+      mensagem: `A ficha ${nova?.codigo ?? ''} (${l.cliente} - ${l.cidade}) foi enviada com o Lado a lado incompleto: completar as respostas dos lados depois.`,
+      link: `/#f/${l.id}/resumo`, destinatarios: ['diretor', 'engenheiro'],
+    });
+  }
   const drive = nova ? await tentarDrive(c.env, nova, corpo.ficha) : { drive: 'pendente' as const, drive_url: null };
   return c.json({
     status: 'enviada', codigo: nova?.codigo ?? null, versao: l.versao + 1,
     atualizado_em: agora, origem: nova?.origem ?? l.origem,
     solicitacao_id: solicitacaoId,
     solicitacao_status: solicitacaoId ? 'aguardando_ciencia' : null,
+    lado_a_lado_pendente: ladoALadoPendente,
     ...drive,
   });
 });

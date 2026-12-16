@@ -44,6 +44,10 @@ export const PERMISSOES = [
   'exportar',
   'desenvolvedor.atuar',
   'avisos.ver',
+  'arquivos.ver',
+  'arquivos.enviar',
+  'orcamento.aceite_registrar',
+  'orcamento.desconto',
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];
@@ -61,6 +65,8 @@ export const PACOTES: Record<Funcao, Permissao[]> = {
     'producao.atualizar', 'montagem.atualizar',
     'usuarios.administrar', 'permissoes.administrar',
     'exportar', 'avisos.ver',
+    'arquivos.ver', 'arquivos.enviar',
+    'orcamento.aceite_registrar', 'orcamento.desconto',
   ],
   engenheiro: [
     'ficha.ver', 'ficha.editar', 'ficha.excluir', 'drive.gerenciar',
@@ -70,11 +76,15 @@ export const PACOTES: Record<Funcao, Permissao[]> = {
     'contrato.ver', 'contrato.gerar',
     'producao.atualizar', 'montagem.atualizar',
     'exportar', 'avisos.ver',
+    'arquivos.ver', 'arquivos.enviar',
+    'orcamento.aceite_registrar', 'orcamento.desconto',
   ],
-  encarregado: ['producao.atualizar', 'montagem.atualizar', 'avisos.ver'],
+  // Encarregado vê só as pastas Tecnico (conferido no servidor, por pasta);
+  // nunca Comercial, valores nem a planilha completa.
+  encarregado: ['producao.atualizar', 'montagem.atualizar', 'avisos.ver', 'arquivos.ver', 'arquivos.enviar'],
   desenvolvedor: [...PERMISSOES],
   vendedor: ['orcamento.solicitar', 'cliente.link_gerar', 'avisos.ver'],
-  financeiro: ['contrato.ver', 'financeiro.ver', 'avisos.ver'],
+  financeiro: ['contrato.ver', 'financeiro.ver', 'avisos.ver', 'arquivos.ver'],
 };
 
 export interface Ajuste {
@@ -108,6 +118,8 @@ export function resolverPermissoes(
  */
 export const CONFIRMACAO_HUMANA: Permissao[] = [
   'orcamento.aprovar_interno',
+  'orcamento.aceite_registrar',
+  'orcamento.desconto',
   'contrato.aprovar',
   'ficha.excluir',
 ];

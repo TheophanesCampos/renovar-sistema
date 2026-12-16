@@ -1,0 +1,972 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://renovar.camposeng.com.br/schema/solicitacao.schema.json",
+  "title": "Solicitação Renovar → plugin Revit",
+  "type": "object",
+  "required": [
+    "versao",
+    "identificacao",
+    "cliente",
+    "obra",
+    "galpao",
+    "adicionais",
+    "lados",
+    "tecnico"
+  ],
+  "properties": {
+    "versao": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "unidades": {
+      "type": "string",
+      "enum": [
+        "m"
+      ]
+    },
+    "geradoEm": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "identificacao": {
+      "type": "object",
+      "required": [
+        "obraCodigo",
+        "fichaId"
+      ],
+      "properties": {
+        "obraCodigo": {
+          "type": "string"
+        },
+        "fichaId": {
+          "type": "string"
+        },
+        "solicitacaoId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "solicitacaoStatus": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variante": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "nome": {
+              "type": "string"
+            }
+          }
+        },
+        "revisao": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "numero": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rotulo": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "cliente": {
+      "type": "object",
+      "required": [
+        "nome"
+      ],
+      "properties": {
+        "nome": {
+          "type": "string"
+        },
+        "telefone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contato": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "obra": {
+      "type": "object",
+      "properties": {
+        "cidade": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endereco": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lat": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -90,
+          "maximum": 90
+        },
+        "lng": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -180,
+          "maximum": 180
+        },
+        "localizacao": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "distanciaKm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "terrenoLargura": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "terrenoComprimento": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "prazoDesejadoDias": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "galpao": {
+      "type": "object",
+      "required": [
+        "largura",
+        "comprimento",
+        "peDireito"
+      ],
+      "properties": {
+        "uso": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "largura": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "comprimento": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "peDireito": {
+          "type": "number",
+          "minimum": 0.1
+        },
+        "pavimentos": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "vaoLivreDesejado": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "telhado": {
+          "type": "object",
+          "properties": {
+            "aguas": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "enum": [
+                1,
+                2,
+                null
+              ]
+            },
+            "inclinacaoPct": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "cobertura": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "telha": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "galvanizada",
+                "galvalume",
+                "termoacustica",
+                "fibrocimento",
+                "translucida",
+                null
+              ]
+            }
+          }
+        }
+      }
+    },
+    "adicionais": {
+      "type": "object",
+      "required": [
+        "piso",
+        "baldrame",
+        "marquise",
+        "anexo",
+        "mezanino"
+      ],
+      "properties": {
+        "piso": {
+          "type": "object",
+          "required": [
+            "tem"
+          ],
+          "properties": {
+            "tem": {
+              "type": "boolean"
+            },
+            "trafego": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "leve",
+                "medio",
+                "pesado",
+                null
+              ]
+            }
+          }
+        },
+        "baldrame": {
+          "type": "object",
+          "required": [
+            "tem"
+          ],
+          "properties": {
+            "tem": {
+              "type": "boolean"
+            },
+            "onde": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "perimetro",
+                "laterais",
+                "frente_fundo",
+                null
+              ]
+            },
+            "nivel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "mesmo_piso",
+                "acima_piso",
+                "abaixo_piso",
+                null
+              ]
+            }
+          }
+        },
+        "marquise": {
+          "type": "object",
+          "required": [
+            "tem"
+          ],
+          "properties": {
+            "tem": {
+              "type": "boolean"
+            },
+            "projecao": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "alturaLivre": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "lados": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "frente",
+                  "fundo",
+                  "esquerda",
+                  "direita"
+                ]
+              }
+            }
+          }
+        },
+        "anexo": {
+          "type": "object",
+          "required": [
+            "tem"
+          ],
+          "properties": {
+            "tem": {
+              "type": "boolean"
+            },
+            "uso": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "largura": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "comprimento": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "peDireito": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "lado": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "frente",
+                "fundo",
+                "esquerda",
+                "direita",
+                null
+              ]
+            }
+          }
+        },
+        "mezanino": {
+          "type": "object",
+          "required": [
+            "tipo"
+          ],
+          "properties": {
+            "tipo": {
+              "type": "string",
+              "enum": [
+                "nao",
+                "total",
+                "parcial"
+              ]
+            },
+            "de": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "ate": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "escada": {
+              "type": "boolean"
+            },
+            "esperaLaje": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "lados": {
+      "type": "object",
+      "required": [
+        "frente",
+        "fundo",
+        "esquerda",
+        "direita"
+      ],
+      "properties": {
+        "frente": {
+          "type": "object",
+          "properties": {
+            "divisa": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "alvenaria": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "telha": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "de": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "ate": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "portoes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "qtd",
+                  "largura",
+                  "altura"
+                ],
+                "properties": {
+                  "qtd": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "largura": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "altura": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "posicao": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            "beiral": {
+              "type": "number",
+              "minimum": 0
+            },
+            "marquise": {
+              "type": "number",
+              "minimum": 0
+            },
+            "platibanda": {
+              "type": "boolean"
+            },
+            "calha": {
+              "type": "boolean"
+            }
+          }
+        },
+        "fundo": {
+          "type": "object",
+          "properties": {
+            "divisa": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "alvenaria": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "telha": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "de": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "ate": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "portoes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "qtd",
+                  "largura",
+                  "altura"
+                ],
+                "properties": {
+                  "qtd": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "largura": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "altura": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "posicao": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            "beiral": {
+              "type": "number",
+              "minimum": 0
+            },
+            "marquise": {
+              "type": "number",
+              "minimum": 0
+            },
+            "platibanda": {
+              "type": "boolean"
+            },
+            "calha": {
+              "type": "boolean"
+            }
+          }
+        },
+        "esquerda": {
+          "type": "object",
+          "properties": {
+            "divisa": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "alvenaria": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "telha": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "de": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "ate": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "portoes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "qtd",
+                  "largura",
+                  "altura"
+                ],
+                "properties": {
+                  "qtd": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "largura": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "altura": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "posicao": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            "beiral": {
+              "type": "number",
+              "minimum": 0
+            },
+            "marquise": {
+              "type": "number",
+              "minimum": 0
+            },
+            "platibanda": {
+              "type": "boolean"
+            },
+            "calha": {
+              "type": "boolean"
+            }
+          }
+        },
+        "direita": {
+          "type": "object",
+          "properties": {
+            "divisa": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "alvenaria": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "telha": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "de": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "ate": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "portoes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "qtd",
+                  "largura",
+                  "altura"
+                ],
+                "properties": {
+                  "qtd": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "largura": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "altura": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "posicao": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            "beiral": {
+              "type": "number",
+              "minimum": 0
+            },
+            "marquise": {
+              "type": "number",
+              "minimum": 0
+            },
+            "platibanda": {
+              "type": "boolean"
+            },
+            "calha": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "captacaoAgua": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "tecnico": {
+      "type": "object",
+      "required": [
+        "vaosPorticos",
+        "cobertura",
+        "frente",
+        "fundo",
+        "oitao",
+        "platibanda"
+      ],
+      "properties": {
+        "vaosPorticos": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "number",
+            "minimum": 0.1
+          }
+        },
+        "profundidadeBasePilar": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cobertura": {
+          "type": "object",
+          "required": [
+            "aguas",
+            "inclinacaoPct"
+          ],
+          "properties": {
+            "aguas": {
+              "type": "integer",
+              "enum": [
+                1,
+                2
+              ]
+            },
+            "inclinacaoPct": {
+              "type": "number",
+              "minimum": 0
+            },
+            "telha": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "espacamentoMaxTercas": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        },
+        "frente": {
+          "type": "object",
+          "properties": {
+            "apoio": {
+              "type": "string",
+              "enum": [
+                "tesoura",
+                "viga",
+                "portico"
+              ]
+            }
+          }
+        },
+        "fundo": {
+          "type": "object",
+          "properties": {
+            "apoio": {
+              "type": "string",
+              "enum": [
+                "tesoura",
+                "viga",
+                "portico"
+              ]
+            }
+          }
+        },
+        "oitao": {
+          "type": "object",
+          "properties": {
+            "pilaresIntermediarios": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "recuoViga": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        },
+        "platibanda": {
+          "type": "boolean"
+        },
+        "origemValores": {
+          "type": "string",
+          "enum": [
+            "ficha",
+            "derivado",
+            "padrao_tecnico"
+          ]
+        },
+        "observacoes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "observacoes": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

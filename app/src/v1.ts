@@ -49,6 +49,22 @@ export const v1 = new Hono<Ctx>();
 
 v1.get('/me', (c) => c.json(c.get('usuario')));
 
+// Número de WhatsApp salvo no cadastro, editável pela própria pessoa
+// (o botão de WhatsApp usa este número, com troca na hora do envio).
+v1.put('/me/telefone', async (c) => {
+  const u = c.get('usuario');
+  if (u.ator_tipo === 'agente') return c.json({ erro: 'agente não tem telefone' }, 403);
+  const corpo = (await c.req.json().catch(() => null)) as { telefone?: unknown } | null;
+  const telefone = corpo?.telefone == null || corpo.telefone === ''
+    ? null
+    : normalizarTelefone(String(corpo.telefone));
+  if (corpo?.telefone && !telefone) return c.json({ erro: 'telefone inválido' }, 400);
+  await c.env.DB.prepare('UPDATE usuarios SET telefone = ? WHERE email = ?')
+    .bind(telefone, u.email)
+    .run();
+  return c.json({ ok: true, telefone });
+});
+
 v1.get('/permissoes', (c) =>
   c.json({
     funcoes: FUNCOES,
@@ -141,12 +157,22 @@ v1.post('/pedidos-permissao/:id/decidir', exigirPermissao('permissoes.administra
 
 // Avisos da pessoa (fila/outbox) e botão de WhatsApp com número editável.
 v1.get('/avisos', exigirPermissao('avisos.ver'), async (c) => {
-  const { results } = await c.env.DB.prepare(
-    `SELECT id, titulo, mensagem, link, telefone_destino, status, criado_em
-     FROM avisos WHERE destinatario_email = ? ORDER BY criado_em DESC LIMIT 100`,
-  )
-    .bind(c.get('usuario').email)
-    .all();
+  const u = c.get('usuario');
+  // Atuando como outra função, o desenvolvedor enxerga a caixa daquela função.
+  const { results } = u.atuando_como
+    ? await c.env.DB.prepare(
+        `SELECT a.id, a.titulo, a.mensagem, a.link, a.telefone_destino, a.status, a.criado_em
+         FROM avisos a JOIN usuarios d ON d.email = a.destinatario_email
+         WHERE d.perfil = ? ORDER BY a.criado_em DESC LIMIT 100`,
+      )
+        .bind(u.atuando_como)
+        .all()
+    : await c.env.DB.prepare(
+        `SELECT id, titulo, mensagem, link, telefone_destino, status, criado_em
+         FROM avisos WHERE destinatario_email = ? ORDER BY criado_em DESC LIMIT 100`,
+      )
+        .bind(u.email)
+        .all();
   return c.json({ avisos: results });
 });
 
@@ -161,11 +187,20 @@ v1.post('/avisos/:id/lido', exigirPermissao('avisos.ver'), async (c) => {
 });
 
 v1.get('/avisos/:id/whatsapp', exigirPermissao('avisos.ver'), async (c) => {
-  const aviso = await c.env.DB.prepare(
-    'SELECT titulo, mensagem, link, telefone_destino FROM avisos WHERE id = ? AND destinatario_email = ?',
-  )
-    .bind(c.req.param('id'), c.get('usuario').email)
-    .first<{ titulo: string; mensagem: string; link: string; telefone_destino: string | null }>();
+  const u = c.get('usuario');
+  const aviso = u.atuando_como
+    ? await c.env.DB.prepare(
+        `SELECT a.titulo, a.mensagem, a.link, a.telefone_destino
+         FROM avisos a JOIN usuarios d ON d.email = a.destinatario_email
+         WHERE a.id = ? AND d.perfil = ?`,
+      )
+        .bind(c.req.param('id'), u.atuando_como)
+        .first<{ titulo: string; mensagem: string; link: string; telefone_destino: string | null }>()
+    : await c.env.DB.prepare(
+        'SELECT titulo, mensagem, link, telefone_destino FROM avisos WHERE id = ? AND destinatario_email = ?',
+      )
+        .bind(c.req.param('id'), u.email)
+        .first<{ titulo: string; mensagem: string; link: string; telefone_destino: string | null }>();
   if (!aviso) return c.json({ erro: 'aviso não encontrado' }, 404);
   // Número salvo no cadastro, com opção de trocar na hora do envio (?telefone=).
   const telefone = normalizarTelefone(c.req.query('telefone') ?? aviso.telefone_destino);
@@ -179,13 +214,16 @@ v1.get('/avisos/:id/whatsapp', exigirPermissao('avisos.ver'), async (c) => {
 const TABELAS_EXPORTAVEIS = [
   'usuarios', 'permissoes_usuario', 'pedidos_permissao', 'contadores',
   'fichas', 'historico', 'anexos', 'eventos', 'avisos', 'auditoria',
+  'solicitacoes_orcamento', 'links_cliente', 'sugestoes_cliente',
+  'arquivos_obra', 'orcamento_variantes', 'orcamento_revisoes', 'descontos_comerciais',
 ] as const;
 
 v1.get('/exportacao', exigirPermissao('exportar'), async (c) => {
   const dados: Record<string, unknown> = {};
   for (const t of TABELAS_EXPORTAVEIS) {
-    const { results } = await c.env.DB.prepare(`SELECT * FROM ${t}`).all();
-    dados[t] = results;
+    const { results } = await c.env.DB.prepare(`SELECT * FROM ${t}`).all<Record<string, unknown>>();
+    // Nunca exporta hash de token do cliente nem conteúdo simulado de teste.
+    dados[t] = results.map(({ token_hash: _th, conteudo_simulado: _cs, ...resto }) => resto);
   }
   await registrarAuditoria(c.env.DB, c.get('usuario'), 'exportacao.banco');
   return c.json({ gerado_em: new Date().toISOString(), tabelas: dados });

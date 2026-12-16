@@ -1,0 +1,481 @@
+import { Hono } from 'hono';
+import { registrarAuditoria } from './auditoria';
+import { registrarEvento } from './avisos';
+import { carregarFicha, solicitacaoDaFicha } from './obra-base';
+import type { Env, Usuario } from './types';
+import { exigirPermissao } from './v1';
+
+// Orçamento da E1: variantes lado a lado na mesma solicitação, revisões
+// congeladas (Rev. 00, 01, 02...), aprovação interna do diretor separada do
+// aceite do cliente, desconto como registro comercial sobre a revisão
+// aprovada e mudança de item gerando revisão nova. Estados e transições
+// são validados no servidor; a planilha completa só o engenheiro enxerga.
+
+type Ctx = { Bindings: Env; Variables: { usuario: Usuario } };
+
+export type StatusRevisao =
+  | 'rascunho'
+  | 'publicada'
+  | 'revisao_pedida'
+  | 'aprovada_interna'
+  | 'aceita_cliente';
+
+export type AcaoRevisao = 'editar' | 'publicar' | 'pedir_revisao' | 'aprovar_interna' | 'registrar_aceite' | 'desconto' | 'nova_revisao';
+
+/** Transições permitidas. Publicada, a revisão está congelada: não edita. */
+export function podeAcaoRevisao(status: string, acao: AcaoRevisao): { ok: true } | { ok: false; erro: string } {
+  const regras: Record<AcaoRevisao, StatusRevisao[]> = {
+    editar: ['rascunho'],
+    publicar: ['rascunho'],
+    pedir_revisao: ['publicada'],
+    aprovar_interna: ['publicada'],
+    // Aceite do cliente é registro à parte, depois da aprovação interna.
+    registrar_aceite: ['aprovada_interna'],
+    // Desconto só sobre revisão aprovada (interna ou já aceita).
+    desconto: ['aprovada_interna', 'aceita_cliente'],
+    // Mudança de item gera revisão nova a partir de qualquer revisão publicada.
+    nova_revisao: ['publicada', 'revisao_pedida', 'aprovada_interna', 'aceita_cliente'],
+  };
+  if ((regras[acao] as string[]).includes(status)) return { ok: true };
+  const rotulos: Record<AcaoRevisao, string> = {
+    editar: 'editar (revisão congelada: mudança gera revisão nova)',
+    publicar: 'publicar',
+    pedir_revisao: 'pedir revisão',
+    aprovar_interna: 'aprovar internamente',
+    registrar_aceite: 'registrar aceite do cliente (exige aprovação interna antes)',
+    desconto: 'registrar desconto (exige revisão aprovada)',
+    nova_revisao: 'gerar revisão nova',
+  };
+  return { ok: false, erro: `não dá para ${rotulos[acao]} com a revisão em "${status}"` };
+}
+
+export interface ResumoRevisao {
+  valor_centavos: number;
+  area_m2: number;
+  prazo_dias: number;
+  condicoes: string;
+  resumo: string;
+}
+
+/** Resumo que o diretor vê (a planilha completa fica só com o engenheiro). */
+export function validarResumo(corpo: unknown): ResumoRevisao | null {
+  if (!corpo || typeof corpo !== 'object') return null;
+  const b = corpo as Record<string, unknown>;
+  const valor = Number(b.valor_centavos ?? (b.valor != null ? Math.round(Number(b.valor) * 100) : NaN));
+  const area = Number(b.area_m2);
+  const prazo = Number(b.prazo_dias);
+  const resumo = String(b.resumo ?? '').trim().slice(0, 4000);
+  if (!Number.isInteger(valor) || valor <= 0) return null;
+  if (!Number.isFinite(area) || area <= 0 || area > 1_000_000) return null;
+  if (!Number.isInteger(prazo) || prazo <= 0 || prazo > 3650) return null;
+  if (!resumo) return null;
+  return {
+    valor_centavos: valor,
+    area_m2: area,
+    prazo_dias: prazo,
+    condicoes: String(b.condicoes ?? '').trim().slice(0, 2000),
+    resumo,
+  };
+}
+
+/** Desconto: registro comercial; devolve o valor final sem tocar na revisão. */
+export function calcularDesconto(
+  valorCentavos: number,
+  corpo: unknown,
+): { ok: true; tipo: 'percentual' | 'valor'; percentual: number | null; desconto_centavos: number; final_centavos: number } | { ok: false; erro: string } {
+  if (!corpo || typeof corpo !== 'object') return { ok: false, erro: 'informe o desconto' };
+  const b = corpo as Record<string, unknown>;
+  if (b.percentual != null && b.percentual !== '') {
+    const pct = Number(b.percentual);
+    if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) return { ok: false, erro: 'percentual entre 0 e 100' };
+    const desconto = Math.round((valorCentavos * pct) / 100);
+    return { ok: true, tipo: 'percentual', percentual: pct, desconto_centavos: desconto, final_centavos: valorCentavos - desconto };
+  }
+  const desconto = Number(b.valor_desconto_centavos ?? (b.valor_desconto != null ? Math.round(Number(b.valor_desconto) * 100) : NaN));
+  if (!Number.isInteger(desconto) || desconto <= 0 || desconto >= valorCentavos) {
+    return { ok: false, erro: 'valor do desconto deve ser positivo e menor que o valor da revisão' };
+  }
+  return { ok: true, tipo: 'valor', percentual: null, desconto_centavos: desconto, final_centavos: valorCentavos - desconto };
+}
+
+export const rotuloRevisao = (numero: number): string => `Rev. ${String(numero).padStart(2, '0')}`;
+
+/** Quem aprova internamente é o diretor (desenvolvedor atuando como diretor conta como diretor). */
+export const ehDiretor = (u: Pick<Usuario, 'perfil'>): boolean => u.perfil === 'diretor' || u.perfil === 'desenvolvedor';
+/** Quem elabora/publica é o engenheiro (ou o desenvolvedor na própria função). */
+export const ehEngenheiro = (u: Pick<Usuario, 'perfil'>): boolean => u.perfil === 'engenheiro' || u.perfil === 'desenvolvedor';
+
+interface RevisaoLinha {
+  id: string;
+  variante_id: string;
+  numero: number;
+  status: StatusRevisao;
+  valor_centavos: number | null;
+  area_m2: number | null;
+  prazo_dias: number | null;
+  condicoes: string;
+  resumo: string;
+  planilha_arquivo_id: string | null;
+  anteprojeto_arquivo_id: string | null;
+  [k: string]: unknown;
+}
+
+const carregarRevisao = (env: Env, id: string): Promise<RevisaoLinha | null> =>
+  env.DB.prepare('SELECT * FROM orcamento_revisoes WHERE id = ?').bind(id).first<RevisaoLinha>();
+
+async function contextoRevisao(env: Env, revisao: RevisaoLinha) {
+  const variante = await env.DB.prepare('SELECT * FROM orcamento_variantes WHERE id = ?')
+    .bind(revisao.variante_id)
+    .first<{ id: string; solicitacao_id: string; ficha_id: string; nome: string; status: string }>();
+  const ficha = variante ? await carregarFicha(env, variante.ficha_id) : null;
+  return { variante, ficha };
+}
+
+/** Esconde a referência da planilha de quem não pode vê-la (diretor inclusive). */
+function revisaoVisivel(u: Usuario, r: RevisaoLinha): Record<string, unknown> {
+  const { planilha_arquivo_id, ...resto } = r;
+  return {
+    ...resto,
+    rotulo: rotuloRevisao(r.numero),
+    planilha_arquivo_id: u.permissoes.includes('orcamento.planilha_ver') ? planilha_arquivo_id : null,
+    tem_planilha: !!planilha_arquivo_id,
+  };
+}
+
+async function sincronizarSolicitacao(env: Env, solicitacaoId: string, status: string): Promise<void> {
+  await env.DB.prepare('UPDATE solicitacoes_orcamento SET status = ?, atualizado_em = ? WHERE id = ?')
+    .bind(status, new Date().toISOString(), solicitacaoId)
+    .run();
+}
+
+export const orcamento = new Hono<Ctx>();
+
+// Variantes lado a lado + revisões + descontos, já filtrados por permissão.
+orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (c) => {
+  const u = c.get('usuario');
+  const ficha = await carregarFicha(c.env, c.req.param('fichaId'));
+  if (!ficha) return c.json({ erro: 'obra não encontrada' }, 404);
+  const solicitacao = await solicitacaoDaFicha(c.env, ficha.id);
+  if (!solicitacao) return c.json({ solicitacao: null, variantes: [] });
+  const { results: variantes } = await c.env.DB.prepare(
+    'SELECT * FROM orcamento_variantes WHERE solicitacao_id = ? ORDER BY criado_em',
+  )
+    .bind(solicitacao.id)
+    .all<{ id: string } & Record<string, unknown>>();
+  const saida = [];
+  for (const v of variantes) {
+    const { results: revisoes } = await c.env.DB.prepare(
+      'SELECT * FROM orcamento_revisoes WHERE variante_id = ? ORDER BY numero',
+    )
+      .bind(v.id)
+      .all<RevisaoLinha>();
+    const revisoesSaida = [];
+    for (const r of revisoes) {
+      const { results: descontos } = await c.env.DB.prepare(
+        'SELECT * FROM descontos_comerciais WHERE revisao_id = ? ORDER BY criado_em',
+      )
+        .bind(r.id)
+        .all();
+      revisoesSaida.push({ ...revisaoVisivel(u, r), descontos });
+    }
+    saida.push({ ...v, revisoes: revisoesSaida });
+  }
+  return c.json({ solicitacao, variantes: saida });
+});
+
+orcamento.post('/obras/:fichaId/orcamento/variantes', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  const ficha = await carregarFicha(c.env, c.req.param('fichaId'));
+  if (!ficha) return c.json({ erro: 'obra não encontrada' }, 404);
+  const solicitacao = await solicitacaoDaFicha(c.env, ficha.id);
+  if (!solicitacao) {
+    return c.json({ erro: 'envie a ficha primeiro: a variante vive dentro da solicitação de orçamento' }, 409);
+  }
+  if (solicitacao.status === 'aguardando_ciencia') {
+    return c.json({ erro: 'dê ciência da solicitação antes de elaborar o orçamento' }, 409);
+  }
+  const corpo = (await c.req.json().catch(() => null)) as { nome?: unknown; descricao?: unknown } | null;
+  const nome = String(corpo?.nome ?? '').trim().slice(0, 120);
+  if (!nome) return c.json({ erro: 'dê um nome à variante (ex.: com baldrame)' }, 400);
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `INSERT INTO orcamento_variantes (id, solicitacao_id, ficha_id, nome, descricao, criado_por, criado_em, atualizado_em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(id, solicitacao.id, ficha.id, nome, String(corpo?.descricao ?? '').trim().slice(0, 1000), u.email, agora, agora)
+    .run();
+  return c.json({ id, nome, status: 'ativa' }, 201);
+});
+
+/** Nova revisão em rascunho (a primeira é a Rev. 00). */
+orcamento.post('/orcamento/variantes/:varianteId/revisoes', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  const variante = await c.env.DB.prepare('SELECT * FROM orcamento_variantes WHERE id = ?')
+    .bind(c.req.param('varianteId'))
+    .first<{ id: string; solicitacao_id: string; ficha_id: string; nome: string }>();
+  if (!variante) return c.json({ erro: 'variante não encontrada' }, 404);
+  const corpo = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const ultima = await c.env.DB.prepare(
+    'SELECT * FROM orcamento_revisoes WHERE variante_id = ? ORDER BY numero DESC LIMIT 1',
+  )
+    .bind(variante.id)
+    .first<RevisaoLinha>();
+  if (ultima?.status === 'rascunho') {
+    return c.json({ erro: `já existe ${rotuloRevisao(ultima.numero)} em rascunho: publique ou edite ela` }, 409);
+  }
+  const numero = ultima ? ultima.numero + 1 : 0;
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  // Rascunho novo parte do resumo anterior (mudança de item ajusta o que mudou).
+  await c.env.DB.prepare(
+    `INSERT INTO orcamento_revisoes (id, variante_id, numero, status, valor_centavos, area_m2, prazo_dias,
+       condicoes, resumo, mudanca_item, criado_por, criado_em, atualizado_em)
+     VALUES (?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      id, variante.id, numero,
+      ultima?.valor_centavos ?? null, ultima?.area_m2 ?? null, ultima?.prazo_dias ?? null,
+      ultima?.condicoes ?? '', ultima?.resumo ?? '',
+      String(corpo.mudanca_item ?? '').trim().slice(0, 1000) || null,
+      u.email, agora, agora,
+    )
+    .run();
+  return c.json({ id, numero, rotulo: rotuloRevisao(numero), status: 'rascunho' }, 201);
+});
+
+/** Editar só o rascunho; revisão publicada está congelada. */
+orcamento.put('/orcamento/revisoes/:id', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const revisao = await carregarRevisao(c.env, c.req.param('id'));
+  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  const pode = podeAcaoRevisao(revisao.status, 'editar');
+  if (!pode.ok) return c.json({ erro: pode.erro }, 409);
+  const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const resumo = validarResumo(corpo);
+  if (!resumo) return c.json({ erro: 'informe valor, área, prazo e resumo válidos' }, 400);
+  const planilhaId = corpo?.planilha_arquivo_id ? String(corpo.planilha_arquivo_id) : revisao.planilha_arquivo_id;
+  const anteprojetoId = corpo?.anteprojeto_arquivo_id ? String(corpo.anteprojeto_arquivo_id) : revisao.anteprojeto_arquivo_id;
+  for (const [arquivoId, tipo] of [[planilhaId, 'planilha_orcamento'], [anteprojetoId, 'anteprojeto']] as const) {
+    if (!arquivoId) continue;
+    const a = await c.env.DB.prepare(
+      'SELECT id FROM arquivos_obra WHERE id = ? AND tipo_documento = ? AND excluido_em IS NULL',
+    )
+      .bind(arquivoId, tipo)
+      .first();
+    if (!a) return c.json({ erro: `arquivo de ${tipo === 'planilha_orcamento' ? 'planilha' : 'anteprojeto'} não encontrado` }, 400);
+  }
+  await c.env.DB.prepare(
+    `UPDATE orcamento_revisoes SET valor_centavos = ?, area_m2 = ?, prazo_dias = ?, condicoes = ?,
+       resumo = ?, planilha_arquivo_id = ?, anteprojeto_arquivo_id = ?, atualizado_em = ?
+     WHERE id = ? AND status = 'rascunho'`,
+  )
+    .bind(resumo.valor_centavos, resumo.area_m2, resumo.prazo_dias, resumo.condicoes, resumo.resumo,
+      planilhaId, anteprojetoId, new Date().toISOString(), revisao.id)
+    .run();
+  return c.json({ ok: true, ...resumo });
+});
+
+/** Publicar congela a revisão com data e avisa o diretor. */
+orcamento.post('/orcamento/revisoes/:id/publicar', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  const revisao = await carregarRevisao(c.env, c.req.param('id'));
+  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  const pode = podeAcaoRevisao(revisao.status, 'publicar');
+  if (!pode.ok) return c.json({ erro: pode.erro }, 409);
+  if (!revisao.valor_centavos || !revisao.resumo.trim()) {
+    return c.json({ erro: 'complete valor, área, prazo e resumo antes de publicar' }, 422);
+  }
+  if (!revisao.planilha_arquivo_id || !revisao.anteprojeto_arquivo_id) {
+    return c.json({ erro: 'suba a planilha (privada, só sua) e o anteprojeto antes de publicar' }, 422);
+  }
+  const { variante, ficha } = await contextoRevisao(c.env, revisao);
+  const agora = new Date().toISOString();
+  const r = await c.env.DB.prepare(
+    `UPDATE orcamento_revisoes SET status = 'publicada', publicada_por = ?, publicada_em = ?, atualizado_em = ?
+     WHERE id = ? AND status = 'rascunho'`,
+  )
+    .bind(u.email, agora, agora, revisao.id)
+    .run();
+  if (r.meta.changes === 0) return c.json({ erro: 'revisão já publicada' }, 409);
+  if (variante) await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'aguardando_aprovacao');
+  await registrarEvento(c.env.DB, u, {
+    tipo: 'orcamento.revisao_publicada', entidade: 'ficha', entidadeId: ficha?.id ?? revisao.id,
+    titulo: `Orçamento ${rotuloRevisao(revisao.numero)} publicado`,
+    mensagem: `${u.nome} publicou a ${rotuloRevisao(revisao.numero)} da variante "${variante?.nome ?? ''}"${ficha?.codigo ? ` da obra ${ficha.codigo}` : ''}. Aprove internamente ou peça revisão com motivo.`,
+    link: ficha ? `/#obra/${ficha.id}/orcamento` : '/#lista',
+    destinatarios: ['diretor'],
+  });
+  return c.json({ ok: true, status: 'publicada', rotulo: rotuloRevisao(revisao.numero), publicada_em: agora });
+});
+
+/** Diretor pede revisão com motivo; a publicada continua congelada. */
+orcamento.post('/orcamento/revisoes/:id/pedir-revisao', exigirPermissao('orcamento.aprovar_interno'), async (c) => {
+  const u = c.get('usuario');
+  if (!ehDiretor(u)) return c.json({ erro: 'quem pede revisão é o diretor' }, 403);
+  const revisao = await carregarRevisao(c.env, c.req.param('id'));
+  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  const pode = podeAcaoRevisao(revisao.status, 'pedir_revisao');
+  if (!pode.ok) return c.json({ erro: pode.erro }, 409);
+  const corpo = (await c.req.json().catch(() => null)) as { motivo?: unknown } | null;
+  const motivo = String(corpo?.motivo ?? '').trim().slice(0, 2000);
+  if (!motivo) return c.json({ erro: 'informe o motivo do pedido de revisão' }, 400);
+  const { variante, ficha } = await contextoRevisao(c.env, revisao);
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `UPDATE orcamento_revisoes SET status = 'revisao_pedida', motivo_revisao = ?,
+       revisao_pedida_por = ?, revisao_pedida_em = ?, atualizado_em = ? WHERE id = ? AND status = 'publicada'`,
+  )
+    .bind(motivo, u.email, agora, agora, revisao.id)
+    .run();
+  if (variante) await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'revisao_pedida');
+  await registrarEvento(c.env.DB, u, {
+    tipo: 'orcamento.revisao_pedida', entidade: 'ficha', entidadeId: ficha?.id ?? revisao.id,
+    titulo: `Revisão pedida na ${rotuloRevisao(revisao.numero)}`,
+    mensagem: `${u.nome} pediu revisão${ficha?.codigo ? ` da obra ${ficha.codigo}` : ''}: ${motivo}`,
+    link: ficha ? `/#obra/${ficha.id}/orcamento` : '/#lista',
+    destinatarios: ['engenheiro'],
+  });
+  return c.json({ ok: true, status: 'revisao_pedida', motivo });
+});
+
+/** Aprovação interna do diretor: aprova UMA variante; as demais ficam registradas. */
+orcamento.post('/orcamento/revisoes/:id/aprovar-interna', exigirPermissao('orcamento.aprovar_interno'), async (c) => {
+  const u = c.get('usuario');
+  if (u.ator_tipo === 'agente') return c.json({ erro: 'confirmação humana necessária para aprovar' }, 403);
+  if (!ehDiretor(u)) return c.json({ erro: 'quem aprova internamente é o diretor' }, 403);
+  const revisao = await carregarRevisao(c.env, c.req.param('id'));
+  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  const pode = podeAcaoRevisao(revisao.status, 'aprovar_interna');
+  if (!pode.ok) return c.json({ erro: pode.erro }, 409);
+  const { variante, ficha } = await contextoRevisao(c.env, revisao);
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `UPDATE orcamento_revisoes SET status = 'aprovada_interna', aprovada_interna_por = ?,
+       aprovada_interna_em = ?, atualizado_em = ? WHERE id = ? AND status = 'publicada'`,
+  )
+    .bind(u.email, agora, agora, revisao.id)
+    .run();
+  if (variante) {
+    await c.env.DB.prepare("UPDATE orcamento_variantes SET status = 'aprovada', atualizado_em = ? WHERE id = ?")
+      .bind(agora, variante.id).run();
+    await c.env.DB.prepare(
+      "UPDATE orcamento_variantes SET status = 'nao_escolhida', atualizado_em = ? WHERE solicitacao_id = ? AND id != ? AND status = 'ativa'",
+    )
+      .bind(agora, variante.solicitacao_id, variante.id).run();
+    await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'aprovada_interna');
+  }
+  await registrarEvento(c.env.DB, u, {
+    tipo: 'orcamento.aprovado_interno', entidade: 'ficha', entidadeId: ficha?.id ?? revisao.id,
+    titulo: 'Orçamento aprovado internamente',
+    mensagem: `${u.nome} aprovou a ${rotuloRevisao(revisao.numero)} da variante "${variante?.nome ?? ''}"${ficha?.codigo ? ` da obra ${ficha.codigo}` : ''}. Falta o aceite do cliente.`,
+    link: ficha ? `/#obra/${ficha.id}/orcamento` : '/#lista',
+    destinatarios: ['engenheiro', 'diretor'],
+  });
+  return c.json({ ok: true, status: 'aprovada_interna', aprovada_interna_em: agora });
+});
+
+/** Aceite do cliente: registro à parte, depois da aprovação interna. */
+orcamento.post('/orcamento/revisoes/:id/aceite-cliente', exigirPermissao('orcamento.aceite_registrar'), async (c) => {
+  const u = c.get('usuario');
+  if (u.ator_tipo === 'agente') return c.json({ erro: 'confirmação humana necessária para registrar aceite' }, 403);
+  const revisao = await carregarRevisao(c.env, c.req.param('id'));
+  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  const pode = podeAcaoRevisao(revisao.status, 'registrar_aceite');
+  if (!pode.ok) return c.json({ erro: pode.erro }, 409);
+  const corpo = (await c.req.json().catch(() => ({}))) as { observacao?: unknown };
+  const { variante, ficha } = await contextoRevisao(c.env, revisao);
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `UPDATE orcamento_revisoes SET status = 'aceita_cliente', aceite_cliente_por = ?,
+       aceite_cliente_em = ?, aceite_cliente_obs = ?, atualizado_em = ?
+     WHERE id = ? AND status = 'aprovada_interna'`,
+  )
+    .bind(u.email, agora, String(corpo.observacao ?? '').trim().slice(0, 1000) || null, agora, revisao.id)
+    .run();
+  if (variante) await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'aceita_cliente');
+  await registrarEvento(c.env.DB, u, {
+    tipo: 'orcamento.aceite_cliente', entidade: 'ficha', entidadeId: ficha?.id ?? revisao.id,
+    titulo: 'Cliente aceitou o orçamento',
+    mensagem: `Aceite do cliente registrado por ${u.nome}${ficha?.codigo ? ` na obra ${ficha.codigo}` : ''} (${rotuloRevisao(revisao.numero)}, variante "${variante?.nome ?? ''}").`,
+    link: ficha ? `/#obra/${ficha.id}/orcamento` : '/#lista',
+    destinatarios: ['diretor', 'engenheiro'],
+  });
+  return c.json({ ok: true, status: 'aceita_cliente', aceite_cliente_em: agora });
+});
+
+/** Desconto: registro comercial sobre a revisão aprovada, sem gerar revisão. */
+orcamento.post('/orcamento/revisoes/:id/desconto', exigirPermissao('orcamento.desconto'), async (c) => {
+  const u = c.get('usuario');
+  if (u.ator_tipo === 'agente') return c.json({ erro: 'confirmação humana necessária para desconto' }, 403);
+  const revisao = await carregarRevisao(c.env, c.req.param('id'));
+  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  const pode = podeAcaoRevisao(revisao.status, 'desconto');
+  if (!pode.ok) return c.json({ erro: pode.erro }, 409);
+  const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const calculo = calcularDesconto(revisao.valor_centavos ?? 0, corpo);
+  if (!calculo.ok) return c.json({ erro: calculo.erro }, 400);
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `INSERT INTO descontos_comerciais (id, revisao_id, tipo, percentual, valor_desconto_centavos,
+       valor_final_centavos, motivo, registrado_por, criado_em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(id, revisao.id, calculo.tipo, calculo.percentual, calculo.desconto_centavos,
+      calculo.final_centavos, String(corpo?.motivo ?? '').trim().slice(0, 1000), u.email, agora)
+    .run();
+  const { ficha } = await contextoRevisao(c.env, revisao);
+  await registrarAuditoria(c.env.DB, u, 'orcamento.desconto', 'orcamento_revisao', revisao.id, calculo);
+  await registrarEvento(c.env.DB, u, {
+    tipo: 'orcamento.desconto', entidade: 'ficha', entidadeId: ficha?.id ?? revisao.id,
+    titulo: 'Desconto registrado',
+    mensagem: `${u.nome} registrou desconto na ${rotuloRevisao(revisao.numero)}${ficha?.codigo ? ` da obra ${ficha.codigo}` : ''}. A revisão continua a mesma; desconto é registro comercial.`,
+    link: ficha ? `/#obra/${ficha.id}/orcamento` : '/#lista',
+    destinatarios: ['diretor', 'engenheiro'],
+  });
+  return c.json({ id, ...calculo, revisao_status: revisao.status }, 201);
+});
+
+/** Mudança de item (acréscimo/decréscimo): gera a revisão seguinte em rascunho. */
+orcamento.post('/orcamento/revisoes/:id/nova-revisao', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  const revisao = await carregarRevisao(c.env, c.req.param('id'));
+  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  const pode = podeAcaoRevisao(revisao.status, 'nova_revisao');
+  if (!pode.ok) return c.json({ erro: pode.erro }, 409);
+  const corpo = (await c.req.json().catch(() => null)) as { mudanca_item?: unknown } | null;
+  const mudanca = String(corpo?.mudanca_item ?? '').trim().slice(0, 1000);
+  if (!mudanca) return c.json({ erro: 'descreva a mudança de item que gera a revisão nova' }, 400);
+  const rascunho = await c.env.DB.prepare(
+    "SELECT id, numero FROM orcamento_revisoes WHERE variante_id = ? AND status = 'rascunho' LIMIT 1",
+  )
+    .bind(revisao.variante_id)
+    .first<{ id: string; numero: number }>();
+  if (rascunho) return c.json({ erro: `já existe ${rotuloRevisao(rascunho.numero)} em rascunho` }, 409);
+  const numero = revisao.numero + 1;
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `INSERT INTO orcamento_revisoes (id, variante_id, numero, status, valor_centavos, area_m2, prazo_dias,
+       condicoes, resumo, mudanca_item, criado_por, criado_em, atualizado_em)
+     VALUES (?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(id, revisao.variante_id, numero, revisao.valor_centavos, revisao.area_m2, revisao.prazo_dias,
+      revisao.condicoes, revisao.resumo, mudanca, u.email, agora, agora)
+    .run();
+  const { variante, ficha } = await contextoRevisao(c.env, revisao);
+  if (variante) {
+    // Item mudou depois de aprovado: volta ao ciclo de aprovação.
+    await c.env.DB.prepare("UPDATE orcamento_variantes SET status = 'ativa', atualizado_em = ? WHERE id = ? AND status = 'aprovada'")
+      .bind(agora, variante.id).run();
+    await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'em_elaboracao');
+  }
+  await registrarEvento(c.env.DB, u, {
+    tipo: 'orcamento.nova_revisao', entidade: 'ficha', entidadeId: ficha?.id ?? revisao.id,
+    titulo: `${rotuloRevisao(numero)} em elaboração`,
+    mensagem: `Mudança de item gerou a ${rotuloRevisao(numero)}${ficha?.codigo ? ` da obra ${ficha.codigo}` : ''}: ${mudanca}`,
+    link: ficha ? `/#obra/${ficha.id}/orcamento` : '/#lista',
+    destinatarios: ['diretor', 'engenheiro'],
+  });
+  return c.json({ id, numero, rotulo: rotuloRevisao(numero), status: 'rascunho' }, 201);
+});

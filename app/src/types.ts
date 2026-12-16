@@ -26,5 +26,7 @@ export interface Env {
   GOOGLE_REDIRECT_URI: string;
   GOOGLE_CLIENT_SECRET: string; // segredo do Worker
   ENC_KEY: string; // segredo do Worker: 32 bytes em base64
-  DEV_EMAIL?: string; // só em .dev.vars, nunca em produção
+  DEV_EMAIL?: string; // só em .dev.vars / ambiente de teste, nunca em produção
+  AMBIENTE_TESTE?: string; // '1' só no Worker de teste (sem dados reais)
+  ARQUIVOS_SIMULADOS?: string; // '1' só no teste sem Drive: arquivo fica no D1 de teste
 }
