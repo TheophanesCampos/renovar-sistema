@@ -176,9 +176,9 @@ Todas as cotas em mm, Z absoluto (piso = 0).
 | `frente.apoio`, `fundo.apoio` (`tesoura` ou `viga...`) | pilares, tesouras e vigas | lido; frente = primeiro eixo, fundo = último |
 | `oitao.pilaresIntermediarios` | sapatas, pilares, vigas | lido; com viga só vale 1 |
 | `platibanda` (booleano) | pilares, alturas | lido; **global**: vale para todos os lados ao mesmo tempo |
-| `oitao.recuoViga` (0,15) | posição da viga | **ainda não lido**: o script usa 75 mm fixo; fórmula do centro a partir do eixo = recuo − profundidade do pilar/2 + largura da viga/2 |
-| `cobertura.inclinacaoPct` (20) | inclinação da viga | **ainda não lido**: o script usa 0,2 fixo |
-| `profundidadeBasePilar` (1,75) | cota da base | **ainda não lido**: constante −1750 |
+| `oitao.recuoViga` (0,15) | posição da viga | lido pelo plugin: centro a partir do eixo = recuo − 150 + 75 (75 mm com 0,15) |
+| `cobertura.inclinacaoPct` (20) | inclinação da viga | lido pelo plugin; apoios 725/704,6/770 foram medidos para 20%, outro valor gera aviso |
+| `profundidadeBasePilar` (1,75) | cota da base | lido pelo plugin (−1750 com 1,75) |
 | `platibanda` por lado (`frente.platibanda`, `fundo.platibanda`) | pilares | **necessário se um lado tem platibanda e o outro não** (como na referência ADEVANIA); hoje só existe o global |
 | `cobertura.espacamentoMaxTercas` (1,85) | terças (etapa 5) | ainda não usado |
 
@@ -197,3 +197,7 @@ Todas as cotas em mm, Z absoluto (piso = 0).
 ### Correções de 16/12/2026 (tarde) **[D]**
 - A viga inclinada nasce na face do pilar de ponta (y = 175) e morre na face do pilar de oitão (y = 4850 no gabarito); `Horizontal` = largura/2 − 175 − 150. Para o banzo superior seguir na mesma linha do da tesoura, o deslocamento na cobertura é 704,6 (706 a 7 mm da face). Com isso o nível PLATIBANDA do gabarito dá 7800, igual à referência.
 - A platibanda de **todo** pilar com platibanda (de tesoura ou de ponta) morre no nível PLATIBANDA: `Altura Platibanda` = nível PLATIBANDA − (cobertura + deslocamento superior).
+
+### Etapa 4 aprovada e no botão Galpão (16/12/2026) **[R]**
+- Aprovada pelo usuário com as correções de nível, viga e platibanda. O botão **Galpão** agora roda, num grupo de transação: níveis, eixos, família SAPATA RETA, sapatas, pilares, tesouras e vigas inclinadas. Compilado; falta instalar com o Revit fechado e testar o botão em cópia limpa do template.
+- Limites do plugin: viga inclinada só com 1 pilar intermediário; platibanda global; a simulação de tesouras só roda depois dos pilares (o resumo antes de confirmar só informa a contagem).
