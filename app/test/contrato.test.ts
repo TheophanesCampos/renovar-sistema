@@ -100,11 +100,45 @@ describe('contrato solicitação ↔ plugin Revit', () => {
     expect((saida.cliente as Record<string, unknown>).telefone).toBeNull();
   });
 
-  it('vãos derivados somam o comprimento em módulos de até ~7 m', () => {
-    for (const comprimento of [35, 40, 30, 12, 7]) {
+  it('exportação v1.1: caimento, afastamentos, seções e fundação; sem obsGerador', () => {
+    const saida = montarExportacao(
+      {
+        id: 'f3', codigo: '2026-022',
+        dados: {
+          cliente: { nome: 'Assimétrico' },
+          obra: { cidade: 'Eunápolis', afastamentos: { frente: 5, fundo: 3, esquerda: 2, direita: null } },
+          galpao: { largura: 12, comprimento: 36, peDireito: 6, telhado: { aguas: 1, caimentoUmaAgua: 'direita_para_esquerda', telha: 'galvanizada' } },
+          lados: {
+            esquerda: { platibanda: true, divisa: true },
+            direita: { platibanda: false, divisa: false, portoes: [{ qtd: 1, largura: 5, altura: 5, posicao: 18 }] },
+          },
+          tecnico: {
+            vaosPorticos: [7.2, 7.2, 7.2, 7.2, 7.2],
+            secoesPilares: { lateral: { largura: 0.3, profundidade: 0.35 } },
+            fundacao: { tipo: 'sapata', solo: { tipo: 'argiloso', resistenciaAdmissivelKpa: 150 }, sapata: { largura: 1.5, comprimento: 1.6, altura: 0.45 }, caliceAltura: 1.1 },
+          },
+        },
+      },
+      null, { variante: null, revisao: null },
+    );
+    expect(errosDe(saida)).toEqual([]);
+    expect(saida.versao).toBe('1.1');
+    const galpao = saida.galpao as Record<string, Record<string, unknown>>;
+    expect(galpao.telhado.caimentoUmaAgua).toBe('direita_para_esquerda');
+    const obra = saida.obra as Record<string, Record<string, unknown>>;
+    expect(obra.afastamentos).toEqual({ frente: 5, fundo: 3, esquerda: 2, direita: null });
+    const tecnico = saida.tecnico as Record<string, any>;
+    expect(tecnico.cobertura.caimentoUmaAgua).toBe('direita_para_esquerda');
+    expect(tecnico.secoesPilares.lateral).toEqual({ largura: 0.3, profundidade: 0.35 });
+    expect(tecnico.fundacao.solo.tipo).toBe('argiloso');
+    expect('obsGerador' in tecnico).toBe(false);
+  });
+
+  it('vãos derivados somam o comprimento em módulos de até 7,20 m', () => {
+    for (const comprimento of [35, 40, 36, 30, 14.4, 12, 7.2]) {
       const vaos = vaosDerivados(comprimento);
       expect(Math.abs(vaos.reduce((a, b) => a + b, 0) - comprimento)).toBeLessThanOrEqual(0.02);
-      expect(Math.max(...vaos)).toBeLessThanOrEqual(7.01);
+      expect(Math.max(...vaos)).toBeLessThanOrEqual(7.21);
     }
   });
 });

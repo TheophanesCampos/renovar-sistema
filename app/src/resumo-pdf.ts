@@ -64,14 +64,36 @@ const ESTILOS: Record<string, Estilo> = {
   'd-txt': { fill: '#14202B', fonte: 12 },
   'd-lar': { fill: '#5B6470' },
   'd-laje': { fill: '#B8BFBA', stroke: '#14202B', largura: 1.2 },
-  'd-viga-mz': { fill: '#F04E0A', stroke: '#14202B', largura: 1 },
-  'd-sec-apoio': { fill: '#F04E0A', stroke: '#14202B', largura: 1, tracejado: [3, 2] },
+  'd-viga-mz': { fill: '#D8B36A', stroke: '#14202B', largura: 1 },
+  'd-sec-apoio': { fill: '#D8B36A', stroke: '#14202B', largura: 1, tracejado: [3, 2] },
   'd-sec-fech': { fill: '#F7E4D9', stroke: '#B8121B', largura: 1.2, tracejado: [3, 2] },
   'd-sec-borda': { fill: '#E8ECEE', stroke: '#55626E', largura: 1.2, tracejado: [3, 2] },
   'd-sec-bald': { fill: '#DCE0DD', stroke: '#14202B', largura: 1.2, tracejado: [3, 2] },
   'd-plat': { fill: '#F7E4D9', stroke: '#B8121B', largura: 1.2 },
   'd-vento': { fill: 'none', stroke: '#B8121B', largura: 2 },
   'd-ponta': { fill: '#B8121B' },
+  'd-titulo': { fill: '#14202B', fonte: 15 },
+  'd-cota-vermelha': { fill: 'none', stroke: '#D71920', largura: 1 },
+  'd-txt-vermelho': { fill: '#D71920' },
+  'd-solo': { fill: '#F1EDE4', stroke: 'none' },
+  'd-terreno-linha': { fill: 'none', stroke: '#14202B', largura: 1.6 },
+  'd-baldrame': { fill: '#C9CFCB', stroke: '#14202B', largura: 1.2 },
+  'd-terca': { fill: 'none', stroke: '#3B4652', largura: 1.6 },
+  'd-terca-corte': { fill: '#14202B', stroke: '#14202B', largura: 1 },
+  'd-vt-planta': { fill: '#8E979E', stroke: '#14202B', largura: 0.8 },
+  'd-baldrame-planta': { fill: 'none', stroke: '#6E777F', largura: 5 },
+  'd-contorno': { fill: 'none', stroke: '#14202B', largura: 1.6, tracejado: [5, 3] },
+  'd-sapata-planta': { fill: '#C9CFCB', stroke: '#14202B', largura: 1 },
+  'd-sapata-linha': { fill: 'none', stroke: '#55626E', largura: 0.8 },
+  'd-rua': { fill: '#E3E7EB', stroke: '#9AA39D', largura: 1 },
+  'd-piso': { fill: '#EEF1F3', stroke: 'none' },
+  'd-mez-planta': { fill: '#F6E3B8', stroke: '#B7791F', largura: 1 },
+  'd-divisa': { fill: 'none', stroke: '#B8121B', largura: 3 },
+  'd-calha': { fill: 'none', stroke: '#2B7BB9', largura: 2 },
+  'd-beiral': { fill: 'none', stroke: '#55626E', largura: 1.2, tracejado: [5, 3] },
+  'd-portao': { fill: '#D8DEE5', stroke: '#14202B', largura: 1 },
+  'd-nivel-circulo': { fill: '#FFFFFF', stroke: '#14202B', largura: 1 },
+  'd-nivel-azul': { fill: '#1E9BE0', stroke: 'none' },
 };
 const rgbDe = (hex: string): [number, number, number] => {
   const h = hex.replace('#', '');
@@ -299,7 +321,8 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
     ['Observações', txt(d.observacoes).slice(0, 110)],
   ];
 
-  const ops: string[] = [];
+  let ops: string[] = [];
+  const paginas: string[][] = [];
   const f1 = (n: number) => n.toFixed(1);
   const texto = (x: number, y: number, tamanho: number, fonte: 'F1' | 'F2', s: string) =>
     ops.push(`BT /${fonte} ${tamanho} Tf ${f1(x)} ${f1(y)} Td (${escPdf(s)}) Tj ET`);
@@ -325,15 +348,17 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
     texto(x + 14, y + h - 24, 13, 'F2', titulo);
   };
 
-  // Cabeçalho Renovar
-  cor(GRAFITE, false);
-  retangulo(0, 782, 595, 60, true);
-  desenharSvgNoPdf(ops, LOGO_RENOVAR_SVG, { x: 36, y: 784, w: 104, h: 56 }, texto, largTexto, true);
-  cor([1, 1, 1], false);
-  texto(152, 805, 14, 'F2', 'Resumo da solicitação de orçamento');
-  if (ficha.codigo) texto(553 - largTexto(ficha.codigo, 13, true), 812, 13, 'F2', ficha.codigo);
-  cor(VERMELHO, false);
-  retangulo(0, 776, 595, 6, true);
+  const cabecalho = () => {
+    cor(GRAFITE, false);
+    retangulo(0, 782, 595, 60, true);
+    desenharSvgNoPdf(ops, LOGO_RENOVAR_SVG, { x: 36, y: 784, w: 104, h: 56 }, texto, largTexto, true);
+    cor([1, 1, 1], false);
+    texto(152, 805, 14, 'F2', 'Resumo da solicitação de orçamento');
+    if (ficha.codigo) texto(553 - largTexto(ficha.codigo, 13, true), 812, 13, 'F2', ficha.codigo);
+    cor(VERMELHO, false);
+    retangulo(0, 776, 595, 6, true);
+  };
+  cabecalho();
 
   // Dados em duas colunas
   let y = 756;
@@ -354,17 +379,29 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   // Fonte única: resumoDaFicha + svgPlanta/svgPortico de desenho.js.
   const resumo = resumoDaFicha(d);
   const larguraUtil = 511;
-  const corteH = 224;
-  const plantaH = Math.max(150, fimDados - 12 - corteH - 8 - 154);
+  // Duas páginas para planta e corte em estilo de peças ficarem legíveis:
+  // página 1 dados + planta grande; página 2 corte grande + lados.
+  const plantaH = 424;
   const plantaY = fimDados - 12 - plantaH;
-  const corteY = plantaY - 8 - corteH;
-  painel(42, plantaY, larguraUtil, plantaH, 'Planta — prévia geométrica do galpão');
-  desenharSvgNoPdf(ops, svgPlanta(resumo), { x: 56, y: plantaY + 12, w: larguraUtil - 28, h: plantaH - 48 }, texto, largTexto);
-  painel(42, corteY, larguraUtil, corteH, 'Corte — prévia geométrica do galpão (viga pré-moldada maciça)');
-  desenharSvgNoPdf(ops, svgPortico(resumo), { x: 56, y: corteY + 12, w: larguraUtil - 28, h: corteH - 48 }, texto, largTexto);
+  painel(42, plantaY, larguraUtil, plantaH, 'Planta de locação / cobertura — esquema de peças');
+  desenharSvgNoPdf(ops, svgPlanta(resumo), { x: 50, y: plantaY + 10, w: larguraUtil - 16, h: plantaH - 46 }, texto, largTexto);
+  cor(GRAFITE, false);
+  texto(42, plantaY - 28, 11, 'F2', 'Leitura das peças');
+  cor(CINZA, false);
+  texto(42, plantaY - 46, 9.5, 'F1', 'P = pilar · S = sapata · V = viga de baldrame/contorno · VT = viga do pórtico · T = terça.');
+  texto(42, plantaY - 62, 9.5, 'F1', 'Eixos por letra ao longo do comprimento e por número na largura. Frente/rua à esquerda.');
+  texto(42, plantaY - 78, 9.5, 'F1', 'Peças esquemáticas da solicitação: seções, armação e fundação são dimensionadas no anteprojeto.');
+  texto(42, 34, 9, 'F1', 'Página 1 de 2 · Planta em estilo de peças: eixos, pilares, sapatas, vigas e terças.');
+  paginas.push(ops);
+  ops = [];
+  cabecalho();
+  const corteH = 424;
+  const corteY = 756 - corteH;
+  painel(42, corteY, larguraUtil, corteH, 'Corte do pórtico — esquema de peças');
+  desenharSvgNoPdf(ops, svgPortico(resumo), { x: 50, y: corteY + 10, w: larguraUtil - 16, h: corteH - 46 }, texto, largTexto);
 
   // Resumo dos lados
-  let sy = corteY - 26;
+  let sy = corteY - 28;
   cor(GRAFITE, false);
   texto(42, sy, 11, 'F2', 'Lados do galpão');
   sy -= 16;
@@ -395,19 +432,29 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
     sy -= 16;
   }
 
+  sy -= 12;
+  cor(GRAFITE, false);
+  texto(42, sy, 11, 'F2', 'Níveis e fundação');
+  sy -= 18;
   cor(CINZA, false);
+  texto(42, sy, 9.5, 'F1', 'Térreo no nível 0,00; sapata e cálice abaixo do térreo; início do console no pé-direito da ficha.');
+  sy -= 16;
+  texto(42, sy, 9.5, 'F1', 'Quando a profundidade da base não vem na ficha, o desenho mostra a fundação enterrada sem inventar cota.');
   texto(42, 30, 9, 'F1', 'Esquema ilustrativo a partir da ficha de solicitação. Não é projeto: medidas e estrutura são confirmadas pelo engenheiro.');
-  texto(42, 16, 9, 'F1', `Gerado em ${new Date().toLocaleDateString('pt-BR')} pelo Renovar Sistema.`);
+  texto(42, 16, 9, 'F1', `Página 2 de 2 · Gerado em ${new Date().toLocaleDateString('pt-BR')} pelo Renovar Sistema.`);
+  paginas.push(ops);
 
-  const conteudo = ops.join('\n');
+  const conteudos = paginas.map((pagina) => pagina.join('\n'));
   const objetos = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 2 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /ExtGState << /GS0 7 0 R >> >> /Contents 6 0 R >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
-    `<< /Length ${conteudo.length} >>\nstream\n${conteudo}\nendstream`,
+    `<< /Length ${conteudos[0].length} >>\nstream\n${conteudos[0]}\nendstream`,
     '<< /Type /ExtGState /ca 0.45 /CA 0.45 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /ExtGState << /GS0 7 0 R >> >> /Contents 9 0 R >>',
+    `<< /Length ${conteudos[1].length} >>\nstream\n${conteudos[1]}\nendstream`,
   ];
   let pdf = '%PDF-1.4\n';
   const offsets: number[] = [];
