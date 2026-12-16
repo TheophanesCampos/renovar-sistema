@@ -130,13 +130,31 @@ describe('cálculo do motor (regra pura)', () => {
       prazoDias: 90, pagamento: '30/60/90', condicoes: '',
     };
     const xlsx = Buffer.from(gerarPlanilhaValorXlsx(cab, r.itens)).toString('utf8');
-    expect(xlsx).toContain('PLANILHA ORÇAMENTÁRIA');
-    expect(xlsx).toContain('Cliente Exemplo');
-    expect(xlsx).not.toMatch(/faixa|composi|margem|tabela de pre/i);
+    // Fiel às planilhas dele: cabeçalho, medidas, resumo e bloco final.
+    for (const trecho of [
+      'PLANILHA ORÇAMENTÁRIA', 'CLIENTE: CLIENTE EXEMPLO', 'CPF/CNPJ:',
+      'CONTRATADO: RENOVAR PREMOLDADOS E CONSTRUÇÕES LTDA', 'LOCAL DA OBRA: EUNÁPOLIS/BA',
+      'MEDIDAS DO GALPÃO', 'Galpão pré-moldado térreo - h=6.00m',
+      'ÁREA DAS CONSTRUÇÕES', 'ÁREA DA COBERTURA', 'ESTRUTURA GERAL',
+      'Fundação em terreno com resistência igual ou superior a 2.0 kgf/cm²',
+      'VALOR TOTAL', 'RESUMO DOS VALORES', 'PREÇO TOTAL',
+      'Condições', 'Prazo de entrega: 90 DIAS', 'Pagamentos: 30/60/90',
+      'Validade do orçamento: 15 dias', 'Obrigações do contratante',
+      'Obrigações do contratado:', 'Considerações importantes:',
+      'No aguardo de um parecer favorável', 'Cordialmente,',
+      'Eunápolis/BA,  16 de dezembro de 2026',
+      'Rua Padre João Galberto, 365', 'renovarconstrutora@gmail.com', 'Aptos',
+    ]) expect(xlsx).toContain(trecho);
+    expect(xlsx).not.toMatch(/faixa|margem|tabela de pre/i);
     const pdf = Buffer.from(gerarPlanilhaValorPdf(cab, r.itens)).toString('latin1');
     expect(pdf.startsWith('%PDF-')).toBe(true);
-    expect(pdf).toContain('PLANILHA ORÇAMENTÁRIA');
-    expect(pdf).not.toMatch(/faixa|composi|margem/i);
+    for (const trecho of [
+      'PLANILHA ORÇAMENTÁRIA', 'CLIENTE: CLIENTE EXEMPLO', '16/12/2026',
+      'MEDIDAS DO GALPÃO', 'RESUMO DOS VALORES', 'PREÇO TOTAL',
+      'Obrigações do contratante', 'Considerações importantes:',
+      'Eunápolis/BA,  16 de dezembro de 2026',
+    ]) expect(pdf).toContain(trecho);
+    expect(pdf).not.toMatch(/faixa|margem/i);
   });
 });
 

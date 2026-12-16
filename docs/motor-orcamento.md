@@ -36,6 +36,17 @@ região/ano com faixa mínima/máxima e preço padrão; editar preço gera
 versão nova da tabela. O multiplicador comercial específico das planilhas
 antigas fica fora, por decisão dele. Frete continua embutido no preço.
 
+## Planilha com valor no estilo dele
+
+XLSX e PDF fiéis às planilhas `ORC-*.xlsx` dele: cabeçalho de impressão
+(endereço/fone/CNPJ/e-mail), título, CLIENTE/CONTRATADO/LOCAL DA
+OBRA/OBRA com data, quadro MEDIDAS DO GALPÃO, seções com VALOR TOTAL,
+RESUMO DOS VALORES numerado com PREÇO TOTAL e o bloco final inteiro
+(condições, obrigações do contratante/contratado, considerações,
+encerramento, assinatura e data por extenso). Aptos, cinza claro e
+bordas finas; sem faixa escura. A data é a da emissão/revisão (fixa, não
+`TODAY()`), para a revisão congelada não mudar de data ao reabrir.
+
 ## Rotas (API v1, só engenheiro)
 
 - `GET/POST /motor/tabelas`, `GET /motor/tabelas/:id`,
