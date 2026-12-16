@@ -152,3 +152,11 @@ Todas as cotas em mm, Z absoluto (piso = 0).
 - Script `scripts/anteprojeto/sapatas.cs` (revit-claude, branch `anteprojeto`): galpão do gabarito (10 x 35 m) = 14 cálices + 14 sapatas retas (12 nos pórticos, 2 no oitão em A e F, y = 5 m). Cálices em Z −1850 a −650, retas em −2300 a −1850, centros iguais aos eixos, S1 a S14 por fileira (de cima para baixo, esquerda para a direita) em Comentários do cálice, 0 avisos do Revit.
 - A `SAPATA RETA` não vem no template: o botão carrega de `FAMÍLIAS REVIT\SAPATA RETA.rfa` (OneDrive) se faltar.
 - Risco conhecido: o script de planta de locação (`planta-locacao-parte1.cs`) pareia cada pilar com a sapata mais próxima; com cálice e reta no mesmo ponto o pareamento fica ambíguo. Resolver na etapa de pranchas (a reta fica sem número).
+
+### Etapa 3 (pilares), feita em 16/12/2026 na cópia do template **[R]**
+- Script `scripts/anteprojeto/pilares.cs` (revit-claude, branch `anteprojeto`): um pilar sobre cada cálice, P# = S#. Galpão do gabarito = 14 pilares, 14 de 14 sobre o cálice de mesmo número, 0 avisos.
+- **Famílias (decisão de 16/12/2026):** pórtico com tesoura = `PILAR RETANGULAR TESOURA` 30x35 (com platibanda: `PILAR RETANGULAR TESOURA COM PLATIBANDA`); lado com viga inclinada (frente = primeiro eixo, fundo = último) e oitão intermediário 30x30 = `PILAR RETANGULAR` (com platibanda: `PILAR RETANFULAR PLATIBANDA`, grafia do template; `PILAR RETANGULAR PLATIBANDA` não existe). A ficha só tem `platibanda` global no JSON do galpão; aplica-se a todos os pilares.
+- **Cotas:** base −1750 (nível `01-PAV TERREO` com deslocamento −1750), topo do corpo 6000 (nível `02-PAV 02` com deslocamento +2300 = 6000 − 3700), `Comprimento` 7750. Alturas totais da caixa: tesoura 6950, tesoura com platibanda 8000, platibanda 7500, retangular 6000.
+- **Rotação:** o console sai para +Y local (balanço 350). Pilar no eixo 1 (y = 0) com rotação 0; no eixo 2 (y = largura) com rotação 180° (console para −Y, medido). Pilares sem console (oitão, lado com viga) ficam sem rotação.
+- Pendente de teste na tela: o botão **Galpão** agora cria eixos, sapatas e pilares num grupo de transação; instalar com o Revit fechado.
+
