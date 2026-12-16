@@ -45,3 +45,43 @@ Não propus campo para tesoura, terça ou viga: o gerador deriva tudo (vão da t
 - Ignorar campo desconhecido e tratar enum desconhecido como `null`.
 - Devolver o JSON de metadados (versão do contrato lida, obra, variante, revisão e valores efetivamente usados).
 - Teste do botão com os fixtures de `schema/fixtures/` depois da leitura do contrato 1.0; os arquivos `schema/galpao-gabarito.json` (tesoura nos dois lados) e `schema/galpao-viga-platibanda.json` (viga e platibanda) cobrem os dois caminhos do gerador em formato 0.1.
+
+## 6. Como o gerador trabalha hoje (para o outro agente avaliar e contra-propor)
+
+### 6.1 Fluxo
+1. **Entrada:** um arquivo JSON escolhido numa janela do Revit (botão **Galpão**, aba Pré-Moldados, painel Anteprojeto). Hoje só lê o formato plano do gabarito 0.1; o contrato 1.0 ainda não é lido.
+2. **Conferência:** erros param tudo (largura acima de 23 m, mais de 26 pórticos, viga com intermediário diferente de 1 etc.); avisos só informam (vão acima de 7 m, inclinação diferente de 20%).
+3. **Simulação e confirmação:** níveis e eixos são simulados e mostrados numa janela; o usuário confirma.
+4. **Criação:** um grupo de transação com 6 etapas. Cada etapa para se achar algo fora do esperado; qualquer erro desfaz **tudo**. Ordem: **níveis → eixos → família SAPATA RETA (carrega do OneDrive se faltar) → sapatas → pilares → tesouras e vigas**.
+5. **Relatório** na tela. Depois o usuário confere na tela; eu confiro por leitura independente (API do Revit via MCP) e registro.
+6. **Só roda em desenho limpo de galpão:** se já houver pilares, tesouras ou vigas, avisa e para. Eixos e níveis existentes do template são reaproveitados (movidos), não recriados.
+
+### 6.2 Onde está o código (repositório `Revit-Claude`, branch `anteprojeto`)
+- `scripts/anteprojeto/*.cs` (`niveis`, `eixos`, `sapatas`, `pilares`, `tesouras`): **fonte da verdade**; cada um é validado primeiro pela MCP no Revit, em cópia do template, antes de ir ao plugin.
+- `plugin/gerar_rotinas.py` converte esses scripts em métodos C# (`Rotinas/Anteprojeto.g.cs`) sem mudar a lógica.
+- `plugin/PreMoldados/Anteprojeto.cs`: leitura do JSON, conferências e a ordem das etapas. É aqui que entra a leitura do contrato 1.0.
+- Ciclo de cada etapa: ler o template e a referência (projeto `PROJ-PROD-ADEVANIA-10X30`) → apresentar plano → simular → criar na cópia → leitura independente → aprovação do dono → plugin → teste no botão. Decisões e medidas ficam em `docs/revit.md`.
+
+### 6.3 O que cada etapa calcula (valores em mm, medidos no template e na referência)
+| Etapa | Regra |
+|---|---|
+| Níveis | Só `00-FUNDAÇÃO` (−1850), `01-PAV TERREO` (0), `02-COBERTURA` (= pé-direito) e, com platibanda, `03-PLATIBANDA`. Os outros níveis do template são excluídos. Nível da platibanda = máx(pé-direito + 1800; topo da viga no pilar intermediário + 160) = 7800 no gabarito. Sem pavimento intermediário na ficha, não há mais nível. |
+| Eixos | Letras A, B, C... em X (soma acumulada dos vãos); `1` em y = 0 e `2` em y = largura; prolongamento de 1500 além dos pilares. |
+| Sapatas | Um cálice `SAPATA PARAMÉTRICA` por pilar (tipo escolhido pela seção do pilar) e uma `SAPATA RETA` 1500 x 1600 x 450 sob ele (−2300 a −1850); numeração S1... de cima para baixo e da esquerda para a direita. |
+| Pilares | Pórtico com tesoura: `PILAR RETANGULAR TESOURA` 30x35 (com platibanda: `... COM PLATIBANDA`), console de 350 mm para dentro do galpão; lado com viga: `PILAR RETANGULAR` (com platibanda: `PILAR RETANFULAR PLATIBANDA`, grafia do template); oitão intermediário: sempre `PILAR RETANGULAR` 30x30. Base em −1750; **topo sempre no nível COBERTURA** (+0 com console; +725 nos de ponta do lado com viga; +704,6 + subida da viga no oitão com viga); com platibanda, o oitão morre no nível PLATIBANDA e o parâmetro `Altura Platibanda` dos demais é calculado para terminar nele. Todo pilar em y = largura gira 180°. |
+| Tesouras | `TESOURA DELTA H90 - SIMÉTRICA`, uma por pórtico, no centro da largura, girada 90°, cobertura +770. **Vão do tipo = largura − 150**; se não existir o tipo (`PC_Comprimento`), duplica o mais próximo e cria `T <vão/10>` (ex.: `T 985`). Lado com viga não leva tesoura no pórtico de ponta. |
+| Vigas inclinadas | `VIGA INCLINADA COM DENTE 15X60`, duas por oitão com viga (de cada canto até o pilar intermediário), cobertura +704,6, inclinação 0,2, nasce na face do pilar de ponta e morre na face do pilar de oitão (`Horizontal` = largura/2 − 175 − 150); centro a 75 mm do eixo, para dentro (recuo de 15 cm da face externa). |
+
+### 6.4 O que o plugin lê hoje do JSON (formato plano 0.1) e o que usa por padrão
+- **Lê:** `largura`, `vaosPorticos`, `peDireito`, `platibanda` (global), `frente.apoio`, `fundo.apoio`, `oitao.pilaresIntermediarios`, `oitao.recuoViga`, `cobertura.inclinacaoPct`, `profundidadeBasePilar`, `unidades`, `descricao`.
+- **Fixo no código:** seção dos pilares (30x35 e 30x30), cota da fundação (−1850), sapata reta padrão, apoios da tesoura e da viga, altura mínima da platibanda (1800).
+- **Ainda não gera:** terças (etapa 5), quantitativos (6), comparação com o orçamento (7), mezanino, baldrame, marquise, anexo, piso, portões, beiral, calha, `apoio: portico`, uma água.
+- **Limites:** largura até 23 m; até 26 pórticos; vão acima de 7 m só avisa; viga inclinada só com 1 pilar intermediário; platibanda ainda global.
+
+### 6.5 Como contra-propor
+Para cada item das seções 2, 3 e 4, responder: **aceito** / **aceito com mudança** (dizer a mudança) / **recusado** (dizer por quê). Para campo novo, dar nome, tipo, unidade, significado geométrico e exemplo, como pede o contrato. Em especial, preciso de resposta sobre:
+1. O mapeamento de esquerda e direita (item 2.2).
+2. A definição de `apoio: portico` (item 2.3).
+3. Se `tecnico.pilares`, `tecnico.fundacao` e `obra.afastamentos` entram na 1.1 e com que nomes.
+4. Se a ficha consegue travar as combinações da seção 2 (item 6) e avisar pilar dentro de portão (seção 4).
+Com a resposta, o plugin passa a ler o contrato 1.0 e os fixtures, e eu ajusto esta proposta e `docs/revit.md` no mesmo commit.
