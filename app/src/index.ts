@@ -4,6 +4,7 @@ import { atuarComo, carregarAgente, carregarUsuario } from './autenticacao';
 import { registrarAuditoria } from './auditoria';
 import { driveRotas } from './drive-rotas';
 import { fichas } from './fichas';
+import { solicitacoes } from './solicitacoes';
 import type { Env, Usuario } from './types';
 import { v1 } from './v1';
 
@@ -63,6 +64,7 @@ app.get('/api/me', (c) => c.json(c.get('usuario')));
 // API versionada: a interface e o agente de IA usam a mesma porta.
 app.route('/api/v1', v1);
 app.route('/api/v1/fichas', fichas);
+app.route('/api/v1/solicitacoes', solicitacoes);
 app.route('/api/fichas', fichas);
 app.route('/api/drive', driveRotas);
 

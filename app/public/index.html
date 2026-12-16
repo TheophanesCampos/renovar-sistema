@@ -556,6 +556,15 @@ app.addEventListener('click',e=>{
       api('DELETE','/api/fichas/'+id).then(()=>{toast('Ficha excluída.');mostrarLista()}).catch(e=>toast(e.message))})}
   else if(act==='lista'){if(location.hash==='#lista')rota();else location.hash='#lista'}
   else if(act==='abrir')location.hash='#f/'+a.dataset.id;
+  else if(act==='solicitar'){
+    const cliente=$('#sol-cliente').value.trim();
+    if(!cliente){toast('Informe o cliente.');return}
+    api('POST','/api/v1/solicitacoes',{cliente,cidade:$('#sol-cidade').value.trim(),prazo_desejado:$('#sol-prazo').value||null,descricao:$('#sol-desc').value.trim()})
+      .then(()=>{toast('Solicitação registrada.');mostrarLista()}).catch(e=>toast(e.message))}
+  else if(act==='ciencia'){
+    const inp=document.getElementById('prazo-'+a.dataset.id);
+    api('POST','/api/v1/solicitacoes/'+a.dataset.id+'/ciencia',{prazo_combinado:inp?inp.value||null:null})
+      .then(()=>{toast('Ciência registrada: em elaboração.');mostrarLista()}).catch(e=>toast(e.message))}
   else if(act==='nova'){api('POST','/api/fichas').then(r=>{location.hash='#f/'+r.id}).catch(e=>toast(e.message))}
   else if(act==='recarregar')abrir(FICHA.id);
   else if(act==='baixar')baixar();
@@ -620,10 +629,31 @@ function devBar(){
   const opts=['','diretor','engenheiro','encarregado','vendedor','financeiro'].map(f=>
     `<option value="${f}"${f===atual?' selected':''}>${f?('atuar como '+FUNCAO_NOME[f]):'minha função (desenvolvedor)'}</option>`).join('');
   return `<div class="note" role="alert" style="margin:12px 0"><b>Modo desenvolvedor.</b> ${atual?('Você está atuando como <b>'+FUNCAO_NOME[atual]+'</b>; as alterações são reais e ficam registradas como suas.'):'Você pode atuar como outra função para testar.'} <select id="atuarcomo" aria-label="Atuar como outra função">${opts}</select></div>`}
+
+function solicBox(rows){
+  const podePedir=USER&&(USER.permissoes||[]).includes('orcamento.solicitar');
+  const podeCiencia=USER&&(USER.permissoes||[]).includes('orcamento.elaborar');
+  const rot={aguardando_ciencia:'Aguardando ciência',em_elaboracao:'Em elaboração',cancelada:'Cancelada'};
+  const lista=(rows||[]).map(r=>`<div class="card" style="margin:0 0 10px;padding:12px">
+    <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.cliente)}</b><span class="tag">${esc(rot[r.status]||r.status)}</span></div>
+    <div style="color:var(--muted)">${esc(r.cidade||'sem cidade')}${r.descricao?' · '+esc(r.descricao):''}</div>
+    <div style="color:var(--muted)">Prazo desejado: ${esc(r.prazo_desejado||'—')}${r.prazo_combinado?' · combinado: '+esc(r.prazo_combinado):''}${r.origem==='cadastro_manual'?' · obra em andamento'+(r.etapa_atual?' ('+esc(r.etapa_atual)+')':''):''}</div>
+    ${podeCiencia&&r.status==='aguardando_ciencia'?`<div style="margin-top:8px;display:flex;gap:8px;align-items:center"><input type="date" id="prazo-${esc(r.id)}" value="${esc(r.prazo_desejado||'')}" aria-label="Prazo combinado"><button type="button" class="btn pri" data-act="ciencia" data-id="${esc(r.id)}">Dar ciência e elaborar</button></div>`:''}
+  </div>`).join('');
+  return `<h1 style="margin-top:24px">Solicitações de orçamento</h1>
+  ${podePedir?`<div class="card" style="margin:0 0 14px;padding:12px">
+    <label>Cliente <input id="sol-cliente" type="text" autocomplete="off"></label>
+    <label>Cidade <input id="sol-cidade" type="text" autocomplete="off"></label>
+    <label>Prazo desejado <input id="sol-prazo" type="date"></label>
+    <label>Observações <input id="sol-desc" type="text" autocomplete="off"></label>
+    <button type="button" class="btn pri full" data-act="solicitar" style="margin-top:10px">Solicitar orçamento</button>
+  </div>`:''}
+  ${lista||'<p class="lead">Nenhuma solicitação ainda.</p>'}`}
+
 async function mostrarLista(){
   FICHA=null;S=def();
-  let rows=[],drv=null;
-  try{rows=(await api('GET','/api/fichas')).fichas;if(USER&&USER.perfil==='engenheiro')drv=await api('GET','/api/drive/status').catch(()=>null)}catch(e){
+  let rows=[],drv=null,solic=[];
+  try{rows=(await api('GET','/api/fichas')).fichas;solic=(await api('GET','/api/v1/solicitacoes').catch(()=>({solicitacoes:[]}))).solicitacoes;if(USER&&USER.perfil==='engenheiro')drv=await api('GET','/api/drive/status').catch(()=>null)}catch(e){
     $('#app').innerHTML=`<main class="wrap"><h1>Erro</h1><p class="lead">${esc(e.message)}</p></main>`;return}
   $('#app').innerHTML=`<header class="top"><div class="wrap"><div class="top-row"><img class="logo claro" src="/logo/renovar-logo-light.svg" alt="Renovar" width="109" height="58"><img class="logo escuro" src="/logo/renovar-logo-dark.svg" alt="Renovar" width="109" height="58"><span class="pill">${esc(USER?USER.nome:'')}</span></div></div></header>
   <main class="wrap">${devBar()}<h1>Minhas fichas</h1><p class="lead">${rows.length?'Toque numa ficha para continuar.':'Você ainda não tem fichas.'}</p>
@@ -631,7 +661,7 @@ async function mostrarLista(){
   <button type="button" class="btn pri full" data-act="nova" style="margin-bottom:16px">Nova ficha</button>
   ${rows.map(r=>`<div class="cardwrap" style="margin:0 0 14px"><button type="button" class="card" data-act="abrir" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block;margin:0">
     <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(r.cliente||'Sem nome')}</b><span class="tag">${esc(STAT[r.status]||r.status)}</span></div>
-    <div style="color:var(--muted);padding-bottom:10px">${esc(r.codigo||'sem número')} · ${esc(r.cidade||'sem cidade')} · ${esc(dataBR(r.atualizado_em))}</div></button><div style="text-align:right"><button type="button" class="link" data-act="excluir" data-id="${esc(r.id)}" data-nome="${esc(r.cliente||r.codigo||'esta ficha')}">Excluir</button></div></div>`).join('')}</main>`;
+    <div style="color:var(--muted);padding-bottom:10px">${esc(r.codigo||'sem número')} · ${esc(r.cidade||'sem cidade')} · ${esc(dataBR(r.atualizado_em))}</div></button><div style="text-align:right"><button type="button" class="link" data-act="excluir" data-id="${esc(r.id)}" data-nome="${esc(r.cliente||r.codigo||'esta ficha')}">Excluir</button></div></div>`).join('')}${solicBox(solic)}</main>`;
   window.scrollTo(0,0)}
 async function rota(){
   if(FICHA&&!CONFLITO)await gravar();
