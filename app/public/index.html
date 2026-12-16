@@ -274,6 +274,22 @@ body.view-mobile footer.nav{bottom:calc(64px + env(safe-area-inset-bottom))}
 .bottomnav button:disabled{opacity:.65;cursor:not-allowed}
 .bottomnav .soon{display:block;font-size:10px;font-weight:700}
 
+
+/* Barra do desenvolvedor: discreta, compacta, sem chamar atenção */
+.devbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:10px 0 0;padding:6px 10px;
+ background:transparent;border:1px dashed #d5dbe2;border-radius:10px;color:var(--muted);
+ font-size:12px;line-height:1.3}
+.devbar-tag{font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:11px;color:#98a2ad}
+.devbar select{width:auto;max-width:230px;min-height:28px;height:28px;padding:2px 24px 2px 8px;
+ border:1px solid #d5dbe2;border-radius:8px;background:#fff;font-size:12.5px;color:var(--muted)}
+.devbar select:focus{border-color:#b9c3cb;outline:2px solid #eef1f4}
+.devbar .devtools{display:flex;align-items:center;gap:2px;margin:0;padding:2px;
+ background:#eceff3;border-radius:8px}
+.devbar .devbtn{border:0;background:transparent;color:var(--muted);font:600 12px var(--f-body);
+ padding:4px 9px;border-radius:6px;cursor:pointer;min-height:24px}
+.devbar .devbtn.on{background:#fff;color:var(--grafite);box-shadow:0 1px 2px rgba(35,39,46,.12)}
+.devbar-warn{color:#8a6d1c;font-weight:600}
+@media (max-width:520px){.devbar select{max-width:100%;flex:1 1 180px}}
 </style>
 </head>
 <body>
@@ -743,9 +759,8 @@ function devBar(){
   const opts=['','diretor','engenheiro','encarregado','vendedor','financeiro'].map(f=>
     `<option value="${f}"${f===atual?' selected':''}>${f?('atuar como '+FUNCAO_NOME[f]):'minha função (desenvolvedor)'}</option>`).join('');
   const vm=localStorage.getItem('viewMode')||'auto';
-  const vbtn=(v,l)=>`<button type="button" class="btn sm${vm===v?' on':''}" data-act="view" data-view="${v}" aria-pressed="${vm===v}">${l}</button>`;
-  return `<div class="note" role="alert" style="margin:12px 0"><b>Modo desenvolvedor.</b> ${atual?('Você está atuando como <b>'+FUNCAO_NOME[atual]+'</b>; as alterações são reais e ficam registradas como suas.'):'Você pode atuar como outra função para testar.'} <select id="atuarcomo" aria-label="Atuar como outra função">${opts}</select>
-  <div class="devtools"><span><b>Visualização:</b></span>${vbtn('auto','Automática')}${vbtn('mobile','Celular')}${vbtn('desktop','Computador')}</div></div>`}
+  const vbtn=(v,l)=>`<button type="button" class="devbtn${vm===v?' on':''}" data-act="view" data-view="${v}" aria-pressed="${vm===v}">${l}</button>`;
+  return `<div class="devbar"><span class="devbar-tag" title="Modo desenvolvedor">Dev</span><select id="atuarcomo" aria-label="Atuar como outra função">${opts}</select><div class="devtools" role="group" aria-label="Visualização">${vbtn('auto','Automática')}${vbtn('mobile','Celular')}${vbtn('desktop','Computador')}</div>${atual?('<span class="devbar-warn">atuando como '+FUNCAO_NOME[atual]+' · alterações reais, registradas como suas</span>'):''}</div>`}
 function aplicarView(){
   const vm=localStorage.getItem('viewMode')||'auto';
   document.body.classList.toggle('view-mobile',vm==='mobile');
