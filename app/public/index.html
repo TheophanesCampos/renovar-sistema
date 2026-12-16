@@ -1130,7 +1130,7 @@ async function abaVisao(){
     const r=await api('GET','/api/v1/obras/'+OBRA+'/sugestoes').catch(()=>({sugestoes:[],valores_atuais:{},rotulos:{}}));
     const pendentes=r.sugestoes.filter(s=>s.status!=='revisada');
     html+=`<div class="card"><h2>Sugestões do cliente</h2>`+(pendentes.length?pendentes.map(s=>
-      `<p class="hint">Recebida em ${esc(dataBR(s.criado_em))}. Aceite ou recuse campo a campo:</p>`+
+      `<div class="sol-row" style="justify-content:space-between;align-items:center"><p class="hint" style="margin:0">Recebida em ${esc(dataBR(s.criado_em))}. Aceite tudo ou revise campo a campo:</p>${Object.keys(s.campos).some(campo=>!s.decisoes[campo])?`<button type="button" class="btn sm pri" data-act="sugestao-tudo" data-id="${esc(s.id)}">Aceitar tudo</button>`:''}</div>`+
       Object.keys(s.campos).map(campo=>{
         const decisao=s.decisoes[campo];
         return `<div class="kv" style="align-items:center"><span><b>${esc(r.rotulos[campo]||campo)}</b><br>
@@ -1323,6 +1323,10 @@ app.addEventListener('click',async e=>{
     else if(act==='sugestao'){
       await api('POST','/api/v1/sugestoes/'+a.dataset.id+'/campos/'+a.dataset.campo,{decisao:a.dataset.decisao});
       toast(a.dataset.decisao==='aceitar'?'Campo aceito e aplicado à ficha.':'Campo recusado.');recarregarObra()}
+    else if(act==='sugestao-tudo'){
+      ask('Aceitar todas as sugestões pendentes do cliente e aplicar à ficha?','Aceitar tudo',async()=>{
+        const r=await api('POST','/api/v1/sugestoes/'+a.dataset.id+'/aceitar-tudo',{});
+        toast((r.aceitos?r.aceitos.length:0)+' campo(s) aceito(s) e aplicado(s) à ficha.');recarregarObra()})}
     else if(act==='nova-variante'){
       const nome=val('variante-nome');if(!nome){toast('Dê um nome à variante.');return}
       await api('POST','/api/v1/obras/'+OBRA+'/orcamento/variantes',{nome});toast('Variante criada.');recarregarObra()}

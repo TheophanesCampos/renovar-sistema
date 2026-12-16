@@ -232,6 +232,31 @@ describe('E1 de ponta a ponta (Worker + migrações reais)', () => {
     expect(ficha.corpo.dados.galpao.peDireito).toBe(6); // recusado não entrou
   });
 
+  it('aceitar tudo aplica os campos pendentes de uma vez e registra', async () => {
+    const semPermissao = await chamar('POST', `/api/v1/sugestoes/${sugestaoId}/aceitar-tudo`, {}, 'encarregado');
+    expect(semPermissao.status).toBe(403);
+
+    const tudo = await chamar('POST', `/api/v1/sugestoes/${sugestaoId}/aceitar-tudo`, {}, 'engenheiro');
+    expect(tudo.status).toBe(200);
+    expect(tudo.corpo.status).toBe('revisada');
+    expect(tudo.corpo.aceitos).toEqual(
+      expect.arrayContaining(['contato', 'email', 'tamanho_terreno', 'tamanho_galpao', 'observacoes']),
+    );
+    expect(tudo.corpo.aceitos).not.toContain('nome'); // já revisado antes
+    expect(tudo.corpo.aceitos).not.toContain('pe_direito'); // recusado antes, não volta
+
+    const ficha = await chamar('GET', `/api/fichas/${fichaId}`, undefined, 'engenheiro');
+    expect(ficha.corpo.dados.cliente.telefone).toBe('(73) 91111-1111');
+    expect(ficha.corpo.dados.cliente.email).toBe('cliente@exemplo.com');
+    expect(ficha.corpo.dados.galpao.peDireito).toBe(6); // recusado continua fora
+
+    const lista = await chamar('GET', `/api/v1/obras/${fichaId}/sugestoes`, undefined, 'engenheiro');
+    expect(lista.corpo.sugestoes[0].status).toBe('revisada');
+
+    const deNovo = await chamar('POST', `/api/v1/sugestoes/${sugestaoId}/aceitar-tudo`, {}, 'engenheiro');
+    expect(deNovo.status).toBe(409);
+  });
+
   it('link cancelado e expirado respondem 410 na página e no envio', async () => {
     const link = await chamar('POST', `/api/v1/obras/${fichaId}/links-cliente`, { validade_dias: 1 }, 'engenheiro');
     const token = link.corpo.url.split('/cliente/')[1];

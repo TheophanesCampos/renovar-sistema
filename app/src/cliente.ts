@@ -245,6 +245,48 @@ linksCliente.post('/sugestoes/:id/campos/:campo', exigirPermissao('cliente.suges
   return c.json({ ok: true, campo, decisao: corpo.decisao, status: completa ? 'revisada' : 'parcial' });
 });
 
+/** Aceitar tudo: aplica de uma vez todos os campos ainda pendentes. */
+linksCliente.post('/sugestoes/:id/aceitar-tudo', exigirPermissao('cliente.sugestao_revisar'), async (c) => {
+  const u = c.get('usuario');
+  const sug = await c.env.DB.prepare('SELECT * FROM sugestoes_cliente WHERE id = ?')
+    .bind(c.req.param('id'))
+    .first<{ id: string; ficha_id: string; campos: string; decisoes: string; status: string }>();
+  if (!sug) return c.json({ erro: 'sugestão não encontrada' }, 404);
+  const campos = JSON.parse(sug.campos) as Partial<Record<CampoCliente, string>>;
+  const decisoes = JSON.parse(sug.decisoes) as Record<string, unknown>;
+  const pendentes = (Object.keys(campos) as CampoCliente[]).filter(
+    (campo) => ehCampoCliente(campo) && !(campo in decisoes),
+  );
+  if (!pendentes.length) return c.json({ erro: 'nenhum campo pendente nesta sugestão' }, 409);
+
+  const ficha = await carregarFicha(c.env, sug.ficha_id);
+  if (!ficha) return c.json({ erro: 'obra não encontrada' }, 404);
+  const agora = new Date().toISOString();
+  let dados = dadosDaFicha(ficha);
+  let clienteNome = ficha.cliente;
+  for (const campo of pendentes) {
+    const aplicado = aplicarCampoAceito(dados, campo, campos[campo] as string);
+    dados = aplicado.dados;
+    if (campo === 'nome') clienteNome = (campos.nome as string).slice(0, 200);
+    decisoes[campo] = { decisao: 'aceitar', por: u.email, em: agora, valor_anterior: aplicado.valorAnterior };
+  }
+  const completa = Object.keys(campos).every((k) => k in decisoes);
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'UPDATE fichas SET dados = ?, cliente = ?, versao = versao + 1, atualizado_em = ? WHERE id = ?',
+    ).bind(JSON.stringify(dados), clienteNome, agora, ficha.id),
+    c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)').bind(
+      ficha.id, u.email, agora,
+      `aceitou todas as sugestões do cliente: ${pendentes.map((campo) => CAMPOS_CLIENTE[campo].rotulo).join(', ')}`,
+    ),
+    c.env.DB.prepare('UPDATE sugestoes_cliente SET decisoes = ?, status = ?, revisado_em = ? WHERE id = ?').bind(
+      JSON.stringify(decisoes), completa ? 'revisada' : 'parcial', completa ? agora : null, sug.id,
+    ),
+  ]);
+  await registrarAuditoria(c.env.DB, u, 'cliente.sugestao_aceita_tudo', 'sugestao_cliente', sug.id, { campos: pendentes });
+  return c.json({ ok: true, aceitos: pendentes, status: completa ? 'revisada' : 'parcial' });
+});
+
 // ---------- página pública do cliente (sem login) ----------
 export const clientePublico = new Hono<{ Bindings: Env }>();
 
