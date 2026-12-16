@@ -1316,6 +1316,7 @@ async function abaOrcamento(){
         ${rev.anteprojeto_arquivo_id?' Anteprojeto enviado.':' Sem anteprojeto ainda.'}</div>
         ${rev.aprovada_interna_em?`<div class="hint">Aprovação interna em ${esc(dataBR(rev.aprovada_interna_em))}.</div>`:''}
         ${rev.aceite_cliente_em?`<div class="hint">Aceite do cliente registrado em ${esc(dataBR(rev.aceite_cliente_em))}${rev.aceite_cliente_obs?': '+esc(rev.aceite_cliente_obs):''}.</div>`:''}
+        <div class="sol-row" style="margin-top:8px"><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="xlsx">Planilha com valor (XLSX)</button><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="pdf">Planilha com valor (PDF)</button></div>
         ${(rev.descontos||[]).map(d=>`<div class="hint">Desconto registrado: ${brl(d.valor_desconto_centavos)}${d.percentual?' ('+esc(String(d.percentual).replace('.',','))+'%)':''} → final <b>${brl(d.valor_final_centavos)}</b>${d.motivo?' · '+esc(d.motivo):''}</div>`).join('')}`;
       if(rev.status==='rascunho'&&engenheiro){
         b+=`<div class="form-rev" data-rev="${esc(rev.id)}">
@@ -1356,7 +1357,81 @@ async function abaOrcamento(){
     }
     return corpo+'</div>';
   }).join('')+'</div>';
+  html+=await motorCardHTML();
   return html;
+}
+
+// Motor interno de orçamento (só engenheiro): tabela, quantitativos e
+// cálculo. Diretor/cliente/encarregado não veem este cartão nem a API.
+const podeMotor=()=>USER&&(USER.perfil==='engenheiro'||USER.perfil==='desenvolvedor')&&temPerm('orcamento.motor');
+const reaisParaCentavos=v=>{const n=parseNum(v);return n==null?0:Math.round(n*100)};
+async function motorCardHTML(){
+  if(!podeMotor())return '';
+  let tabelas=[],quants=[],orcs=[];
+  try{
+    tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
+    quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
+    orcs=(await api('GET','/api/v1/obras/'+OBRA+'/motor/orcamentos')).orcamentos||[];
+  }catch(e){return `<div class="card"><h2>Motor de orçamento (interno)</h2><p class="lead">${esc(e.message)}</p></div>`}
+  const ativa=tabelas.find(t=>t.status==='ativa');
+  let precos=[];
+  if(ativa){try{precos=(await api('GET','/api/v1/motor/tabelas/'+ativa.id)).precos||[]}catch(e){}}
+  let h=`<div class="card"><h2>Motor de orçamento (interno, só você)</h2>
+  <p class="hint" style="margin:0 0 10px">Tabela, composições e memória ficam só com você. O diretor recebe a planilha com valor e o resumo da revisão. Pé-direito = início do console; esquerda = de quem olha da rua; pórtico até 7,20 m.</p>
+  <div class="sol-row"><input type="text" id="motor-tab-nome" placeholder="Nome da tabela (ex.: Padrão Eunápolis)" aria-label="Nome da tabela">
+  <input type="text" id="motor-tab-regiao" placeholder="Região" aria-label="Região" style="max-width:150px">
+  <button type="button" class="btn" data-act="motor-criar-tabela">Criar tabela</button></div>`;
+  if(ativa){
+    h+=`<h3 style="margin:14px 0 6px">${esc(ativa.nome)} · ${esc(ativa.regiao||'sem região')} · ${esc(ativa.ano)} · versão ${esc(ativa.versao)}</h3>
+    <p class="hint">Faixa mínima/máxima e preço padrão em R$ por unidade. Salvar gera versão nova; a antiga fica registrada.</p>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
+    <tr><th style="text-align:left">Item</th><th>Un</th><th>Mínimo</th><th>Máximo</th><th>Padrão</th></tr>
+    ${precos.map(p=>`<tr><td>${esc(p.descricao)}</td><td>${esc(p.unidade)}</td>
+      <td><input type="text" inputmode="decimal" id="mp-min-${esc(p.codigo)}" value="${p.preco_min_centavos?esc(String(p.preco_min_centavos/100).replace('.',',')):''}" style="width:90px"></td>
+      <td><input type="text" inputmode="decimal" id="mp-max-${esc(p.codigo)}" value="${p.preco_max_centavos?esc(String(p.preco_max_centavos/100).replace('.',',')):''}" style="width:90px"></td>
+      <td><input type="text" inputmode="decimal" id="mp-padrao-${esc(p.codigo)}" value="${p.preco_padrao_centavos?esc(String(p.preco_padrao_centavos/100).replace('.',',')):''}" style="width:90px"></td></tr>`).join('')}
+    </table></div>
+    <button type="button" class="btn pri" data-act="motor-salvar-precos" data-id="${esc(ativa.id)}" style="margin-top:8px">Salvar preços (nova versão)</button>`;
+  }
+  h+=`<h3 style="margin:16px 0 6px">Quantitativos do anteprojeto</h3>
+  <p class="hint">Cole o JSON de quantitativos do plugin Revit (obra/variante/revisão, áreas, peças) ou preencha as áreas à mão. Conferência com a ficha só avisa.</p>
+  <label class="mini">JSON do Revit<textarea id="motor-quant-json" rows="4" placeholder='{"identificacao":{"obraCodigo":"..."},"areas":{"projecao_m2":800,"cobertura_m2":840},"comprimentos":{"calha_m":40},"pecas":[],"itens":[]}'></textarea></label>
+  <div class="sol-row">
+    <input type="text" inputmode="decimal" id="motor-area-proj" placeholder="Projeção m²" aria-label="Área de projeção">
+    <input type="text" inputmode="decimal" id="motor-area-cob" placeholder="Cobertura m²" aria-label="Área de cobertura">
+    <input type="text" inputmode="decimal" id="motor-calha" placeholder="Calha m" aria-label="Calha em metros">
+  </div>
+  <div class="sol-row"><button type="button" class="btn" data-act="motor-importar-quant">Importar JSON do Revit</button>
+  <button type="button" class="btn" data-act="motor-quant-manual">Salvar quantitativo manual</button></div>
+  ${quants.length?`<p class="hint">Último quantitativo: ${esc(quants[0].origem)} em ${esc(dataBR(quants[0].criado_em))}${quants[0].avisos&&quants[0].avisos.length?' · avisos: '+esc(quants[0].avisos.join(' ')):''}</p>`:''}
+  <h3 style="margin:16px 0 6px">Calcular</h3>
+  <div class="sol-row">
+    <input type="text" inputmode="numeric" id="motor-prazo" placeholder="Prazo (dias)" aria-label="Prazo em dias" style="max-width:140px">
+    <input type="text" id="motor-pagamento" placeholder="Pagamento (ex.: 30/60/90)" aria-label="Pagamento">
+    <input type="text" inputmode="numeric" id="motor-validade" placeholder="Validade dias" value="15" aria-label="Validade em dias" style="max-width:130px">
+  </div>
+  <label class="mini">Itens manuais/verba (secador, obras civis) — JSON opcional<textarea id="motor-itens-manuais" rows="2" placeholder='[{"descricao":"Obras civis do secador","unidade":"vb","quantidade":1,"preco":50000}]'></textarea></label>
+  <button type="button" class="btn pri full" data-act="motor-calcular" ${ativa&&quants.length?'':'disabled'}>Calcular orçamento</button>
+  ${!ativa||!quants.length?'<p class="hint">Crie a tabela e salve um quantitativo para calcular.</p>':''}`;
+  for(const o of orcs.slice(0,3)){
+    h+=`<div class="revisao" style="margin-top:12px"><b>Cálculo ${esc(dataBR(o.criado_em))}</b> <span class="tag">${esc(o.status)}</span>
+    <div class="kv"><span>Total</span><span>${brl(o.total_centavos)}</span></div>
+    ${(o.itens||[]).map(i=>`<div class="kv"><span>${esc(i.descricao)} · ${esc(String(i.quantidade).replace('.',','))} ${esc(i.unidade)}</span><span>${brl(i.total_centavos)}</span></div>`).join('')}
+    ${(o.avisos||[]).length?`<div class="hint">Avisos: ${esc(o.avisos.join(' '))}</div>`:''}
+    <div class="sol-row" style="margin-top:8px">
+      <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="xlsx">Planilha com valor (XLSX)</button>
+      <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="pdf">Planilha com valor (PDF)</button>
+      <button type="button" class="btn sm pri" data-act="motor-aplicar" data-id="${esc(o.id)}">Aplicar na revisão em rascunho</button>
+    </div></div>`;
+  }
+  return h+'</div>';
+}
+async function baixarMotor(url,nome){
+  const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();
+  const r=await fetch(url,{headers:h,credentials:'same-origin'});
+  if(!r.ok){let j=null;try{j=await r.json()}catch(e){}throw new Error((j&&j.erro)||'Não foi possível baixar.')}
+  const blob=await r.blob();const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
 
 async function abaArquivos(){
@@ -1495,6 +1570,47 @@ app.addEventListener('click',async e=>{
       const mudanca=val('mudanca-'+a.dataset.id);if(!mudanca){toast('Descreva a mudança de item.');return}
       const r=await api('POST','/api/v1/orcamento/revisoes/'+a.dataset.id+'/nova-revisao',{mudanca_item:mudanca});
       toast(r.rotulo+' criada em rascunho.');recarregarObra()}
+    else if(act==='planilha-valor'){await baixarMotor('/api/v1/orcamento/revisoes/'+a.dataset.id+'/planilha-valor.'+a.dataset.tipo,'planilha-valor.'+a.dataset.tipo)}
+    else if(act==='motor-baixar'){await baixarMotor('/api/v1/motor/orcamentos/'+a.dataset.id+'/planilha.'+a.dataset.tipo,'planilha-valor.'+a.dataset.tipo)}
+    else if(act==='motor-criar-tabela'){
+      const nome=val('motor-tab-nome');if(!nome){toast('Dê um nome à tabela.');return}
+      await api('POST','/api/v1/motor/tabelas',{nome,regiao:val('motor-tab-regiao')});
+      toast('Tabela criada. Preencha os preços.');recarregarObra()}
+    else if(act==='motor-salvar-precos'){
+      const codigos=[...document.querySelectorAll('[id^="mp-padrao-"]')].map(el=>el.id.slice(10));
+      const precos=codigos.map(codigo=>({codigo,
+        preco_min_centavos:reaisParaCentavos(val('mp-min-'+codigo)),
+        preco_max_centavos:reaisParaCentavos(val('mp-max-'+codigo)),
+        preco_padrao_centavos:reaisParaCentavos(val('mp-padrao-'+codigo))}));
+      const r=await api('PUT','/api/v1/motor/tabelas/'+a.dataset.id+'/precos',{precos});
+      toast('Preços salvos na versão '+r.versao+' da tabela.');recarregarObra()}
+    else if(act==='motor-importar-quant'){
+      let q=null;try{q=JSON.parse(val('motor-quant-json'))}catch(e){toast('JSON inválido. Cole o JSON de quantitativos do plugin.');return}
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'revit',quantitativos:q});
+      toast('Quantitativos importados.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
+    else if(act==='motor-quant-manual'){
+      const q={areas:{projecao_m2:parseNum(val('motor-area-proj')),cobertura_m2:parseNum(val('motor-area-cob'))},
+        comprimentos:{calha_m:parseNum(val('motor-calha'))},pecas:[],itens:[]};
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'manual',quantitativos:q});
+      toast('Quantitativo manual salvo.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
+    else if(act==='motor-calcular'){
+      const tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
+      const ativa=tabelas.find(t=>t.status==='ativa');
+      const quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
+      let manuais=[];const txtManuais=val('motor-itens-manuais');
+      if(txtManuais){try{manuais=JSON.parse(txtManuais)}catch(e){toast('Itens manuais: JSON inválido.');return}}
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/calcular',{
+        tabela_id:ativa&&ativa.id,quantitativo_id:quants[0]&&quants[0].id,
+        prazo_dias:parseNum(val('motor-prazo')),pagamento:val('motor-pagamento'),
+        validade_dias:parseNum(val('motor-validade'))||15,itens_manuais:manuais});
+      toast('Orçamento calculado: '+brl(r.total_centavos)+(r.completo?'':' (faltam preços — veja os avisos)'));recarregarObra()}
+    else if(act==='motor-aplicar'){
+      const orc=await api('GET','/api/v1/obras/'+OBRA+'/orcamento');
+      let rascunho=null;
+      for(const v of orc.variantes||[])for(const rev of v.revisoes||[])if(rev.status==='rascunho')rascunho=rev;
+      if(!rascunho){toast('Crie uma variante e a Rev. em rascunho antes de aplicar.');return}
+      const r=await api('POST','/api/v1/motor/orcamentos/'+a.dataset.id+'/aplicar-revisao',{revisao_id:rascunho.id});
+      toast('Aplicado na '+r.rotulo+': '+brl(r.total_centavos)+'. Confira e publique.');recarregarObra()}
     else if(act==='enviar-arquivo'){
       const input=document.getElementById('arq-file');
       if(!input||!input.files[0]){toast('Escolha o arquivo.');return}

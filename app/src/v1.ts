@@ -210,7 +210,10 @@ v1.get('/avisos/:id/whatsapp', exigirPermissao('avisos.ver'), async (c) => {
 });
 
 // Exportação protegida por permissão. Nunca exporta segredo: o refresh token
-// do Drive e os hashes das chaves de serviço ficam de fora.
+// do Drive e os hashes das chaves de serviço ficam de fora. As tabelas do
+// motor interno de orçamento (motor_*) também ficam de fora de propósito:
+// tabela/composições/memória são ferramenta do engenheiro, e o diretor tem
+// a permissão 'exportar'.
 const TABELAS_EXPORTAVEIS = [
   'usuarios', 'permissoes_usuario', 'pedidos_permissao', 'contadores',
   'fichas', 'historico', 'anexos', 'eventos', 'avisos', 'auditoria',

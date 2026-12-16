@@ -8,6 +8,7 @@ import { driveRotas } from './drive-rotas';
 import { fichas } from './fichas';
 import { contrato } from './contrato';
 import { obras } from './obras';
+import { motor, planilhaValor } from './motor';
 import { orcamento } from './orcamento';
 import { solicitacoes } from './solicitacoes';
 import type { Env, Usuario } from './types';
@@ -87,6 +88,8 @@ app.route('/api/v1', contrato);
 app.route('/api/v1', linksCliente);
 app.route('/api/v1', arquivos);
 app.route('/api/v1', orcamento);
+app.route('/api/v1', motor);
+app.route('/api/v1', planilhaValor);
 app.route('/api/fichas', fichas);
 app.route('/api/drive', driveRotas);
 

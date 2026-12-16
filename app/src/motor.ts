@@ -1,0 +1,418 @@
+import { Hono, type MiddlewareHandler } from 'hono';
+import { registrarAuditoria } from './auditoria';
+import {
+  calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor, itensPublicos,
+  MODELO_PRECOS, resumoPublico, validarQuantitativos,
+  type ItemCalculado, type ItemQuantitativo, type PrecoTabela, type Quantitativos,
+} from './motor-calculo';
+import { gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx, type CabecalhoPlanilha } from './motor-planilha';
+import { carregarFicha, dadosDaFicha } from './obra-base';
+import { rotuloRevisao } from './orcamento';
+import type { Env, Usuario } from './types';
+
+// Motor interno de orçamento: ferramenta do engenheiro (Theophanes).
+// Fronteira dura: diretor, cliente, encarregado, vendedor, financeiro e o
+// agente de IA NUNCA veem tabela, faixas, composições, custos ou memória.
+// Não basta a permissão: a função também é conferida, para administrador
+// não se conceder acesso pelo painel. Diretor só recebe a planilha com
+// valor/resumo da revisão, pelas rotas públicas do orçamento.
+
+type Ctx = { Bindings: Env; Variables: { usuario: Usuario } };
+
+export const podeUsarMotor = (u: Usuario): boolean =>
+  u.ator_tipo === 'usuario'
+  && (u.perfil === 'engenheiro' || u.perfil === 'desenvolvedor')
+  && u.permissoes.includes('orcamento.motor');
+
+const exigirMotor: MiddlewareHandler<Ctx> = async (c, next) => {
+  if (!podeUsarMotor(c.get('usuario'))) {
+    return c.json({ erro: 'motor de orçamento é ferramenta interna do engenheiro', permissao: 'orcamento.motor' }, 403);
+  }
+  await next();
+};
+
+export const motor = new Hono<Ctx>();
+motor.use('/motor/*', exigirMotor);
+motor.use('/obras/:fichaId/motor/*', exigirMotor);
+
+// ---------- Tabela de preços interna versionada ----------
+interface TabelaLinha {
+  id: string; nome: string; regiao: string; ano: number; versao: number;
+  status: string; criado_por: string; criado_em: string;
+}
+
+async function precosDaTabela(env: Env, tabelaId: string): Promise<PrecoTabela[]> {
+  const { results } = await env.DB.prepare(
+    'SELECT codigo, descricao, secao, unidade, preco_min_centavos, preco_max_centavos, preco_padrao_centavos, ordem FROM motor_precos WHERE tabela_id = ? ORDER BY ordem',
+  ).bind(tabelaId).all<PrecoTabela>();
+  return results;
+}
+
+motor.get('/motor/tabelas', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    'SELECT * FROM motor_tabelas_preco ORDER BY ano DESC, versao DESC, criado_em DESC LIMIT 100',
+  ).all<TabelaLinha>();
+  return c.json({ tabelas: results });
+});
+
+motor.post('/motor/tabelas', async (c) => {
+  const u = c.get('usuario');
+  const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const nome = String(corpo?.nome ?? '').trim().slice(0, 120);
+  const regiao = String(corpo?.regiao ?? '').trim().slice(0, 80);
+  const ano = Number(corpo?.ano ?? new Date().getFullYear());
+  if (!nome || !Number.isInteger(ano) || ano < 2020 || ano > 2100) {
+    return c.json({ erro: 'informe nome e ano da tabela (ex.: Padrão Eunápolis 2026)' }, 400);
+  }
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    'INSERT INTO motor_tabelas_preco (id, nome, regiao, ano, versao, status, criado_por, criado_em) VALUES (?, ?, ?, ?, 1, ?, ?, ?)',
+  ).bind(id, nome, regiao, ano, 'ativa', u.email, agora).run();
+  for (const modelo of MODELO_PRECOS) {
+    await c.env.DB.prepare(
+      `INSERT INTO motor_precos (id, tabela_id, codigo, descricao, secao, unidade,
+         preco_min_centavos, preco_max_centavos, preco_padrao_centavos, ordem)
+       VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?)`,
+    ).bind(crypto.randomUUID(), id, modelo.codigo, modelo.descricao, modelo.secao, modelo.unidade, modelo.ordem).run();
+  }
+  await registrarAuditoria(c.env.DB, u, 'motor.tabela_criada', 'motor_tabela', id, { nome, regiao, ano });
+  return c.json({ id, nome, regiao, ano, versao: 1, precos: await precosDaTabela(c.env, id) }, 201);
+});
+
+motor.get('/motor/tabelas/:id', async (c) => {
+  const tabela = await c.env.DB.prepare('SELECT * FROM motor_tabelas_preco WHERE id = ?')
+    .bind(c.req.param('id')).first<TabelaLinha>();
+  if (!tabela) return c.json({ erro: 'tabela não encontrada' }, 404);
+  return c.json({ tabela, precos: await precosDaTabela(c.env, tabela.id) });
+});
+
+/** Editar preço gera VERSÃO NOVA da tabela; a antiga fica para rastrear
+ * qual tabela precificou cada orçamento. */
+motor.put('/motor/tabelas/:id/precos', async (c) => {
+  const u = c.get('usuario');
+  const tabela = await c.env.DB.prepare('SELECT * FROM motor_tabelas_preco WHERE id = ?')
+    .bind(c.req.param('id')).first<TabelaLinha>();
+  if (!tabela) return c.json({ erro: 'tabela não encontrada' }, 404);
+  const corpo = (await c.req.json().catch(() => null)) as { precos?: unknown } | null;
+  if (!Array.isArray(corpo?.precos)) return c.json({ erro: 'informe os preços' }, 400);
+  const atuais = new Map((await precosDaTabela(c.env, tabela.id)).map((p) => [p.codigo, p]));
+  const centavos = (v: unknown): number | null => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 0 && n <= 100_000_000 ? n : null;
+  };
+  const novos: PrecoTabela[] = [];
+  for (const bruto of corpo.precos.slice(0, 200)) {
+    const b = (bruto ?? {}) as Record<string, unknown>;
+    const base = atuais.get(String(b.codigo ?? ''));
+    if (!base) continue;
+    const min = centavos(b.preco_min_centavos ?? base.preco_min_centavos);
+    const max = centavos(b.preco_max_centavos ?? base.preco_max_centavos);
+    const padrao = centavos(b.preco_padrao_centavos ?? base.preco_padrao_centavos);
+    if (min == null || max == null || padrao == null) return c.json({ erro: `preço inválido em ${base.codigo}` }, 400);
+    if (max > 0 && min > max) return c.json({ erro: `faixa invertida em ${base.codigo}` }, 400);
+    novos.push({
+      ...base,
+      descricao: String(b.descricao ?? base.descricao).trim().slice(0, 200) || base.descricao,
+      preco_min_centavos: min, preco_max_centavos: max, preco_padrao_centavos: padrao,
+    });
+  }
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    'INSERT INTO motor_tabelas_preco (id, nome, regiao, ano, versao, status, criado_por, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).bind(id, tabela.nome, tabela.regiao, tabela.ano, tabela.versao + 1, 'ativa', u.email, agora).run();
+  for (const p of novos.length ? novos : [...atuais.values()]) {
+    await c.env.DB.prepare(
+      `INSERT INTO motor_precos (id, tabela_id, codigo, descricao, secao, unidade,
+         preco_min_centavos, preco_max_centavos, preco_padrao_centavos, ordem)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(crypto.randomUUID(), id, p.codigo, p.descricao, p.secao, p.unidade,
+      p.preco_min_centavos, p.preco_max_centavos, p.preco_padrao_centavos, p.ordem).run();
+  }
+  await c.env.DB.prepare("UPDATE motor_tabelas_preco SET status = 'arquivada' WHERE id = ?").bind(tabela.id).run();
+  await registrarAuditoria(c.env.DB, u, 'motor.tabela_nova_versao', 'motor_tabela', id, { de: tabela.id, versao: tabela.versao + 1 });
+  return c.json({ id, versao: tabela.versao + 1, precos: await precosDaTabela(c.env, id) }, 201);
+});
+
+// ---------- Quantitativos (Revit ou manual assistido) ----------
+motor.post('/obras/:fichaId/motor/quantitativos', async (c) => {
+  const u = c.get('usuario');
+  const ficha = await carregarFicha(c.env, c.req.param('fichaId'));
+  if (!ficha) return c.json({ erro: 'obra não encontrada' }, 404);
+  const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const quantitativos = validarQuantitativos(corpo?.quantitativos ?? corpo);
+  if (!quantitativos) return c.json({ erro: 'quantitativos inválidos: envie o JSON do anteprojeto ou preencha as áreas/peças' }, 400);
+  const origem = corpo?.origem === 'revit' ? 'revit' : 'manual';
+  const avisos = conferirQuantitativos(dadosFichaMotor(dadosDaFicha(ficha)), quantitativos);
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `INSERT INTO motor_quantitativos (id, ficha_id, variante_id, revisao_id, origem, identificacao, itens, avisos, criado_por, criado_em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, ficha.id,
+    corpo?.variante_id ? String(corpo.variante_id) : null,
+    corpo?.revisao_id ? String(corpo.revisao_id) : null,
+    origem, JSON.stringify(quantitativos.identificacao), JSON.stringify(quantitativos),
+    JSON.stringify(avisos), u.email, agora).run();
+  await registrarAuditoria(c.env.DB, u, 'motor.quantitativos', 'ficha', ficha.id, { origem, avisos: avisos.length });
+  return c.json({ id, origem, quantitativos, avisos }, 201);
+});
+
+motor.get('/obras/:fichaId/motor/quantitativos', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, variante_id, revisao_id, origem, identificacao, itens, avisos, criado_por, criado_em FROM motor_quantitativos WHERE ficha_id = ? ORDER BY criado_em DESC LIMIT 50',
+  ).bind(c.req.param('fichaId')).all<Record<string, unknown>>();
+  return c.json({
+    quantitativos: results.map((r) => ({
+      ...r,
+      identificacao: JSON.parse(String(r.identificacao || '{}')),
+      itens: JSON.parse(String(r.itens || '{}')),
+      avisos: JSON.parse(String(r.avisos || '[]')),
+    })),
+  });
+});
+
+// ---------- Cálculo ----------
+interface MotorOrcamentoLinha {
+  id: string; ficha_id: string; variante_id: string | null; revisao_id: string | null;
+  tabela_id: string | null; quantitativo_id: string | null; itens: string; avisos: string;
+  total_centavos: number; area_m2: number | null; prazo_dias: number | null;
+  pagamento: string; validade_dias: number; condicoes: string; status: string;
+  aplicado_em: string | null; criado_por: string; criado_em: string;
+}
+
+motor.post('/obras/:fichaId/motor/calcular', async (c) => {
+  const u = c.get('usuario');
+  const ficha = await carregarFicha(c.env, c.req.param('fichaId'));
+  if (!ficha) return c.json({ erro: 'obra não encontrada' }, 404);
+  const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!corpo) return c.json({ erro: 'corpo inválido' }, 400);
+
+  let quantitativos: Quantitativos | null = null;
+  let quantitativoId: string | null = null;
+  if (corpo.quantitativo_id) {
+    const linha = await c.env.DB.prepare(
+      'SELECT id, itens FROM motor_quantitativos WHERE id = ? AND ficha_id = ?',
+    ).bind(String(corpo.quantitativo_id), ficha.id).first<{ id: string; itens: string }>();
+    if (!linha) return c.json({ erro: 'quantitativo não encontrado nesta obra' }, 404);
+    quantitativoId = linha.id;
+    quantitativos = validarQuantitativos(JSON.parse(linha.itens));
+  } else if (corpo.quantitativos) {
+    quantitativos = validarQuantitativos(corpo.quantitativos);
+  }
+  if (!quantitativos) return c.json({ erro: 'informe quantitativo_id ou quantitativos (JSON do Revit/manual)' }, 400);
+
+  const tabelaId = corpo.tabela_id ? String(corpo.tabela_id) : null;
+  let tabela: PrecoTabela[] = [];
+  if (tabelaId) {
+    const existe = await c.env.DB.prepare('SELECT id FROM motor_tabelas_preco WHERE id = ?').bind(tabelaId).first();
+    if (!existe) return c.json({ erro: 'tabela de preços não encontrada' }, 404);
+    tabela = await precosDaTabela(c.env, tabelaId);
+  }
+  const escolhidos: Record<string, number> = {};
+  if (corpo.precos_escolhidos && typeof corpo.precos_escolhidos === 'object') {
+    for (const [codigo, valor] of Object.entries(corpo.precos_escolhidos as Record<string, unknown>)) {
+      const n = Number(valor);
+      if (Number.isInteger(n) && n >= 0) escolhidos[codigo] = n;
+    }
+  }
+  const manuaisBrutos = Array.isArray(corpo.itens_manuais) ? corpo.itens_manuais : [];
+  const manuais: ItemQuantitativo[] = (validarQuantitativos({ itens: manuaisBrutos })?.itens ?? []);
+  const resultado = calcularOrcamentoMotor(
+    dadosFichaMotor(dadosDaFicha(ficha)), quantitativos, tabela, escolhidos, manuais,
+  );
+  const prazo = Number(corpo.prazo_dias);
+  const validade = Number(corpo.validade_dias ?? 15);
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `INSERT INTO motor_orcamentos (id, ficha_id, variante_id, revisao_id, tabela_id, quantitativo_id,
+       itens, avisos, total_centavos, area_m2, prazo_dias, pagamento, validade_dias, condicoes,
+       status, criado_por, criado_em, atualizado_em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?)`,
+  ).bind(id, ficha.id,
+    corpo.variante_id ? String(corpo.variante_id) : null,
+    corpo.revisao_id ? String(corpo.revisao_id) : null,
+    tabelaId, quantitativoId,
+    JSON.stringify(resultado.itens), JSON.stringify(resultado.avisos),
+    resultado.total_centavos, resultado.area_m2,
+    Number.isInteger(prazo) && prazo > 0 ? prazo : null,
+    String(corpo.pagamento ?? '').trim().slice(0, 500),
+    Number.isInteger(validade) && validade > 0 && validade <= 365 ? validade : 15,
+    String(corpo.condicoes ?? '').trim().slice(0, 2000),
+    u.email, agora, agora).run();
+  await registrarAuditoria(c.env.DB, u, 'motor.calculado', 'ficha', ficha.id,
+    { total_centavos: resultado.total_centavos, completo: resultado.completo });
+  return c.json({ id, ...resultado }, 201);
+});
+
+motor.get('/obras/:fichaId/motor/orcamentos', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    'SELECT * FROM motor_orcamentos WHERE ficha_id = ? ORDER BY criado_em DESC LIMIT 50',
+  ).bind(c.req.param('fichaId')).all<MotorOrcamentoLinha>();
+  return c.json({
+    orcamentos: results.map((r) => ({
+      ...r, itens: JSON.parse(r.itens || '[]'), avisos: JSON.parse(r.avisos || '[]'),
+    })),
+  });
+});
+
+async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<CabecalhoPlanilha | null> {
+  const ficha = await carregarFicha(env, orc.ficha_id);
+  if (!ficha) return null;
+  const dados = dadosDaFicha(ficha);
+  const motorFicha = dadosFichaMotor(dados);
+  const cliente = ((dados.cliente ?? {}) as Record<string, unknown>).nome;
+  let varianteNome = 'Galpão';
+  let revisaoRotulo = 'Rev. 00';
+  if (orc.variante_id) {
+    const v = await env.DB.prepare('SELECT nome FROM orcamento_variantes WHERE id = ?')
+      .bind(orc.variante_id).first<{ nome: string }>();
+    if (v) varianteNome = v.nome;
+  }
+  if (orc.revisao_id) {
+    const r = await env.DB.prepare('SELECT numero FROM orcamento_revisoes WHERE id = ?')
+      .bind(orc.revisao_id).first<{ numero: number }>();
+    if (r) revisaoRotulo = rotuloRevisao(r.numero);
+  }
+  return {
+    cliente: String(cliente ?? ficha.cliente ?? 'Cliente'),
+    cidade: ficha.cidade,
+    codigoObra: ficha.codigo,
+    variante: varianteNome,
+    revisaoRotulo,
+    dataEmissao: orc.aplicado_em ?? orc.criado_em,
+    validadeDias: orc.validade_dias,
+    largura: motorFicha.largura,
+    comprimento: motorFicha.comprimento,
+    peDireito: motorFicha.peDireito,
+    areaM2: orc.area_m2,
+    prazoDias: orc.prazo_dias,
+    pagamento: orc.pagamento,
+    condicoes: orc.condicoes,
+  };
+}
+
+const carregarMotorOrcamento = (env: Env, id: string): Promise<MotorOrcamentoLinha | null> =>
+  env.DB.prepare('SELECT * FROM motor_orcamentos WHERE id = ?').bind(id).first<MotorOrcamentoLinha>();
+
+/** Aplica o cálculo numa revisão em rascunho: só o resumo público atravessa
+ * a fronteira (total, área, prazo, condições, seções com valor). */
+motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
+  const u = c.get('usuario');
+  const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
+  const corpo = (await c.req.json().catch(() => ({}))) as { revisao_id?: unknown };
+  const revisaoId = String(corpo.revisao_id ?? orc.revisao_id ?? '');
+  if (!revisaoId) return c.json({ erro: 'informe a revisão em rascunho que recebe o cálculo' }, 400);
+  const revisao = await c.env.DB.prepare(
+    `SELECT r.id, r.numero, r.status, v.nome AS variante_nome, v.ficha_id
+     FROM orcamento_revisoes r JOIN orcamento_variantes v ON v.id = r.variante_id WHERE r.id = ?`,
+  ).bind(revisaoId).first<{ id: string; numero: number; status: string; variante_nome: string; ficha_id: string }>();
+  if (!revisao || revisao.ficha_id !== orc.ficha_id) return c.json({ erro: 'revisão não encontrada nesta obra' }, 404);
+  if (revisao.status !== 'rascunho') {
+    return c.json({ erro: 'revisão congelada: mudança de item gera revisão nova antes de aplicar' }, 409);
+  }
+  if (orc.total_centavos <= 0 || !orc.area_m2 || !orc.prazo_dias) {
+    return c.json({ erro: 'complete preços, área e prazo do cálculo antes de aplicar' }, 422);
+  }
+  const itens = JSON.parse(orc.itens || '[]') as ItemCalculado[];
+  const secoesMap = new Map<string, number>();
+  for (const i of itens) secoesMap.set(i.secao, (secoesMap.get(i.secao) ?? 0) + i.total_centavos);
+  const resumo = resumoPublico(
+    { itens, secoes: [...secoesMap.entries()].map(([secao, total_centavos]) => ({ secao, total_centavos })),
+      total_centavos: orc.total_centavos, area_m2: orc.area_m2, avisos: [], completo: true },
+    revisao.variante_nome,
+  );
+  const condicoes = [
+    orc.pagamento ? `Pagamento: ${orc.pagamento}.` : '',
+    `Validade: ${orc.validade_dias} dias. Frete embutido no preço.`,
+    orc.condicoes,
+  ].filter(Boolean).join(' ');
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `UPDATE orcamento_revisoes SET valor_centavos = ?, area_m2 = ?, prazo_dias = ?,
+       condicoes = ?, resumo = ?, atualizado_em = ? WHERE id = ? AND status = 'rascunho'`,
+  ).bind(orc.total_centavos, orc.area_m2, orc.prazo_dias, condicoes, resumo, agora, revisao.id).run();
+  await c.env.DB.prepare(
+    "UPDATE motor_orcamentos SET status = 'aplicado', revisao_id = ?, aplicado_em = ?, atualizado_em = ? WHERE id = ?",
+  ).bind(revisao.id, agora, agora, orc.id).run();
+  await registrarAuditoria(c.env.DB, u, 'motor.aplicado_revisao', 'orcamento_revisao', revisao.id,
+    { motor_orcamento_id: orc.id, total_centavos: orc.total_centavos });
+  return c.json({ ok: true, revisao_id: revisao.id, rotulo: rotuloRevisao(revisao.numero), resumo, total_centavos: orc.total_centavos });
+});
+
+// Planilha com valor do cálculo (engenheiro baixa e confere; o diretor
+// baixa a mesma planilha pela revisão aplicada, rota abaixo).
+motor.get('/motor/orcamentos/:id/planilha.xlsx', async (c) => {
+  const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
+  const cab = await cabecalhoDaObra(c.env, orc);
+  if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
+  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  return new Response(gerarPlanilhaValorXlsx(cab, itens) as BodyInit, {
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="ORC-${cab.codigoObra ?? 'obra'}-${cab.revisaoRotulo.replace(/\s/g, '')}.xlsx"`,
+    },
+  });
+});
+
+motor.get('/motor/orcamentos/:id/planilha.pdf', async (c) => {
+  const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
+  const cab = await cabecalhoDaObra(c.env, orc);
+  if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
+  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  return new Response(gerarPlanilhaValorPdf(cab, itens) as BodyInit, {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="ORC-${cab.codigoObra ?? 'obra'}-${cab.revisaoRotulo.replace(/\s/g, '')}.pdf"`,
+    },
+  });
+});
+
+// ---------- Planilha com valor para o diretor (revisão aplicada) ----------
+// Fora do prefixo /motor: quem tem ficha.ver (diretor/engenheiro) baixa a
+// planilha com valor da revisão. Só itens públicos; encarregado não tem
+// ficha.ver e recebe 403.
+export const planilhaValor = new Hono<Ctx>();
+
+async function orcamentoDaRevisao(env: Env, revisaoId: string): Promise<MotorOrcamentoLinha | null> {
+  return env.DB.prepare(
+    "SELECT * FROM motor_orcamentos WHERE revisao_id = ? AND status = 'aplicado' ORDER BY aplicado_em DESC LIMIT 1",
+  ).bind(revisaoId).first<MotorOrcamentoLinha>();
+}
+
+planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.xlsx', async (c) => {
+  const u = c.get('usuario');
+  if (!u.permissoes.includes('ficha.ver')) return c.json({ erro: 'sem permissão' }, 403);
+  const orc = await orcamentoDaRevisao(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'esta revisão não tem planilha com valor gerada pelo motor' }, 404);
+  const cab = await cabecalhoDaObra(c.env, orc);
+  if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
+  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  return new Response(gerarPlanilhaValorXlsx(cab, itens) as BodyInit, {
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="ORC-${cab.codigoObra ?? 'obra'}-${cab.revisaoRotulo.replace(/\s/g, '')}.xlsx"`,
+    },
+  });
+});
+
+planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.pdf', async (c) => {
+  const u = c.get('usuario');
+  if (!u.permissoes.includes('ficha.ver')) return c.json({ erro: 'sem permissão' }, 403);
+  const orc = await orcamentoDaRevisao(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'esta revisão não tem planilha com valor gerada pelo motor' }, 404);
+  const cab = await cabecalhoDaObra(c.env, orc);
+  if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
+  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  return new Response(gerarPlanilhaValorPdf(cab, itens) as BodyInit, {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="ORC-${cab.codigoObra ?? 'obra'}-${cab.revisaoRotulo.replace(/\s/g, '')}.pdf"`,
+    },
+  });
+});

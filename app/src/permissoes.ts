@@ -48,6 +48,11 @@ export const PERMISSOES = [
   'arquivos.enviar',
   'orcamento.aceite_registrar',
   'orcamento.desconto',
+  // Motor interno de orçamento: ferramenta do engenheiro. Tabela, composições,
+  // custos e memória nunca aparecem para diretor/cliente/encarregado — o
+  // servidor também confere a função (ver podeUsarMotor em motor.ts), para
+  // administrador não se conceder o acesso pelo painel de permissões.
+  'orcamento.motor',
 ] as const;
 
 export type Permissao = (typeof PERMISSOES)[number];
@@ -70,7 +75,7 @@ export const PACOTES: Record<Funcao, Permissao[]> = {
   ],
   engenheiro: [
     'ficha.ver', 'ficha.editar', 'ficha.excluir', 'drive.gerenciar',
-    'orcamento.solicitar', 'orcamento.elaborar', 'orcamento.planilha_ver',
+    'orcamento.solicitar', 'orcamento.elaborar', 'orcamento.planilha_ver', 'orcamento.motor',
     'orcamento.aprovar_interno',
     'cliente.link_gerar', 'cliente.sugestao_revisar',
     'contrato.ver', 'contrato.gerar',
