@@ -158,5 +158,5 @@ Todas as cotas em mm, Z absoluto (piso = 0).
 - **Famílias (decisão de 16/12/2026):** pórtico com tesoura = `PILAR RETANGULAR TESOURA` 30x35 (com platibanda: `PILAR RETANGULAR TESOURA COM PLATIBANDA`); lado com viga inclinada (frente = primeiro eixo, fundo = último) e oitão intermediário 30x30 = `PILAR RETANGULAR` (com platibanda: `PILAR RETANFULAR PLATIBANDA`, grafia do template; `PILAR RETANGULAR PLATIBANDA` não existe). A ficha só tem `platibanda` global no JSON do galpão; aplica-se a todos os pilares.
 - **Cotas:** base −1750 (nível `01-PAV TERREO` com deslocamento −1750), topo do corpo 6000 (nível `02-PAV 02` com deslocamento +2300 = 6000 − 3700), `Comprimento` 7750. Alturas totais da caixa: tesoura 6950, tesoura com platibanda 8000, platibanda 7500, retangular 6000.
 - **Rotação:** o console sai para +Y local (balanço 350). Pilar no eixo 1 (y = 0) com rotação 0; no eixo 2 (y = largura) com rotação 180° (console para −Y, medido). Pilares sem console (oitão, lado com viga) ficam sem rotação.
-- Pendente de teste na tela: o botão **Galpão** agora cria eixos, sapatas e pilares num grupo de transação; instalar com o Revit fechado.
+- Botão **Galpão** (eixos, sapatas e pilares num grupo de transação) testado pelo usuário em cópia limpa do template e conferido por leitura em 16/12/2026; etapa 3 aprovada.
 
