@@ -201,3 +201,15 @@ Todas as cotas em mm, Z absoluto (piso = 0).
 ### Etapa 4 aprovada e no botão Galpão (16/12/2026) **[R]**
 - Aprovada pelo usuário com as correções de nível, viga e platibanda. O botão **Galpão** agora roda, num grupo de transação: níveis, eixos, família SAPATA RETA, sapatas, pilares, tesouras e vigas inclinadas. Compilado; falta instalar com o Revit fechado e testar o botão em cópia limpa do template.
 - Limites do plugin: viga inclinada só com 1 pilar intermediário; platibanda global; a simulação de tesouras só roda depois dos pilares (o resumo antes de confirmar só informa a contagem).
+
+### Baldrame, tocos e pilar de oitão (decisão de 16/12/2026) **[D]**
+Detalhe completo e pedido de aceite ao agente do sistema em `docs/sugestoes-contrato-ficha-revit.md` §8.
+- Baldrame: 15 cm de largura, altura = vão/12 arredondada a 10 cm, vão máximo 7,20 m eixo a eixo; topo no térreo menos a espessura do piso (leve 10, médio 12, pesado 15 cm; sem piso, 10 cm).
+- Frente e fundo: apoios (canto, pilar de oitão, toco) igualmente espaçados; toco só reduz o vão; laterais sem toco.
+- Pilar de oitão com tesoura: sobe até 15 cm acima do fundo da tesoura no centro; com platibanda, morre no nível PLATIBANDA; com viga inclinada, no topo da viga.
+- Viga inclinada: vários pilares de oitão permitidos (duas águas: ímpar, pilar central obrigatório; uma água: qualquer número); vigas entre cada par de pilares.
+- Platibanda só nas laterais (esquerda = eixo 2, direita = eixo 1); pilares de canto seguem a lateral.
+- Pendente de medida: fundo da tesoura no centro (T 985 ≈ 6770, estimado).
+
+### Galpões geminados (decisão de 16/12/2026) **[D]**
+Detalhe e pedido de aceite em `docs/sugestoes-contrato-ficha-revit.md` §9. Naves iguais por padrão e editáveis, dividindo a frente; divisa com `PILAR GEMINADO` compartilhado; uma ficha com campo "quantas naves"; duas calhas na divisa (uma de cada nave), com as terças. Falta medir no template: cálice e sapata para a seção do pilar geminado e o apoio da tesoura nele.
