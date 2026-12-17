@@ -19,7 +19,15 @@ export function previaCorte(S) {
 
 export function previa3d(S, az = -58, el = 24) {
   const r = resumoDaFicha(S);
-  const pecas = cenaGalpao(r, { calhas: ['frente', 'fundo', 'esquerda', 'direita'].some((l) => S.lados?.[l]?.calha === true), laje: { b: 2.5, h: 0.3 } });
+  const pecas = cenaGalpao(r, {
+    calhas: {
+      frente: S.lados?.frente?.calha === true,
+      fundo: S.lados?.fundo?.calha === true,
+      esquerda: S.lados?.esquerda?.calha === true,
+      direita: S.lados?.direita?.calha === true,
+    },
+    laje: { b: 2.5, h: 0.3 },
+  });
   return svg3d(pecas, { az, el, W: 720, H: 420 });
 }
 

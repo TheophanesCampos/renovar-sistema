@@ -895,9 +895,11 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
       total_centavos: orc.total_centavos, area_m2: orc.area_m2, avisos: [], completo: true },
     revisao.variante_nome,
   );
+  const validadeLocal = new Date(Date.now() + orc.validade_dias * 86_400_000 - 3 * 3600_000); // America/Sao_Paulo = UTC-3
+  const validadeBR = `${String(validadeLocal.getUTCDate()).padStart(2, '0')}/${String(validadeLocal.getUTCMonth() + 1).padStart(2, '0')}/${validadeLocal.getUTCFullYear()}`;
   const condicoes = [
     orc.pagamento ? `Pagamento: ${orc.pagamento}.` : '',
-    `Validade: ${orc.validade_dias} dias, até ${new Date(Date.now() + orc.validade_dias * 86_400_000).toLocaleDateString('pt-BR')}. Prazo em dias corridos da mais tarde entre assinatura e pagamento.`,
+    `Validade: ${orc.validade_dias} dias, até ${validadeBR}. Prazo em dias corridos da mais tarde entre assinatura e pagamento.`,
     semMensagemFreteEmbutido(orc.condicoes),
   ].filter(Boolean).join(' ');
   const agora = new Date().toISOString();
@@ -944,7 +946,7 @@ motor.post('/motor/orcamentos/:id/restaurar', async (c) => {
 });
 
 /** Memorial de cálculo didático do cálculo (só engenheiro). */
-async function memorialDoCalculo(env: Env, orc: MotorOrcamentoLinha): Promise<string | null> {
+async function memorialDoCalculo(env: Env, orc: MotorOrcamentoLinha): Promise<{ memorial: string; cab: CabecalhoPlanilha } | null> {
   const cab = await cabecalhoDaObra(env, orc);
   if (!cab) return null;
   const tabela = orc.tabela_id
@@ -958,7 +960,7 @@ async function memorialDoCalculo(env: Env, orc: MotorOrcamentoLinha): Promise<st
   const itensQuant = quant ? parseJsonSeguro<Record<string, any>>(quant.itens, {}) : {};
   const insumos = validarInsumos(parseJsonSeguro(orc.insumos_snapshot, {}));
   const dist = parseJsonSeguro<Record<string, any>>(orc.distancia, {});
-  return gerarMemorialCalculo({
+  const memorial = gerarMemorialCalculo({
     obra: `${cab.codigoObra ?? ''} ${cab.cliente}`.trim(),
     variante: cab.variante, criadoEm: orc.criado_em,
     tabelaNome: tabela?.nome ?? null, tabelaVersao: tabela?.versao ?? null,
@@ -970,24 +972,24 @@ async function memorialDoCalculo(env: Env, orc: MotorOrcamentoLinha): Promise<st
     pesoTelhaKgM2: insumos.pesoTelhaKgM2,
     coberturaM2: itensQuant?.areas?.cobertura_m2 ?? itensQuant?.areas?.projecao_m2 ?? null,
   });
+  return { memorial, cab };
 }
 
 motor.get('/motor/orcamentos/:id/memorial', async (c) => {
   const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
   if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
-  const memorial = await memorialDoCalculo(c.env, orc);
-  if (!memorial) return c.json({ erro: 'obra não encontrada' }, 404);
-  return c.json({ memorial });
+  const res = await memorialDoCalculo(c.env, orc);
+  if (!res) return c.json({ erro: 'obra não encontrada' }, 404);
+  return c.json({ memorial: res.memorial });
 });
 
 motor.get('/motor/orcamentos/:id/memorial.txt', async (c) => {
   const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
   if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
-  const memorial = await memorialDoCalculo(c.env, orc);
-  if (!memorial) return c.json({ erro: 'obra não encontrada' }, 404);
-  const cab = await cabecalhoDaObra(c.env, orc);
-  const nome = cab ? nomeArquivoPlanilha(cab, 'pdf').replace(/\.pdf$/, '-memorial.txt') : 'memorial-calculo.txt';
-  return new Response(memorial, {
+  const res = await memorialDoCalculo(c.env, orc);
+  if (!res) return c.json({ erro: 'obra não encontrada' }, 404);
+  const nome = nomeArquivoPlanilha(res.cab, 'pdf').replace(/\.pdf$/, '-memorial.txt');
+  return new Response(res.memorial, {
     headers: { 'Content-Type': 'text/plain; charset=utf-8',
       'Content-Disposition': `attachment; filename="${nome}"` },
   });
