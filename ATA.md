@@ -48,3 +48,25 @@ Ver `docs/proximos-passos.md`.
 - Medir no `ANTEPROJETO SEU BATISTA GEMINADO 20X60.rvt` o pilar geminado, a fundação da divisa, as calhas duplas e o apoio da tesoura; depois geminado, mezanino e quantitativos (`pecas[]`, `areas.laje_m2`, `comprimentos.calha_m`, `volumes.baldrame_m3`, `peso_total_t`).
 - Conferir no corte a abertura das calhas `CALHA-ESQUERDA`/`CALHA-DIREITA` (o projeto de referência usa `CALHA 1`) e se o dente do baldrame (20 mm além da ponta) fica como se quer.
 - Alterações da Prancha (do dono) seguem sem commit em `Revit-Claude`.
+
+## 2026-12-17 (Revit: geminado, mezanino e quantitativos do Ivan)
+**Decisões**
+- Geminado: um `PILAR GEMINADO` (30x35, topo 0 no nível da cobertura) por divisa por pórtico; uma tesoura por nave (vão = nave - 150); calha dupla na divisa (CALHA-DIREITA e CALHA-ESQUERDA por nave); baldrame com as divisas. Só naves iguais por enquanto.
+- Tocos por nave com a regra `i % (k/n)` (o erro antigo excluía todos; com `pilaresIntermediarios = 0` entram tocos a 5,5/16,5/27,5 m, como na ficha).
+- Mezanino total: piso 4800 = fundo da viga 4000 + viga transversal 20x60 + 200; viga longitudinal 15x40; laje PI 300 de eixo a eixo das transversais (PC_Comprimento = vão), largura por empacotamento (PI 125/120/115/100/95/93/90; T só se sobrar mais de 15 cm). Viga 20x60 em 11 m segue o projeto de referência, sujeita a cálculo estrutural.
+- Pé-direito efetivo = máx(ficha, piso do mezanino + 3000) = 7,80; a ficha do sistema (7,50) precisa ser atualizada.
+
+**Mudanças** (repo `Revit-Claude`, commits 4f117a0 a 7cd30f3, agora também na `main` por fast-forward, sem conflito)
+- Plugin: geminado em eixos, sapatas, pilares, tesouras, baldrame e terças (`navesMm`); etapas "Mezanino: vigas" e "Mezanino: lajes" (`mezanino_vigas.cs`, `mezanino_lajes.cs`); carga automática da família PILAR GEMINADO; eixos só em vistas onde cabem; relatório sem ':' no nome do arquivo.
+- Sistema: `main` local atualizada (motor interno de orçamento, PR #12, já na main).
+
+**Testes**
+- Botão completo no template: 12 pilares geminados, 6 tocos, 18 tesouras, 24 terças, 6 calhas, 18 vigas transversais, 20 longitudinais, 32 baldrames, 135 lajes PI (976,5 m²).
+- `quantitativos-2026-001-ivan-moura.json` rodado no motor localmente: R$ 1.230.255,80 (tabela padrão Eunápolis 2025), peso 489 t. Aviso "laje sem mezanino marcado" vem do formato da ficha (`adicionais.mezanino = true` + `mezanino.tipo` separados), a verificar no motor.
+
+**Pendências**
+- Escada (modelar; abertura na laje não descontada), sapata da divisa para duas naves, naves desiguais, extrator de quantitativos no plugin (etapa 6).
+- Atualizar a ficha do Ivan para pé-direito 7,80 e importar o JSON no sistema.
+- Copiar `PILAR GEMINADO.rfa` para a pasta de famílias da empresa (já existe lá).
+- Conferir no corte a abertura das calhas e o dente das vigas do mezanino.
+- Alterações da Prancha (do dono) seguem sem commit em `Revit-Claude`.
