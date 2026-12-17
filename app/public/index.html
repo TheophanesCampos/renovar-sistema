@@ -1888,6 +1888,26 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o?o.id:'')}" data-tipo="pdf">PDF</button>
       </span>
     </div>
+    <div class="orc-planilha">
+      <div class="orc-grade cab">
+        <div>Item</div><div>Qtd</div><div>Un</div><div>Preço base R$</div>
+        <div>Transporte un. R$</div><div>Montagem un. R$</div>
+        <div>Preço final un. R$</div><div>Total R$</div><div></div>
+      </div>
+      <div class="res-corpo">${linhas}</div>
+      <div class="orc-rodape">
+        <select class="res-catalogo" aria-label="Item do cadastro">
+          <option value="">${catalogo.length?'Item do cadastro…':'Cadastro vazio — use + Item novo'}</option>
+          ${catalogo.map(i=>`<option value="${esc(i.id)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_centavos)}" data-secao="${esc(i.secao||'')}">${esc(i.descricao)} · ${brl(i.preco_centavos)}/${esc(UN_ROT[i.unidade]||i.unidade)}</option>`).join('')}
+        </select>
+        <button type="button" class="btn sm" data-act="motor-resultado-adicionar">+ Adicionar</button>
+        <button type="button" class="btn sm" data-act="motor-resultado-novo">+ Item novo</button>
+      </div>
+      <div class="orc-total-geral">
+        <span>Total do orçamento${areaM2&&totalCent?' <span class="m2">· '+brl(Math.round(totalCent/areaM2))+'/m²</span>':''}</span>
+        <b class="res-total-geral">${totalCent!=null?brl(totalCent):'R$ 0,00'}</b>
+      </div>
+    </div>
     <div class="orc-painel" id="orc-painel-montagem" hidden>
       <h3>Custos de montagem — equipe, dias e deslocamento</h3>
       <div class="grid2">
@@ -1915,26 +1935,6 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
       <div class="sol-row" style="margin-top:12px">
         <span class="meta" style="color:#68707e;font-size:13.5px">${distRes?('Equipe '+brl(distRes.equipeCentavos||0)+(distRes.segurancaCentavos?' · segurança '+brl(distRes.segurancaCentavos):'')+' — rateado como montagem unitária nos itens de estrutura/montagem'):''}</span>
         <button type="button" class="btn sm grafite" data-act="motor-painel-montagem-salvar" style="margin-left:auto">Salvar e recalcular</button>
-      </div>
-    </div>
-    <div class="orc-planilha">
-      <div class="orc-grade cab">
-        <div>Item</div><div>Qtd</div><div>Un</div><div>Preço base R$</div>
-        <div>Transporte un. R$</div><div>Montagem un. R$</div>
-        <div>Preço final un. R$</div><div>Total R$</div><div></div>
-      </div>
-      <div class="res-corpo">${linhas}</div>
-      <div class="orc-rodape">
-        <select class="res-catalogo" aria-label="Item do cadastro">
-          <option value="">${catalogo.length?'Item do cadastro…':'Cadastro vazio — use + Item novo'}</option>
-          ${catalogo.map(i=>`<option value="${esc(i.id)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_centavos)}" data-secao="${esc(i.secao||'')}">${esc(i.descricao)} · ${brl(i.preco_centavos)}/${esc(UN_ROT[i.unidade]||i.unidade)}</option>`).join('')}
-        </select>
-        <button type="button" class="btn sm" data-act="motor-resultado-adicionar">+ Adicionar</button>
-        <button type="button" class="btn sm" data-act="motor-resultado-novo">+ Item novo</button>
-      </div>
-      <div class="orc-total-geral">
-        <span>Total do orçamento${areaM2&&totalCent?' <span class="m2">· '+brl(Math.round(totalCent/areaM2))+'/m²</span>':''}</span>
-        <b class="res-total-geral">${totalCent!=null?brl(totalCent):'R$ 0,00'}</b>
       </div>
     </div>
     ${o?'':ajustesHTML}
@@ -2247,7 +2247,8 @@ app.addEventListener('click',async e=>{
     else if(act==='orc-alternar'){
       const alvo=document.getElementById(a.dataset.alvo);
       if(alvo){alvo.hidden=!alvo.hidden;a.setAttribute('aria-expanded',String(!alvo.hidden));
-        if(a.dataset.alvo!=='orc-painel-montagem')a.textContent=alvo.hidden?'Abrir':'Fechar'}}
+        if(a.dataset.alvo!=='orc-painel-montagem')a.textContent=alvo.hidden?'Abrir':'Fechar';
+        else if(!alvo.hidden)alvo.scrollIntoView({behavior:'smooth',block:'nearest'})}}
     else if(act==='motor-previa'){
       if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}
       const ov=document.getElementById('orc-previa');if(ov)ov.classList.add('aberto')}

@@ -243,3 +243,15 @@ describe('custos de montagem: acesso enxuto na tela do orçamento', () => {
       'rateado como montagem unitária']) expect(html).toContain(trecho);
   });
 });
+
+describe('posição: tabela no começo, custos logo abaixo dela', () => {
+  it('painel de montagem depois da planilha e antes da revisão/memorial', () => {
+    const pos = (t: string) => html.indexOf(t);
+    expect(pos('class="orc-planilha"')).toBeGreaterThan(0);
+    expect(pos('Total do orçamento')).toBeLessThan(pos('id="orc-painel-montagem"'));
+    expect(pos('id="orc-painel-montagem"')).toBeLessThan(pos('id="orc-detalhe-rev"'));
+    expect(pos('id="orc-painel-montagem"')).toBeLessThan(pos('Memorial de cálculo'));
+    // botão de acesso continua na faixa, acima da tabela
+    expect(pos('Custos de montagem')).toBeLessThan(pos('class="orc-planilha"'));
+  });
+});
