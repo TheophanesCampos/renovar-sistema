@@ -594,20 +594,29 @@ export function calcularOrcamentoMotor(
   };
 
   // Galpão padrão por índices R$/m², como nas planilhas dele.
-  adicionar('fundacao_m2', projecao);
-  adicionar('estrutura_m2', projecao);
-  adicionar('cobertura_m2', cobertura);
+  // Composição sem duplicar (confirmado por Theophanes, 17/12/2026):
+  // fundação inclui sapatas e cálices dos pilares; esqueleto inclui
+  // pilares laterais das extremidades e tesouras/vigas da tesoura;
+  // cobertura inclui as terças. Essas peças NÃO repetem em adicionais.
+  adicionar('fundacao_m2', projecao, undefined,
+    'Índice por m² já inclui sapatas e cálices dos pilares; essas peças não repetem em adicionais.');
+  adicionar('estrutura_m2', projecao, undefined,
+    'Índice por m² já inclui pilares laterais das extremidades e tesouras/vigas da tesoura; essas peças não repetem em adicionais.');
+  adicionar('cobertura_m2', cobertura, undefined,
+    'Índice por m² já inclui as terças; elas não repetem em adicionais.');
   adicionar('calha_m', q.comprimentos.calha_m);
   adicionar('fechamento_m2', q.areas.fechamento_m2);
-  adicionar('baldrame_m3', q.volumes.baldrame_m3);
+  adicionar('baldrame_m3', q.volumes.baldrame_m3, undefined,
+    'Volume das vigas baldrame; as mesmas vigas vindas em peças não repetem.');
   adicionar('marquise_m2', q.areas.marquise_m2);
   adicionar('anexo_m2', q.areas.anexo_m2);
   adicionar('lanternim_m2', q.areas.lanternim_m2);
   adicionar('laje_m2', q.areas.laje_m2);
-  if (q.volumes.fundacao_m3) {
+  if (q.volumes.fundacao_m3 && !projecao) {
     adicionar('fundacao_m3', q.volumes.fundacao_m3, undefined,
-      'Volume de fundação informado nos quantitativos; conferir se não duplica a fundação por m².');
-    avisos.push('Fundação por m³ entrou junto com a fundação por m²: conferir se não está cobrando duas vezes.');
+      'Sem projeção para o índice por m²: fundação pelo volume informado.');
+  } else if (q.volumes.fundacao_m3) {
+    avisos.push('Volume de fundação dos quantitativos não entrou como item: a fundação por m² já inclui sapatas e cálices dos pilares (sem duplicar).');
   }
 
   const fmtNum = (v: number): string => String(Math.round(v * 100) / 100).replace('.', ',');
@@ -731,11 +740,83 @@ export function calcularOrcamentoMotor(
     }
   }
 
-  // Peças do anteprojeto por volume (o que foge do padrão).
+  // Peças do anteprojeto por volume, sem duplicar o que os índices
+  // já incluem (composição confirmada por Theophanes, 17/12/2026):
+  // - esqueleto: pilares laterais das extremidades + tesouras/vigas;
+  // - cobertura: terças;
+  // - fundação: sapatas + cálices dos pilares;
+  // - adicionais: só vigas baldrame, tocos e cálices dos tocos (estes
+  //   dentro da alvenaria quando há fechamento), pilares
+  //   intermediários de oitão; apoio de laje/mezanino vai no mezanino.
+  const tipoNorm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const INCLUIDAS: Record<string, string> = {
+    pilar_lateral: 'esqueleto', pilar_geminado: 'esqueleto', pilar_extremidade: 'esqueleto',
+    tesoura: 'esqueleto', viga_tesoura: 'esqueleto', viga_oitao: 'esqueleto', viga_apoio: 'esqueleto',
+    terca: 'cobertura', sapata: 'fundação',
+  };
+  const temAlvenaria = (q.areas.fechamento_m2 ?? 0) > 0;
+  const secaoTocos = temAlvenaria ? 'FECHAMENTOS' : 'ADICIONAIS';
+  const qtdPilares = q.pecas
+    .filter((p) => ['pilar_lateral', 'pilar_geminado', 'pilar_oitao'].includes(tipoNorm(p.tipo)))
+    .reduce((s, p) => s + p.quantidade, 0);
+  const qtdTocos = q.pecas
+    .filter((p) => ['toco', 'toco_baldrame'].includes(tipoNorm(p.tipo)))
+    .reduce((s, p) => s + p.quantidade, 0);
+  const incluidasNaoRepetidas: string[] = [];
+  let baldramePecasM3 = 0;
+  const adicionarPeca = (p: (typeof q.pecas)[number], volume: number, descricao: string, secao?: string) => {
+    const antes = itens.length;
+    adicionar('peca_m3', volume, descricao,
+      secao === 'FECHAMENTOS' ? 'Toco/cálice dentro da alvenaria.' : undefined);
+    if (secao && itens.length > antes) itens[itens.length - 1].secao = secao;
+  };
   for (const p of q.pecas) {
     if (!p.volume_m3) continue;
-    adicionar('peca_m3', p.volume_m3,
-      `${p.descricao} (${p.quantidade} un${p.comprimento_m ? ` x ${String(p.comprimento_m).replace('.', ',')} m` : ''})`);
+    const tipo = tipoNorm(p.tipo);
+    const rotulo = `${p.descricao} (${p.quantidade} un${p.comprimento_m ? ` x ${String(p.comprimento_m).replace('.', ',')} m` : ''})`;
+    const indicePresente = tipo === 'terca' ? !!cobertura : !!projecao;
+    if (INCLUIDAS[tipo] && indicePresente) {
+      incluidasNaoRepetidas.push(`${p.descricao} (no ${INCLUIDAS[tipo]})`);
+      continue;
+    }
+    if (tipo === 'calice' && projecao) {
+      // Cálice combinado pilares+tocos: só a parte dos tocos é
+      // adicional (proporcional à quantidade); a dos pilares já está
+      // na fundação por m².
+      const excedente = Math.max(0, p.quantidade - qtdPilares);
+      const qtdCaliceToco = Math.min(qtdTocos, excedente);
+      if (qtdCaliceToco > 0 && p.quantidade > 0) {
+        adicionarPeca(p, (p.volume_m3 * qtdCaliceToco) / p.quantidade,
+          `Cálices dos tocos (${qtdCaliceToco} un)`, secaoTocos);
+      }
+      incluidasNaoRepetidas.push(`${p.descricao} dos pilares (na fundação)`);
+      continue;
+    }
+    if (tipo === 'calice_toco' || tipo === 'toco' || tipo === 'toco_baldrame') {
+      adicionarPeca(p, p.volume_m3, rotulo, secaoTocos);
+      continue;
+    }
+    if (tipo === 'baldrame' || tipo === 'viga_baldrame') {
+      // Já entrou pelo volume total: não repete. Sem volume total,
+      // soma as vigas e entra uma vez como item do baldrame.
+      if (!q.volumes.baldrame_m3) baldramePecasM3 += p.volume_m3;
+      else incluidasNaoRepetidas.push(`${p.descricao} (no volume do baldrame)`);
+      continue;
+    }
+    if (['pilar_mezanino', 'pilar_laje', 'apoio_laje', 'apoio_mezanino', 'pilar_intermediario_laje'].includes(tipo)) {
+      adicionarPeca(p, p.volume_m3, rotulo, 'MEZANINO');
+      continue;
+    }
+    // Pilar intermediário de oitão e demais peças fora do padrão:
+    // adicionais, como antes.
+    adicionarPeca(p, p.volume_m3, rotulo);
+  }
+  if (baldramePecasM3 > 0) {
+    adicionar('baldrame_m3', baldramePecasM3, undefined,
+      'Somadas das peças dos quantitativos (sem volume total informado).');
+  }
+  if (incluidasNaoRepetidas.length) {
+    avisos.push(`Peças já incluídas nos índices, não repetidas em adicionais: ${incluidasNaoRepetidas.join('; ')}.`);
   }
 
   // Itens avulsos dos quantitativos + manuais/verba (secador, obras civis).
@@ -1114,6 +1195,8 @@ export function gerarMemorialCalculo(dados: {
     `- Quantitativos: ${dados.quantitativoOrigem ?? 'origem não registrada'}.`,
     `- Área de projeção: ${dados.areaM2 ? `${n(dados.areaM2)} m²` : 'não informada'}.`,
     '- Rateio simplificado: transporte e montagem só nos itens de estrutura/montagem, proporcional ao valor base, em acréscimo unitário. Rateio completo por peso de grupo fica para etapa futura.',
+    '- Composição sem duplicar: fundação por m² inclui sapatas e cálices dos pilares; esqueleto inclui pilares laterais das extremidades e tesouras/vigas da tesoura; cobertura inclui as terças. Essas peças não repetem em adicionais.',
+    '- Adicionais: só vigas baldrame, tocos e cálices dos tocos (dentro da alvenaria quando há fechamento) e pilares intermediários de oitão; pilares de apoio da laje/mezanino entram no item do mezanino.',
   ];
   if (dados.coberturaM2 && dados.pesoTelhaKgM2) {
     linhas.push(`- Peso da telha estimado: ${n(dados.coberturaM2)} m² × ${n(dados.pesoTelhaKgM2)} kg/m² = ${n(dados.coberturaM2 * dados.pesoTelhaKgM2 / 1000)} t (estimativa editável nos insumos; o Revit ainda não devolve esse peso).`);

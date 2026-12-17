@@ -1997,6 +1997,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
     <span class="nome">Memorial de cálculo</span>
     <span class="meta">só você vê</span>
     <span class="total res-total-geral">${totalCent!=null?brl(totalCent):'—'}</span>
+    ${o?`<button type="button" class="btn sm" data-act="motor-memorial-baixar" data-id="${esc(o.id)}">Exportar memorial</button>`:''}
     <button type="button" class="btn sm" data-act="orc-alternar" data-alvo="orc-detalhe-memorial">Abrir</button>
     <div class="orc-expansivel" id="orc-detalhe-memorial" hidden>
       ${o?`<div class="orc-memorial-linhas">

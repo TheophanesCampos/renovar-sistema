@@ -133,6 +133,50 @@ describe('conversões interno -> cliente', () => {
     expect(r.avisos.some((a) => a.includes('vão') && a.includes('não entrou automática'))).toBe(true);
   });
 
+  it('composição sem duplicar: índices incluem pilares/tesouras/terças/sapatas/cálices', () => {
+    const q = validarQuantitativos({
+      areas: { projecao_m2: 800, cobertura_m2: 815.84, fechamento_m2: 760, laje_m2: 240 },
+      comprimentos: { calha_m: 80, baldrame_m: 120 },
+      volumes: { baldrame_m3: 9.6, fundacao_m3: 18 },
+      peso_total_t: 103.9,
+      pecas: [
+        { tipo: 'pilar_lateral', descricao: 'Pilares laterais', quantidade: 14, volume_m3: 11.39 },
+        { tipo: 'pilar_oitao', descricao: 'Pilares intermediários de oitão', quantidade: 2, volume_m3: 1.76 },
+        { tipo: 'toco_baldrame', descricao: 'Tocos do baldrame', quantidade: 4, volume_m3: 0.59 },
+        { tipo: 'tesoura', descricao: 'Tesouras de cobertura', quantidade: 7, volume_m3: 8.4 },
+        { tipo: 'terca', descricao: 'Terças de cobertura', quantidade: 72, volume_m3: 4.8 },
+        { tipo: 'baldrame', descricao: 'Vigas baldrame frente/fundo', quantidade: 8, volume_m3: 2.4 },
+        { tipo: 'baldrame', descricao: 'Vigas baldrame laterais', quantidade: 12, volume_m3: 7.2 },
+        { tipo: 'sapata', descricao: 'Sapatas dos pilares e tocos', quantidade: 20, volume_m3: 13 },
+        { tipo: 'calice', descricao: 'Cálices dos pilares e tocos', quantidade: 20, volume_m3: 5 },
+        { tipo: 'pilar_mezanino', descricao: 'Pilares de apoio do mezanino', quantidade: 4, volume_m3: 2 },
+      ],
+    })!;
+    const r = calcularOrcamentoMotor(ficha, q, tabelaOficialEunapolis2025());
+    const descricoes = r.itens.map((i) => i.descricao);
+    // Incluídas nos índices: não repetem como peça adicional.
+    for (const fora of ['Pilares laterais', 'Tesouras de cobertura', 'Terças de cobertura',
+      'Sapatas dos pilares', 'Vigas baldrame frente', 'Vigas baldrame laterais']) {
+      expect(descricoes.some((d) => d.includes(fora))).toBe(false);
+    }
+    expect(r.itens.some((i) => i.codigo === 'fundacao_m3')).toBe(false);
+    // Adicionais: baldrame uma vez (9,6 m³), oitão, tocos e cálices
+    // dos tocos (4/20 de 5 m³ = 1 m³) dentro da alvenaria.
+    const baldrame = r.itens.filter((i) => i.codigo === 'baldrame_m3');
+    expect(baldrame).toHaveLength(1);
+    expect(baldrame[0].quantidade).toBe(9.6);
+    expect(descricoes.some((d) => d.includes('Pilares intermediários de oitão'))).toBe(true);
+    const tocos = r.itens.find((i) => i.descricao.includes('Tocos do baldrame'))!;
+    expect(tocos.secao).toBe('FECHAMENTOS');
+    const calicesTocos = r.itens.find((i) => i.descricao.includes('Cálices dos tocos'))!;
+    expect(calicesTocos.quantidade).toBe(1);
+    expect(calicesTocos.secao).toBe('FECHAMENTOS');
+    // Apoio do mezanino no item/seção do mezanino.
+    const apoio = r.itens.find((i) => i.descricao.includes('apoio do mezanino'))!;
+    expect(apoio.secao).toBe('MEZANINO');
+    expect(r.avisos.some((a) => a.includes('não repetidas em adicionais'))).toBe(true);
+  });
+
   it('peso só explícito: volume não estima', () => {
     const semPeso = validarQuantitativos({
       areas: { projecao_m2: 800 },

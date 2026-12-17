@@ -45,7 +45,8 @@ describe('aba Orçamento igual ao mockup aprovado', () => {
       'orc-excluir', '+ Criar variante', 'Nova variante, ex.: Sem baldrame',
       'data-act="renomear-variante"', "api('PUT','/api/v1/orcamento/variantes/'+a.dataset.id",
       'Publicar ${esc(rotuloPublicar)} para o diretor',
-      'Aguardando o engenheiro publicar o orçamento']) {
+      'Aguardando o engenheiro publicar o orçamento',
+      'data-act="motor-memorial-baixar"', 'Exportar memorial']) {
       expect(html).toContain(trecho);
     }
   });
