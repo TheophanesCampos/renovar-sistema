@@ -304,7 +304,7 @@ describe('planilha do diretor/engenheiro (mockup aprovado 17/12/2026)', () => {
   it('cabeçalho cliente/documento/galpão e seções numeradas', () => {
     for (const trecho of ['cab.documento_rotulo', 'Local da obra', 'Obra / variante',
       'pé-direito', 'Cobertura', 'duas águas', 'details class="pd-secao" open',
-      'class="num">${esc(s.numero)}', 'Indicadores internos por m²',
+      'class="pd-numero">${esc(s.numero)}', 'Indicadores internos por m²',
       '/m² de parede', '/m² de laje',
       'Não vai para o cliente, PDF nem Excel']) expect(html).toContain(trecho);
   });
@@ -336,5 +336,22 @@ describe('planilha do diretor/engenheiro (mockup aprovado 17/12/2026)', () => {
     const cssPd = html.slice(html.indexOf('.pd{box-sizing'), html.indexOf('/* Ficha: mapa'));
     expect(cssPd).not.toContain('min-width:980px');
     expect(cssPd).not.toContain('overflow-x:auto');
+  });
+});
+
+
+describe('grade da planilha do diretor sem sobreposição (17/12/2026)', () => {
+  it('unidade usa classe própria, sem colidir com a .un absoluta da ficha', () => {
+    const componente = html.slice(html.indexOf('async function planilhaDiretorHTML'),
+      html.indexOf('// Cartões de revisão'));
+    expect(componente).toContain('class="pd-num pd-qtd"');
+    expect(componente).toContain('class="pd-num pd-unidade"');
+    expect(componente).toContain('class="pd-num pd-unitario"');
+    expect(componente).toContain('class="pd-num pd-total"');
+    expect(componente).not.toContain('class="num un"');
+    expect(componente).not.toContain('class="num qtd"');
+    expect(html).toContain(
+      '.pd-tab-cab,.pd-item{display:grid;grid-template-columns:minmax(0,1fr) 78px 46px 118px 128px');
+    expect(html).toContain('.pd-item .pd-qtd,.pd-item .pd-unidade,.pd-item .pd-unitario{display:none}');
   });
 });

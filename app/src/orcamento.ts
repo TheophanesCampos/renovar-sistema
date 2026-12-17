@@ -4,6 +4,7 @@ import { registrarEvento } from './avisos';
 import { carregarFicha, solicitacaoDaFicha } from './obra-base';
 import type { Env, Usuario } from './types';
 import { exigirPermissao } from './v1';
+import { normalizarComposicao, resumoPublico, type ItemCalculado } from './motor-calculo';
 
 // Orçamento da E1: variantes lado a lado na mesma solicitação, revisões
 // congeladas (Rev. 00, 01, 02...), aprovação interna do diretor separada do
@@ -169,12 +170,12 @@ export function semMensagemFreteEmbutido(texto: string): string {
 }
 
 /** Esconde a referência da planilha de quem não pode vê-la (diretor inclusive). */
-function revisaoVisivel(u: Usuario, r: RevisaoLinha): Record<string, unknown> {
+function revisaoVisivel(u: Usuario, r: RevisaoLinha, resumoCorrigido?: string): Record<string, unknown> {
   const { planilha_arquivo_id, ...resto } = r;
   return {
     ...resto,
     condicoes: semMensagemFreteEmbutido(r.condicoes),
-    resumo: semMensagemFreteEmbutido(r.resumo),
+    resumo: semMensagemFreteEmbutido(resumoCorrigido ?? r.resumo),
     rotulo: rotuloRevisao(r.numero),
     planilha_arquivo_id: u.permissoes.includes('orcamento.planilha_ver') ? planilha_arquivo_id : null,
     tem_planilha: !!planilha_arquivo_id,
@@ -230,8 +231,34 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
       )
         .bind(r.id)
         .all();
+      // Resumo gerado pelo motor em revisão antiga pode trazer a
+      // composição velha (baldrame em adicionais). Recalcula só a
+      // classificação a partir dos itens aplicados, sem mudar valor
+      // nem publicar nada: a Rev. 01 corrigida continua em rascunho
+      // até o engenheiro publicar.
+      let resumoCorrigido: string | undefined;
+      if (/^Variante "/.test(r.resumo) && r.resumo.includes('Planilha com valor em anexo')) {
+        const aplicado = await c.env.DB.prepare(
+          `SELECT itens, total_centavos, area_m2 FROM motor_orcamentos
+            WHERE revisao_id = ? AND status = 'aplicado'
+            ORDER BY aplicado_em DESC LIMIT 1`,
+        ).bind(r.id).first<{ itens: string; total_centavos: number; area_m2: number | null }>()
+          .catch(() => null);
+        if (aplicado) {
+          try {
+            const itens = normalizarComposicao(
+              JSON.parse(aplicado.itens || '[]') as ItemCalculado[]);
+            if (itens.length) {
+              resumoCorrigido = resumoPublico(
+                { itens, secoes: [], total_centavos: r.valor_centavos ?? aplicado.total_centavos,
+                  area_m2: r.area_m2 ?? aplicado.area_m2, avisos: [], completo: true },
+                String(v.nome ?? ''));
+            }
+          } catch { /* resumo gravado continua valendo */ }
+        }
+      }
       revisoesSaida.push({
-        ...revisaoVisivel(u, r), descontos,
+        ...revisaoVisivel(u, r, resumoCorrigido), descontos,
         pode_excluir_publicacao: ehEngenheiro(u) && r.status === 'publicada'
           && !r.visualizada_diretor_em,
       });

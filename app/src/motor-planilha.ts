@@ -384,11 +384,11 @@ export function gerarPlanilhaValorXlsx(cab: CabecalhoPlanilha, itens: ItemCalcul
 
   // Cabeçalho: logo oficial (imagem ancorada em A1) + dados do documento.
   add([{ v: '', s: 0 }, { v: '', s: 0 }, { v: '', s: 0 },
-    { v: `Orçamento ${cab.codigoObra ?? ''}`.trim(), s: 1 }], mescla('D', 'F'), 24);
+    { v: `Orçamento ${cab.codigoObra ?? ''}`.trim(), s: 1 }], mescla('D', 'F'), 34);
   add([{ v: '', s: 0 }, { v: '', s: 0 }, { v: '', s: 0 },
-    { v: `${cab.revisaoRotulo.replace('Rev.', 'Revisão')} · ${dataBR(cab.dataEmissao)}`, s: 10 }], mescla('D', 'F'), 16);
+    { v: `${cab.revisaoRotulo.replace('Rev.', 'Revisão')} · ${dataBR(cab.dataEmissao)}`, s: 10 }], mescla('D', 'F'), 20);
   add([{ v: '', s: 0 }, { v: '', s: 0 }, { v: '', s: 0 },
-    { v: `Válido até ${validadeDataBR(cab)}`, s: 2 }], mescla('D', 'F'), 16);
+    { v: `Válido até ${validadeDataBR(cab)}`, s: 2 }], mescla('D', 'F'), 20);
   add([{ v: 'P R É - M O L D A D O S', s: 8 }], mescla('A', 'C'), 14);
   add([{ v: `${CABECALHO_EMPRESA[0]} · ${CABECALHO_EMPRESA[1]}`, s: 8 }], mescla('A', 'F'), 14);
   add([{ v: `${CABECALHO_EMPRESA[2]} · ${CABECALHO_EMPRESA[3]}`, s: 8 }], mescla('A', 'F'), 14);
@@ -532,10 +532,10 @@ export function gerarPlanilhaValorXlsx(cab: CabecalhoPlanilha, itens: ItemCalcul
   const desenho = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
-<xdr:ext cx="1428750" cy="762000"/>
+<xdr:ext cx="1809750" cy="962025"/>
 <xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo Renovar"/><xdr:cNvPicPr/></xdr:nvPicPr>
 <xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>
-<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1428750" cy="762000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>
+<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1809750" cy="962025"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>
 <xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
   const enc = new TextEncoder();
   return zipStored([

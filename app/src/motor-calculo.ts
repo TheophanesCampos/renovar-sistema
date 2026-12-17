@@ -534,6 +534,62 @@ export interface ResultadoMotor {
   completo: boolean; // false se algum item ficou sem preço
 }
 
+export const DESCRICAO_FECHAMENTO =
+  'Fechamento em alvenaria de blocos de concreto ou placas de concreto';
+
+const semAcento = (s: string): string =>
+  s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const codigoBaseItem = (codigo: string): string =>
+  codigo.startsWith('padrao:') ? codigo.split(':')[1] ?? codigo : codigo;
+
+/**
+ * Regra de composição confirmada por Theophanes (17/12/2026), aplicada
+ * também na apresentação de cálculo/revisão antigos: havendo fechamento
+ * em alvenaria de blocos de concreto ou placas de concreto, as vigas
+ * baldrame que sustentam esse fechamento — e os tocos/cálices dos
+ * tocos — ficam na seção FECHAMENTOS, nunca em ADICIONAIS, e o nome do
+ * fechamento é o correto (não "alvenaria ou telha"). Só classifica e
+ * ordena: quantidade, preço e total de cada item não mudam, então a
+ * revisão publicada continua com o mesmo valor. Sem fechamento,
+ * baldrame/tocos permanecem onde estão (adicionais).
+ */
+export function normalizarComposicao<T extends ItemCalculado>(itens: T[]): T[] {
+  const ehFechamento = (i: ItemCalculado): boolean =>
+    codigoBaseItem(i.codigo) === 'fechamento_m2'
+    || /^fechamento em alvenaria/.test(semAcento(i.descricao.trim()));
+  const temFechamento = itens.some((i) => ehFechamento(i) && i.quantidade > 0);
+  const ehBaldrame = (i: ItemCalculado): boolean =>
+    codigoBaseItem(i.codigo) === 'baldrame_m3'
+    || /^vigas? baldrames?\b/.test(semAcento(i.descricao.trim()));
+  const ehToco = (i: ItemCalculado): boolean =>
+    /^(tocos? do baldrame|calices dos tocos)\b/.test(semAcento(i.descricao.trim()));
+  const ajustados = itens.map((i) => {
+    if (ehFechamento(i)) return { ...i, secao: 'FECHAMENTOS', descricao: DESCRICAO_FECHAMENTO };
+    if (temFechamento && (ehBaldrame(i) || ehToco(i))) return { ...i, secao: 'FECHAMENTOS' };
+    return i;
+  });
+  const ordemSecao = (secao: string): number => {
+    const ordem = ['ESTRUTURA GERAL', 'FECHAMENTOS', 'ADICIONAIS', 'MEZANINO',
+      'SERVIÇOS ADICIONAIS/OBRAS CIVIS'];
+    const idx = ordem.indexOf(secao.toUpperCase());
+    return idx >= 0 ? idx : ordem.length;
+  };
+  const ordemItem = (i: ItemCalculado): number => {
+    if (i.secao.toUpperCase() !== 'FECHAMENTOS') return 0;
+    if (ehFechamento(i)) return 0;
+    if (ehBaldrame(i)) return 1;
+    if (/^tocos?\b/.test(semAcento(i.descricao.trim()))) return 2;
+    if (/^calices dos tocos\b/.test(semAcento(i.descricao.trim()))) return 3;
+    return 4;
+  };
+  return ajustados
+    .map((item, indice) => ({ item, indice }))
+    .sort((a, b) => ordemSecao(a.item.secao) - ordemSecao(b.item.secao)
+      || ordemItem(a.item) - ordemItem(b.item)
+      || a.indice - b.indice)
+    .map(({ item }) => item);
+}
+
 /**
  * Calcula o orçamento: quantitativos + ficha + tabela dele.
  * precosEscolhidos: {codigo: centavos} quando ele escolhe o ponto da faixa;
@@ -586,7 +642,7 @@ export function calcularOrcamentoMotor(
       secao: codigo === 'baldrame_m3' && temFechamento ? 'FECHAMENTOS' : preco.secao,
       codigo,
       descricao: descricaoExtra ?? (codigo === 'fechamento_m2'
-        ? 'Fechamento em alvenaria de blocos de concreto ou placas de concreto'
+        ? DESCRICAO_FECHAMENTO
         : preco.descricao),
       unidade: preco.unidade,
       quantidade: Math.round(quantidade * 100) / 100,
@@ -869,7 +925,7 @@ export function itensPublicos(itens: ItemCalculado[]): Omit<ItemCalculado,
   | 'preco_base_unit_centavos' | 'acrescimo_entrega_montagem_centavos'
   | 'acrescimo_transporte_unit_centavos' | 'acrescimo_montagem_unit_centavos'
   | 'ajuste_manual'>[] {
-  return itens.map(({
+  return normalizarComposicao(itens).map(({
     faixa_min_centavos: _a, faixa_max_centavos: _b, origem: _c, codigo: _d, memoria: _e,
     preco_base_unit_centavos: _f, acrescimo_entrega_montagem_centavos: _g,
     acrescimo_transporte_unit_centavos: _h, acrescimo_montagem_unit_centavos: _i,
@@ -880,9 +936,18 @@ export function itensPublicos(itens: ItemCalculado[]): Omit<ItemCalculado,
 export const brl = (centavos: number): string =>
   `R$ ${(centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** Resumo público que alimenta a Rev.00 (o que o diretor vê). */
+/** Resumo público que alimenta a Rev.00 (o que o diretor vê). As
+ * seções saem dos itens já normalizados (baldrame em fechamentos
+ * quando há fechamento), para o resumo bater com a planilha. */
 export function resumoPublico(r: ResultadoMotor, varianteNome: string): string {
-  const linhas = r.secoes.map((s) => `${s.secao}: ${brl(s.total_centavos)}`);
+  const secoesMap = new Map<string, number>();
+  for (const i of normalizarComposicao(r.itens)) {
+    secoesMap.set(i.secao, (secoesMap.get(i.secao) ?? 0) + i.total_centavos);
+  }
+  const secoes = r.itens.length
+    ? [...secoesMap.entries()].map(([secao, total_centavos]) => ({ secao, total_centavos }))
+    : r.secoes;
+  const linhas = secoes.map((s) => `${s.secao}: ${brl(s.total_centavos)}`);
   return `Variante "${varianteNome}". ${linhas.join(' · ')}. Total ${brl(r.total_centavos)}${r.area_m2 ? ` para ${String(r.area_m2).replace('.', ',')} m²` : ''}. Planilha com valor em anexo; anteprojeto conforme solicitação.`;
 }
 

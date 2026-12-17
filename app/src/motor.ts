@@ -3,7 +3,7 @@ import { registrarAuditoria } from './auditoria';
 import {
   calcularDistancia, calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor,
   embutirAcrescimoSimplificado, gerarMemorialCalculo, INSUMOS_PADRAO, itensPublicos, MODELO_PRECOS, naoIncluiDoEscopo,
-  pesoPecasToneladas, resumoPublico, validarEntradaDistancia, validarInsumos,
+  normalizarComposicao, pesoPecasToneladas, resumoPublico, validarEntradaDistancia, validarInsumos,
   validarQuantitativos,
   UNIDADES, type InsumosMotor, type ItemCalculado, type ItemQuantitativo, type PrecoTabela, type Quantitativos, type Unidade,
 } from './motor-calculo';
@@ -570,8 +570,8 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
     distancia.pesoTelhaEstimadoT = pesoTelhaT;
     distancia.avisos.push(`Peso da telha estimado em ${String(pesoTelhaT).replace('.', ',')} t (${String(coberturaM2).replace('.', ',')} m² × ${String(insumos.pesoTelhaKgM2).replace('.', ',')} kg/m², insumo editável) somado ao peso das peças para o transporte.`);
   }
-  const itensFinais = embutirAcrescimoSimplificado(
-    base.itens, distancia.transporteLiquidoCentavos, distancia.montagemCentavos);
+  const itensFinais = normalizarComposicao(embutirAcrescimoSimplificado(
+    base.itens, distancia.transporteLiquidoCentavos, distancia.montagemCentavos));
   const totalFinal = itensFinais.reduce((soma, i) => soma + i.total_centavos, 0);
   const secoesMap = new Map<string, number>();
   for (const i of itensFinais) secoesMap.set(i.secao, (secoesMap.get(i.secao) ?? 0) + i.total_centavos);
@@ -780,14 +780,18 @@ motor.put('/motor/orcamentos/:id/itens', async (c) => {
         .run().catch(() => null);
     }
   }
-  const totalCentavos = itens.reduce((soma, i) => soma + i.total_centavos, 0);
+  // Regra de composição também no item editado/adicionado à mão:
+  // com fechamento, baldrame/tocos/cálices dos tocos vão para
+  // FECHAMENTOS (não ficam em adicionais por virem do catálogo).
+  const itensNormalizados = normalizarComposicao(itens);
+  const totalCentavos = itensNormalizados.reduce((soma, i) => soma + i.total_centavos, 0);
   const agora = new Date().toISOString();
   await c.env.DB.prepare(
     'UPDATE motor_orcamentos SET itens = ?, total_centavos = ?, atualizado_em = ? WHERE id = ? AND status = ?',
-  ).bind(JSON.stringify(itens), totalCentavos, agora, orc.id, 'rascunho').run();
+  ).bind(JSON.stringify(itensNormalizados), totalCentavos, agora, orc.id, 'rascunho').run();
   await registrarAuditoria(c.env.DB, u, 'motor.itens_editados', 'ficha', orc.ficha_id,
-    { motor_orcamento_id: orc.id, total_centavos: totalCentavos, itens: itens.length });
-  return c.json({ ok: true, id: orc.id, itens, total_centavos: totalCentavos });
+    { motor_orcamento_id: orc.id, total_centavos: totalCentavos, itens: itensNormalizados.length });
+  return c.json({ ok: true, id: orc.id, itens: itensNormalizados, total_centavos: totalCentavos });
 });
 
 /** Aplica o cálculo numa revisão em rascunho: só o resumo público atravessa

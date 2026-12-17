@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import app from '../src/index';
 import {
   calcularDistancia, calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor,
-  embutirAcrescimo, embutirAcrescimoSimplificado, gerarMemorialCalculo, geometriaEsperada, INSUMOS_PADRAO, MODELO_PRECOS, naoIncluiDoEscopo, pesoPecasToneladas,
+  embutirAcrescimo, embutirAcrescimoSimplificado, gerarMemorialCalculo, geometriaEsperada, INSUMOS_PADRAO, itensPublicos, MODELO_PRECOS, naoIncluiDoEscopo, normalizarComposicao, pesoPecasToneladas, resumoPublico,
   validarEntradaDistancia, validarQuantitativos, type PrecoTabela,
 } from '../src/motor-calculo';
 import { documentoValido, rotuloDocumento } from '../src/cliente-dados';
@@ -656,5 +656,70 @@ describe('item padrão adicionado pelo botão Adicionar (padrao:<codigo>:<ts>)',
     expect(itens[0].acrescimo_montagem_unit_centavos).toBe(10000);
     expect(itens[0].total_centavos).toBe(1140000 + 30000);
     expect(itens[1].acrescimo_transporte_unit_centavos).toBe(0);
+  });
+});
+
+
+describe('composição antiga normalizada na apresentação (17/12/2026)', () => {
+  const itensAntigos = [
+    { secao: 'ESTRUTURA GERAL', codigo: 'estrutura_m2', descricao: 'Esqueleto/estrutura pré-fabricada do galpão',
+      unidade: 'm2', quantidade: 800, preco_unit_centavos: 31794, total_centavos: 25435200, origem: 'tabela' },
+    { secao: 'FECHAMENTOS', codigo: 'fechamento_m2', descricao: 'Fechamento em alvenaria ou telha',
+      unidade: 'm2', quantidade: 760, preco_unit_centavos: 26000, total_centavos: 19760000, origem: 'tabela' },
+    { secao: 'ADICIONAIS', codigo: 'baldrame_m3', descricao: 'Vigas baldrames (peças)',
+      unidade: 'm3', quantidade: 9.6, preco_unit_centavos: 604088, total_centavos: 5799245, origem: 'tabela' },
+    { secao: 'ADICIONAIS', codigo: 'piso_m2', descricao: 'Piso estrutural 12 cm (30 ton, FCK 30)',
+      unidade: 'm2', quantidade: 800, preco_unit_centavos: 25000, total_centavos: 20000000, origem: 'tabela' },
+    { secao: 'ADICIONAIS', codigo: 'peca_m3', descricao: 'Tocos do baldrame T1 a T4 (4 un x 1,65 m)',
+      unidade: 'm3', quantidade: 0.59, preco_unit_centavos: 604088, total_centavos: 356412, origem: 'tabela' },
+    { secao: 'ADICIONAIS', codigo: 'peca_m3', descricao: 'Cálices dos tocos (4 un)',
+      unidade: 'm3', quantidade: 1, preco_unit_centavos: 604088, total_centavos: 604088, origem: 'tabela' },
+  ] as any[];
+
+  it('baldrame/tocos/cálices sobem para FECHAMENTOS e nome corrige, sem mudar valores', () => {
+    const norm = normalizarComposicao(itensAntigos);
+    expect(norm.map((i) => [i.secao, i.descricao])).toEqual([
+      ['ESTRUTURA GERAL', 'Esqueleto/estrutura pré-fabricada do galpão'],
+      ['FECHAMENTOS', 'Fechamento em alvenaria de blocos de concreto ou placas de concreto'],
+      ['FECHAMENTOS', 'Vigas baldrames (peças)'],
+      ['FECHAMENTOS', 'Tocos do baldrame T1 a T4 (4 un x 1,65 m)'],
+      ['FECHAMENTOS', 'Cálices dos tocos (4 un)'],
+      ['ADICIONAIS', 'Piso estrutural 12 cm (30 ton, FCK 30)'],
+    ]);
+    expect(norm.reduce((soma, i) => soma + i.total_centavos, 0))
+      .toBe(itensAntigos.reduce((soma, i) => soma + i.total_centavos, 0));
+    // Itens públicos (diretor/impressa/Excel/PDF) já saem normalizados.
+    const pub = itensPublicos(itensAntigos);
+    expect(pub.find((i) => i.descricao.startsWith('Vigas baldrames'))?.secao).toBe('FECHAMENTOS');
+    expect(pub.some((i) => i.descricao.includes('ou telha'))).toBe(false);
+    // Resumo bate com a planilha normalizada.
+    const resumo = resumoPublico(
+      { itens: itensAntigos, secoes: [], total_centavos: 96423733, area_m2: 800, avisos: [], completo: true },
+      'Com baldrame');
+    expect(resumo).toContain('FECHAMENTOS: R$ 265.197,45');
+    expect(resumo).toContain('ADICIONAIS: R$ 200.000,00');
+  });
+
+  it('sem fechamento, baldrame continua em adicionais', () => {
+    const sem = itensAntigos.filter((i) => i.codigo !== 'fechamento_m2');
+    const norm = normalizarComposicao(sem);
+    expect(norm.find((i) => i.codigo === 'baldrame_m3')?.secao).toBe('ADICIONAIS');
+  });
+
+  it('Excel embute a logo oficial em tamanho visível', () => {
+    const cab = {
+      cliente: 'Cliente Exemplo', cidade: 'Porto Seguro', codigoObra: 'TESTE-001',
+      variante: 'Com baldrame', revisaoRotulo: 'Rev. 00', dataEmissao: '2026-12-17T12:00:00.000Z',
+      validadeDias: 15, largura: 20, comprimento: 40, peDireito: 6, areaM2: 800,
+      prazoDias: 90, pagamento: 'a combinar', condicoes: '',
+    };
+    const xlsx = Buffer.from(gerarPlanilhaValorXlsx(cab, normalizarComposicao(itensAntigos))).toString('utf8');
+    expect(xlsx).toContain('xl/media/logo-renovar.png');
+    expect(xlsx).toContain('cx="1809750" cy="962025"');
+    expect(xlsx).toContain('Fechamento em alvenaria de blocos de concreto ou placas de concreto');
+    expect(xlsx).not.toContain('Fechamento em alvenaria ou telha');
+    // Baldrame dentro da seção 2 (fechamentos), antes da seção 3.
+    expect(xlsx.indexOf('2  FECHAMENTOS')).toBeLessThan(xlsx.indexOf('Vigas baldrames'));
+    expect(xlsx.indexOf('Vigas baldrames')).toBeLessThan(xlsx.indexOf('3  ADICIONAIS'));
   });
 });
