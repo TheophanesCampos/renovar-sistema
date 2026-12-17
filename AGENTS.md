@@ -43,3 +43,12 @@ conflito. Não repetir.
   de qualquer lado depender dele.
 - Decisão do dono registrada com data no contrato e no briefing, para
   o outro agente ler e continuar sem rediscutir.
+
+## Interface (decisões de Theophanes)
+
+- **Não sempre à esquerda, Sim sempre à direita** — em toda tela atual e
+  futura do sistema (16/12/2026). Vale para qualquer par Não/Sim,
+  Cancelar/confirmar e equivalente: a negação fica à esquerda.
+- Tela densa de fluxo (orçamento, variantes, revisões): **mockup
+  clicável aprovado antes de implementar**; poucos textos/comentários
+  na tela, uma linha enxuta por item com opção de abrir.

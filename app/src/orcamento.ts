@@ -208,6 +208,35 @@ orcamento.post('/obras/:fichaId/orcamento/variantes', exigirPermissao('orcamento
   return c.json({ id, nome, status: 'ativa' }, 201);
 });
 
+/**
+ * Excluir variante (pedido dele, 16/12/2026): some a variante com
+ * revisões em rascunho e cálculos internos dela. Variante com revisão
+ * publicada/aprovada/aceita não exclui: é histórico do diretor/cliente.
+ */
+orcamento.delete('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  if (!ehEngenheiro(u)) return c.json({ erro: 'só o engenheiro exclui variante' }, 403);
+  const variante = await c.env.DB.prepare('SELECT * FROM orcamento_variantes WHERE id = ?')
+    .bind(c.req.param('varianteId'))
+    .first<{ id: string; ficha_id: string; nome: string; status: string }>();
+  if (!variante) return c.json({ erro: 'variante não encontrada' }, 404);
+  const publicada = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM orcamento_revisoes WHERE variante_id = ? AND status != 'rascunho'",
+  ).bind(variante.id).first<{ n: number }>();
+  if ((publicada?.n ?? 0) > 0 || variante.status === 'aprovada') {
+    return c.json({ erro: 'variante com revisão publicada não pode ser excluída' }, 409);
+  }
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
+    c.env.DB.prepare('DELETE FROM orcamento_revisoes WHERE variante_id = ?').bind(variante.id),
+    c.env.DB.prepare('DELETE FROM motor_orcamentos WHERE variante_id = ?').bind(variante.id),
+    c.env.DB.prepare('UPDATE motor_quantitativos SET variante_id = NULL WHERE variante_id = ?').bind(variante.id),
+    c.env.DB.prepare('DELETE FROM orcamento_variantes WHERE id = ?').bind(variante.id),
+  ]);
+  await registrarAuditoria(c.env.DB, u, 'variante.excluir', 'orcamento_variantes', variante.id, { nome: variante.nome, ficha_id: variante.ficha_id });
+  return c.json({ ok: true });
+});
+
 /** Nova revisão em rascunho (a primeira é a Rev. 00). */
 orcamento.post('/orcamento/variantes/:varianteId/revisoes', exigirPermissao('orcamento.elaborar'), async (c) => {
   const u = c.get('usuario');

@@ -616,6 +616,17 @@ describe('E1 de ponta a ponta (Worker + migrações reais)', () => {
     expect(obra.corpo.proxima_acao).toContain('publicar a revisão');
   });
 
+  it('excluir variante: rascunho some, publicada bloqueia, diretor não exclui', async () => {
+    const v3 = await chamar('POST', `/api/v1/obras/${fichaId}/orcamento/variantes`,
+      { nome: 'Descartável' }, 'engenheiro');
+    expect(v3.status).toBe(201);
+    expect((await chamar('DELETE', `/api/v1/orcamento/variantes/${v3.corpo.id}`, undefined, 'diretor')).status).toBe(403);
+    expect((await chamar('DELETE', `/api/v1/orcamento/variantes/${varianteId}`, undefined, 'engenheiro')).status).toBe(409);
+    expect((await chamar('DELETE', `/api/v1/orcamento/variantes/${v3.corpo.id}`, undefined, 'engenheiro')).status).toBe(200);
+    const orc = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    expect(orc.corpo.variantes.map((v: any) => v.id)).not.toContain(v3.corpo.id);
+  });
+
   it('agente de IA não aprova nem exclui sem confirmação humana', async () => {
     const chave = 'chave-teste-agente-1234567890';
     db.prepare('INSERT INTO chaves_servico (id, nome, hash, permissoes, criado_em) VALUES (?, ?, ?, ?, ?)')

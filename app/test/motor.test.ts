@@ -251,7 +251,7 @@ describe('pacote ficha→planilha + distância (regra pura)', () => {
     // já incluso maior que o bruto: acréscimo zero, com aviso
     const d2 = calcularDistancia({ ...entrada, jaInclusoCentavos: 99_000_000 }, insumos, pesoPecasToneladas(q));
     expect(d2.acrescimoCentavos).toBe(0);
-    expect(d2.avisos.some((a) => a.includes('Entrega local já embutida'))).toBe(true);
+    expect(d2.avisos.some((a) => a.includes('Valor já incluso maior'))).toBe(true);
   });
 
   it('acréscimo embutido soma no total sem memória', () => {

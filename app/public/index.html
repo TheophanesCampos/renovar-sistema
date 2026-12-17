@@ -320,6 +320,12 @@ input[type=file]{width:100%;padding:10px;border:1.5px dashed #cfd6de;border-radi
 .abas-obra .soon{margin-left:6px;font-size:10px;font-weight:700;background:#eef1f4;color:var(--muted);padding:2px 7px;border-radius:99px}
 .abas-obra button.on .soon{background:rgba(255,255,255,.16);color:#fff}
 .variantes-grid{display:grid;gap:14px}
+.linha-enxuta{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 8px;background:#fff}
+.linha-enxuta .info{min-width:0}
+details.linha-revisoes{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 8px;background:#fff}
+details.linha-revisoes>summary{cursor:pointer;font-weight:700;padding:2px 0;list-style:none}
+details.linha-revisoes>summary::-webkit-details-marker{display:none}
+.aviso-soma{color:#b3261e;font-weight:700}
 @media (min-width:900px){.variantes-grid{grid-template-columns:1fr 1fr;align-items:start}}
 body.view-desktop .variantes-grid{grid-template-columns:1fr 1fr;align-items:start}
 body.view-mobile .variantes-grid{grid-template-columns:1fr}
@@ -433,7 +439,8 @@ const ADICIONAIS=[
  ['marquise','Marquise','Cobertura avançada sobre porta ou calçada.'],
  ['anexo','Anexo','Construção anexa ao galpão (escritório, depósito...).'],
  ['mezanino','Mezanino','Andar intermediário, total ou parcial.']];
-const YN=[{v:true,l:'Sim'},{v:false,l:'Não'}];
+// Regra de interface (Theophanes, 16/12/2026): Não sempre à esquerda, Sim à direita, no sistema todo.
+const YN=[{v:false,l:'Não'},{v:true,l:'Sim'}];
 const PLAB={
  'galpao.largura':'Largura','galpao.comprimento':'Comprimento','galpao.peDireito':'Pé-direito','galpao.pavimentos':'Pavimentos',
  'galpao.vaoLivreDesejado':'Vão livre desejado','galpao.telhado.aguas':'Águas do telhado','galpao.telhado.cobertura':'Cobertura',
@@ -465,6 +472,25 @@ const def=()=>({v:2,step:0,sel:'frente',enviada:false,ui:{cidadeOutra:false,mapa
   fundacao:{tipo:null,soloTipo:null,soloDescricao:'',resistenciaAdmissivelKpa:null,nivelAguaProfundidade:null,sapataLargura:null,sapataComprimento:null,sapataAltura:null,caliceAltura:null}}});
 /* Fichas antigas (sem adicionais/mapa) abrem com os padrões e os adicionais
    deduzidos do que já estava preenchido: nada se perde. */
+/* Largura livre do terreno = largura do terreno menos recuos laterais.
+   Padrão de cada nave: largura livre dividida pelo nº de naves. */
+function larguraLivreTerreno(){
+  const t=S.obra.terrenoLargura;if(!(t>0))return null;
+  const af=S.obra.afastamentos||{};
+  const livre=Math.round((t-(af.esquerda||0)-(af.direita||0))*100)/100;
+  return livre>0?livre:null}
+function distribuirNaves(){
+  const q=S.galpao.naves.quantidade;if(q<=1)return;
+  const base=larguraLivreTerreno()||(S.galpao.largura>0?S.galpao.largura:null);
+  if(!base){S.galpao.naves.larguras=Array.from({length:q},()=>null);return}
+  const cada=Math.round(base/q*100)/100;
+  S.galpao.naves.larguras=Array.from({length:q},(_,i)=>i<q-1?cada:Math.round((base-cada*(q-1))*100)/100);
+  S.galpao.largura=base}
+function somaNavesHTML(){
+  const g=S.galpao,soma=Math.round(g.naves.larguras.reduce((a,v)=>a+(v||0),0)*100)/100,livre=larguraLivreTerreno();
+  if(livre==null)return `Soma das naves: <b>${fmt(soma)} m</b>. Informe a largura do terreno e os recuos na etapa 1 para o padrão sair da largura livre.`;
+  const dif=Math.round((livre-soma)*100)/100;
+  return `Largura livre do terreno: <b>${fmt(livre)} m</b> (terreno menos recuos) · Soma das naves: <b>${fmt(soma)} m</b> · ${Math.abs(dif)<=0.02?'<b>bate com a largura livre ✓</b>':'<span class="aviso-soma">'+(dif>0?'faltam '+fmt(dif)+' m':'sobram '+fmt(-dif)+' m')+' para bater com a largura livre</span>'}`}
 function normalizar(dados){
   const base=def(),d=dados||{};
   const merge=(a,b)=>{for(const k of Object.keys(a)){if(b&&b[k]!==undefined){
@@ -712,8 +738,8 @@ function s1(){
   ${g.uso==='outro'?fText('galpao.usoOutro','Qual uso?',{ph:'Descreva em poucas palavras'}):''}</div>
   <div class="card">
   ${fChoice('galpao.naves.quantidade','Quantas naves? (galpões geminados)',[{v:1,l:'1 nave (galpão único)'},{v:2,l:'2 naves'},{v:3,l:'3 naves'},{v:4,l:'4 naves'}],{hint:'Geminado é uma obra só, com pilar compartilhado entre as naves e duas calhas na divisa.'})}
-  ${g.naves.quantidade>1?g.naves.larguras.map((w,i)=>fNum('galpao.naves.larguras.'+i,'Largura da nave '+(i+1),{unit:'m',req:true,ph:'20',hint:i===0?'Larguras editáveis, da esquerda para a direita olhando da rua. A largura total é a soma.':''})).join('')+
-    `<p class="hint">Soma das naves: <b>${fmt(Math.round(g.naves.larguras.reduce((a,v)=>a+(v||0),0)*100)/100)} m</b> (largura total da frente). Cada nave até 23 m.</p>`:''}
+  ${g.naves.quantidade>1?g.naves.larguras.map((w,i)=>fNum('galpao.naves.larguras.'+i,'Largura da nave '+(i+1),{unit:'m',req:true,ph:'20',hint:i===0?'Da esquerda para a direita, olhando da rua.':''})).join('')+
+    `<p class="hint" id="soma-naves">${somaNavesHTML()}</p>`:''}
   ${fNum('galpao.largura',g.naves.quantidade>1?'Largura total (soma das naves)':'Largura',{unit:'m',req:true,ns:g.naves.quantidade===1,ph:'10',hint:'Medida da frente, de um lado ao outro.'})}
   ${fNum('galpao.comprimento','Comprimento',{unit:'m',req:true,ns:true,ph:'35',hint:'Da frente até o fundo.'})}
   ${fNum('galpao.peDireito','Pé-direito',{unit:'m',req:true,ns:true,ph:'6',hint:'Do piso acabado até o início do console (apoio da viga) na lateral. Não é até a cumeeira.'})}
@@ -781,7 +807,7 @@ function s3(){
   ${fChoice(b+'.divisa','Este lado é divisa com o vizinho?',YN,{req:true,ns:true})}
   ${fChoice(b+'.alvenaria','Alvenaria neste lado',[{v:'nao',l:'Não'},{v:'blocos',l:'Blocos'},{v:'placas',l:'Placas'}],{req:true,ns:true,hint:'Só o tipo. A altura quem define é o engenheiro, na revisão.'})}
   <div class="f"><div class="fl"><span class="lb">Fechamento com telha neste lado?</span></div>
-    <div class="chs"><button type="button" class="ch${tel?' on':''}" data-act="telha" data-val="1" aria-pressed="${!!tel}">Sim</button><button type="button" class="ch${!tel?' on':''}" data-act="telha" data-val="0" aria-pressed="${!tel}">Não</button></div></div>
+    <div class="chs"><button type="button" class="ch${!tel?' on':''}" data-act="telha" data-val="0" aria-pressed="${!tel}">Não</button><button type="button" class="ch${tel?' on':''}" data-act="telha" data-val="1" aria-pressed="${!!tel}">Sim</button></div></div>
   ${tel?`<div class="note">Só o tipo. A faixa (de/até) quem define é o engenheiro, na revisão.</div>
     ${fChoice(b+'.telha.tipo','Tipo de telha',[{v:'galvanizada',l:'Galvanizada'},{v:'termoacustica',l:'Termoacústica'}])}`:''}
   <div class="f"><div class="fl"><span class="lb">Portões</span></div>${portoes||'<p class="hint" style="margin:0 0 8px">Nenhum portão neste lado.</p>'}
@@ -1078,8 +1104,12 @@ async function baixarPdfObra(){
 const app=$('#app');
 app.addEventListener('input',e=>{const t=e.target;
   if(t.dataset.num){set(t.dataset.num,parseNum(t.value));
-    if(t.dataset.num.startsWith('galpao.naves.larguras.'))
+    if(t.dataset.num.startsWith('galpao.naves.larguras.')){S.ui.navesManual=true;
       S.galpao.largura=Math.round(S.galpao.naves.larguras.reduce((a,v)=>a+(v||0),0)*100)/100;
+      const sn=document.getElementById('soma-naves');if(sn)sn.innerHTML=somaNavesHTML();
+      const lt=document.getElementById('i_galpao_largura');if(lt)lt.value=fmt(S.galpao.largura)}
+    else if(['obra.terrenoLargura','obra.afastamentos.esquerda','obra.afastamentos.direita'].includes(t.dataset.num)
+      &&S.galpao.naves.quantidade>1&&!S.ui.navesManual)distribuirNaves();
     after()}
   else if(t.dataset.text){set(t.dataset.text,t.value);after()}});
 app.addEventListener('change',async e=>{const t=e.target;
@@ -1093,10 +1123,8 @@ app.addEventListener('change',async e=>{const t=e.target;
 app.addEventListener('click',e=>{
   const c=e.target.closest('[data-choice]');
   if(c){const p=c.dataset.choice;set(p,JSON.parse(c.dataset.val));delete S.ns[p];
-    if(p==='galpao.naves.quantidade'){const q=S.galpao.naves.quantidade;
-      S.galpao.naves.larguras=q>1?(S.galpao.largura>0
-        ? Array.from({length:q},()=>Math.round(S.galpao.largura/q*100)/100)
-        : Array.from({length:q},()=>null)):[];}
+    if(p==='galpao.naves.quantidade'){S.ui.navesManual=false;
+      if(S.galpao.naves.quantidade>1)distribuirNaves();else S.galpao.naves.larguras=[];}
     if(S.ladoALadoPulado&&!ladoALadoPendente())S.ladoALadoPulado=false;render();return}
   const n=e.target.closest('[data-ns]');
   if(n){const p=n.dataset.ns;if(S.ns[p]){delete S.ns[p]}else{S.ns[p]=true;set(p,null)}
@@ -1475,27 +1503,25 @@ async function abaOrcamento(){
   if(podeMotor()){
     if(!r.variantes.some(v=>v.id===ORC_VARIANTE_ID))ORC_VARIANTE_ID=r.variantes.length?r.variantes[0].id:null;
     varianteSel=r.variantes.find(v=>v.id===ORC_VARIANTE_ID)||null;
-    html+=`<div class="card"><h2>Variantes desta solicitação</h2>
-    <p class="hint" style="margin:0 0 10px">Cada variante tem o seu orçamento. Abra uma variante para editar o orçamento dela; aprova-se uma e as demais ficam registradas.</p>
-    ${r.variantes.length?'<div class="variantes-grid">'+r.variantes.map(v=>{
+    html+=`<div class="card"><h2>Variantes</h2>
+    ${r.variantes.length?r.variantes.map(v=>{
       const ult=v.revisoes[v.revisoes.length-1];
-      return `<div class="revisao"><b>${esc(v.nome)}</b> <span class="tag">${esc(ROT_VAR[v.status]||v.status)}</span>
-      <div class="hint" style="margin:4px 0">${ult?esc(ult.rotulo)+' · '+esc(ROT_REV[ult.status]||ult.status)+(ult.valor_centavos?' · '+brl(ult.valor_centavos):''):'sem revisão ainda'}</div>
-      <button type="button" class="btn sm ${v.id===ORC_VARIANTE_ID?'pri':''}" data-act="abrir-variante" data-id="${esc(v.id)}">${v.id===ORC_VARIANTE_ID?'Variante aberta abaixo':'Abrir variante'}</button></div>`}).join('')+'</div>'
-      :'<p class="hint"><b>Nenhuma variante ainda.</b> Crie a primeira (ex.: “Com baldrame”) para elaborar o orçamento dela.</p>'}
+      return `<div class="linha-enxuta"><span class="info"><b>${esc(v.nome)}</b> · ${esc(ROT_VAR[v.status]||v.status)}${ult?' · '+esc(ult.rotulo)+' '+esc(ROT_REV[ult.status]||ult.status)+(ult.valor_centavos?' · '+brl(ult.valor_centavos):''):' · sem revisão'}</span>
+      <span><button type="button" class="btn sm ${v.id===ORC_VARIANTE_ID?'pri':''}" data-act="abrir-variante" data-id="${esc(v.id)}">${v.id===ORC_VARIANTE_ID?'Aberta abaixo':'Abrir'}</button>
+      ${engenheiro&&temPerm('orcamento.elaborar')?`<button type="button" class="link" data-act="excluir-variante" data-id="${esc(v.id)}" data-nome="${esc(v.nome)}">Excluir</button>`:''}</span></div>`}).join('')
+      :'<p class="hint"><b>Nenhuma variante ainda.</b> Crie a primeira (ex.: “Com baldrame”).</p>'}
     ${engenheiro&&temPerm('orcamento.elaborar')?`<div class="sol-row" style="margin-top:10px"><input type="text" id="variante-nome" placeholder="Nova variante, ex.: Sem baldrame" aria-label="Nome da nova variante">
     <button type="button" class="btn sm" data-act="nova-variante">Criar variante</button></div>`:''}
     </div>`;
     if(varianteSel)html+=await motorCardHTML(r,varianteSel);
     else html+='<div class="note">Crie uma variante acima para começar a elaborar o orçamento.</div>';
   }
-  html+=`<h2 style="margin:18px 0 4px">${podeMotor()?'Resultado: variantes e revisões':'Orçamento'}</h2>
-  <p class="hint" style="margin:0 0 12px">${podeMotor()?'Valor, área e prazo nascem do cálculo (passo 5) e aparecem aqui preenchidos. Você confere, anexa o anteprojeto e publica a revisão para o diretor.':'Variantes lado a lado na mesma solicitação. A planilha com valor e o resumo são o que o diretor recebe.'}</p>`;
-  if(!r.variantes.length)html+='<div class="note">Nenhuma variante ainda. '+(podeMotor()?'Crie uma variante pequena no fim desta tela para o cálculo ter onde pousar (ex.: “Com baldrame”), depois siga os passos acima.':'O engenheiro ainda não criou variantes.')+'</div>';
-  html+='<div class="variantes-grid">'+r.variantes.map(v=>{
+  html+=`<h2 style="margin:18px 0 8px">Revisões</h2>`;
+  if(!r.variantes.length)html+='<div class="note">Nenhuma variante ainda.</div>';
+  html+=r.variantes.map(v=>{
     const ultima=v.revisoes[v.revisoes.length-1];
-    let corpo=`<div class="card variante"><h2>${esc(v.nome)}</h2>
-      <p><span class="tag">${esc(ROT_VAR[v.status]||v.status)}</span>${v.descricao?' '+esc(v.descricao):''}</p>`;
+    let corpo=`<details class="linha-revisoes"><summary>${esc(v.nome)} · ${esc(ROT_VAR[v.status]||v.status)}${ultima?' · '+esc(ultima.rotulo)+' '+esc(ROT_REV[ultima.status]||ultima.status)+(ultima.valor_centavos?' · '+brl(ultima.valor_centavos):''):' · sem revisão'} · Abrir</summary>
+      ${v.descricao?'<p class="hint">'+esc(v.descricao)+'</p>':''}`;
     if(!v.revisoes.length)corpo+='<p class="lead">Sem revisões ainda.</p>';
     corpo+=v.revisoes.map(rev=>{
       let b=`<div class="revisao"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -1549,8 +1575,8 @@ async function abaOrcamento(){
     if(engenheiro&&(!ultima||ultima.status==='revisao_pedida')){
       corpo+=`<button type="button" class="btn pri full" data-act="nova-revisao" data-id="${esc(v.id)}">${ultima?'Criar Rev. '+String(ultima.numero+1).padStart(2,'0'):'Criar Rev. 00'}</button>`;
     }
-    return corpo+'</div>';
-  }).join('')+'</div>';
+    return corpo+'</details>';
+  }).join('');
   if(!podeMotor()&&engenheiro&&temPerm('orcamento.elaborar'))html+=`<details class="motor-extra"><summary>Nova variante (opcional)</summary>
     <p class="hint">Só quando o cliente quer comparar opções lado a lado (ex.: com/sem baldrame). Aprova-se uma; as demais ficam registradas.</p>
     <div class="sol-row"><input type="text" id="variante-nome" placeholder="Ex.: Sem baldrame" aria-label="Nome da variante">
@@ -1614,41 +1640,13 @@ async function motorCardHTML(orc,varianteSel){
     <div class="passo-h"><span class="passo-num${ok?' ok':''}">${ok?'✓':n}</span><h3>${titulo}</h3><span class="st">${estado}</span></div>${corpo}</section>`;
   const numBR=v=>v==null||v===''?'':esc(String(v).replace('.',','));
   const reais=v=>v?esc(String(v/100).replace('.',',')):'';
-  let h=`<div class="card"><h2>Orçamento da variante “${esc(varianteSel?varianteSel.nome:'')}” (só você vê)</h2>
-  <p class="hint" style="margin:0 0 12px">Siga os passos na ordem. Tabela, custos e memória ficam só com você; o diretor recebe só a planilha com valor e o resumo da revisão publicada.</p>`;
+  let h=`<div class="card"><h2>Orçamento · ${esc(varianteSel?varianteSel.nome:'')}</h2>`;
 
   h+=passo(1,'Quantitativos do Revit',temQuant,temQuant?'pronto':'comece aqui',`
-    <p class="hint" style="margin:0 0 10px">É o que volta do plugin depois do anteprojeto: áreas, peças e peso. Importe o arquivo JSON, cole o conteúdo, ou preencha as áreas à mão enquanto o plugin não devolve.</p>
     <label class="mini">Arquivo JSON de quantitativos<input type="file" id="motor-quant-arquivo" accept=".json,application/json"></label>
-    <button type="button" class="btn pri full" data-act="motor-importar-arquivo" style="margin:8px 0">Importar arquivo do Revit</button>
-    <details class="motor-extra"><summary>Ou colar o JSON</summary>
-      <label class="mini">JSON de quantitativos<textarea id="motor-quant-json" rows="4" placeholder='{"areas":{"projecao_m2":800,"cobertura_m2":840},"comprimentos":{"calha_m":40},"pecas":[],"itens":[]}'></textarea></label>
-      <button type="button" class="btn sm" data-act="motor-importar-quant">Importar JSON colado</button>
-    </details>
-    <details class="motor-extra"><summary>Ou preencher à mão (sem Revit)</summary>
-      <div class="grid2">
-        <label class="mini">Projeção do galpão (m²)<input type="text" inputmode="decimal" id="motor-area-proj" placeholder="Ex.: 800"></label>
-        <label class="mini">Cobertura (m²)<input type="text" inputmode="decimal" id="motor-area-cob" placeholder="Ex.: 840"></label>
-        <label class="mini">Calha (m)<input type="text" inputmode="decimal" id="motor-calha" placeholder="Ex.: 80"></label>
-        <label class="mini">Fechamento (m²)<input type="text" inputmode="decimal" id="motor-fechamento" placeholder="Ex.: 300"></label>
-        <label class="mini">Laje PI (m²)<input type="text" inputmode="decimal" id="motor-laje" placeholder="Ex.: 200"></label>
-        <label class="mini">Lanternim (m²)<input type="text" inputmode="decimal" id="motor-lanternim" placeholder="Sem preço Eunápolis ainda"></label>
-        <label class="mini">Peso total das peças (t) — do Revit, obrigatório p/ transporte/fechar<input type="text" inputmode="decimal" id="motor-peso" placeholder="Ex.: 80"></label>
-        <label class="mini">Escada: quantidade (un)<input type="text" inputmode="numeric" id="motor-escada-qtd" placeholder="Ex.: 1"></label>
-        <label class="mini">Escada: volume interno (m³)<input type="text" inputmode="decimal" id="motor-escada-vol" placeholder="Cliente vê unidade"></label>
-        <label class="mini">Piso: área (m²)<input type="text" inputmode="decimal" id="motor-piso-area" placeholder="Ex.: 800"></label>
-        <label class="mini">Piso: volume interno (m³)<input type="text" inputmode="decimal" id="motor-piso-vol" placeholder="Cliente vê m²"></label>
-        <label class="mini">Piso: espessura (cm)<input type="text" inputmode="decimal" id="motor-piso-esp" placeholder="12"></label>
-        <label class="mini">Banheiro: quantidade (un)<input type="text" inputmode="numeric" id="motor-banheiro-qtd" placeholder="Ex.: 1"></label>
-        <label class="mini">Banheiro: área interna p/ CUB (m²)<input type="text" inputmode="decimal" id="motor-banheiro-area" placeholder="Cliente vê unidade"></label>
-        <label class="mini">Portões (execução): quantidade (un)<input type="text" inputmode="numeric" id="motor-portao-qtd" placeholder="Decisão do orçamento"></label>
-        <label class="mini">Portões: área total interna (m²)<input type="text" inputmode="decimal" id="motor-portao-area" placeholder="Cliente vê valor unitário"></label>
-      </div>
-      <p class="hint">Conversões: escada e piso calculam por dentro em m³, banheiro em m² × CUB e portão em m²; na planilha do cliente sai unidade, m² e valor unitário. CUB e preço do portão por m² ficam nos insumos (passo 2), vazios até você preencher — sem inventar.</p>
-      <button type="button" class="btn sm" data-act="motor-quant-manual" style="margin-top:8px">Salvar quantitativo manual</button>
-    </details>
-    ${temQuant?`<p class="hint">Último quantitativo: <b>${esc(quants[0].origem==='revit'?'do Revit':'manual')}</b> em ${esc(dataBR(quants[0].criado_em))}.${pesoQuant?' Peso das peças puxado do JSON: <b>'+esc(String(pesoQuant).replace('.',','))+' t</b> (já preenchido no passo 3).':' <b>Sem peso_total_t neste JSON:</b> informe o peso no passo 3 para calcular com distância.'}${quants[0].avisos&&quants[0].avisos.length?'<br>Avisos da conferência com a ficha: '+esc(quants[0].avisos.join(' ')):''}</p>`
-      :'<p class="hint"><b>Próximo passo:</b> importe o JSON do Revit ou preencha à mão. Sem quantitativo não há cálculo.</p>'}`);
+    <button type="button" class="btn pri full" data-act="motor-importar-arquivo" style="margin:8px 0">Escolher arquivo JSON e importar</button>
+    ${temQuant?`<p class="hint">Quantitativo ${esc(quants[0].origem==='revit'?'do Revit':'manual')} · ${esc(dataBR(quants[0].criado_em))}${pesoQuant?' · peso '+esc(String(pesoQuant).replace('.',','))+' t':' · <b>sem peso</b>'}${quants[0].avisos&&quants[0].avisos.length?'<br>'+esc(quants[0].avisos.join(' ')):''}</p>`
+      :'<p class="hint">Importe o JSON que volta do Revit para calcular.</p>'}`);
 
   let corpo2='';
   if(!ativa){
@@ -1740,12 +1738,11 @@ async function motorCardHTML(orc,varianteSel){
       <span>${v.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-textos-restaurar" data-id="${esc(v.id)}" data-versao="${esc(v.versao)}">Voltar a usar</button>`:''}</span></div>`).join('')}`:''}
   </details>`;
   h+=passo(2,'Tabela de preços e insumos',temPrecos,temPrecos?'pronto':'falta preço',
-    `<p class="hint" style="margin:0 0 8px">${ativa?'<b>'+esc(ativa.nome)+'</b> · versão '+esc(ativa.versao)+' em uso nesta obra.':'Nenhuma tabela ativa ainda.'} No preenchimento da obra ela fica fechada para simplificar; a edição completa de preços, histórico, transporte e catálogo fica na aba <b>Orçamentos</b> do menu.</p>
+    `<p class="hint" style="margin:0 0 8px">${ativa?'<b>'+esc(ativa.nome)+'</b> · versão '+esc(ativa.versao):'Nenhuma tabela ativa ainda.'}</p>
     <div class="sol-row" style="margin-bottom:8px"><button type="button" class="btn sm" data-act="orcamentos-pagina">Abrir aba Orçamentos</button></div>
     <details class="motor-extra"><summary>▸ Conferir ou ajustar preços e insumos nesta obra</summary>${corpo2}</details>`);
 
   h+=passo(3,'Distância e equipe',false,'desta obra',`
-    <p class="hint" style="margin:0 0 10px">O preço padrão já é Eunápolis com entrega local. Aqui entra só o <b>acréscimo</b> de ir mais longe — descontada a entrega local já embutida no preço, para não cobrar duas vezes. A memória fica só com você; na planilha o acréscimo vai embutido nos itens.</p>
     <div class="grid2">
       <label class="mini">Distância até a obra (km)<input type="text" inputmode="decimal" id="dist-km" value="${numBR(dadosObra.distanciaKm||'')}" placeholder="Ex.: 62"></label>
       <label class="mini">Peso das peças (toneladas, puxado do JSON do Revit)<input type="text" inputmode="decimal" id="dist-peso" value="${numBR(pesoQuant||'')}" placeholder="Obrigatório com distância"></label>
@@ -1756,15 +1753,13 @@ async function motorCardHTML(orc,varianteSel){
       <label class="mini">Viagens de carro da equipe<input type="text" inputmode="numeric" id="dist-carro" placeholder="Ex.: 10"></label>
       <label class="mini">Dias de técnico de segurança<input type="text" inputmode="numeric" id="dist-tecnico" placeholder="Só empresa exigente"></label>
     </div>
-    <p class="hint">O preço padrão já embute a entrega local em Eunápolis (fabricação, entrega e montagem local). <b>Entrega local já embutida no preço</b> é quanto dessa entrega local já está dentro do preço: ela é descontada do custo de ir mais longe para não cobrar duas vezes. Sem peso explícito das peças, cálculo com distância e fechamento bloqueiam — não estimamos por volume.</p>
     <label class="check-row"><input type="checkbox" id="dist-exigente"><span>Empresa exigente em segurança (técnico, certificados, EPI reforçado e exames entram no custo)</span></label>
     <p class="hint" style="margin:10px 0 4px"><b>Na planilha, o cliente fornece:</b></p>
     <label class="check-row"><input type="checkbox" id="int-hospedagem" checked><span>Hospedagem e alimentação dos montadores</span></label>
     <label class="check-row"><input type="checkbox" id="int-materiais" checked><span>Materiais de fundação (areia, cimento e brita)</span></label>
     <label class="check-row"><input type="checkbox" id="int-canteiro" checked><span>Canteiro de obras (água, energia, banheiro...)</span></label>
     <label class="check-row"><input type="checkbox" id="int-placa" checked><span>Placa de publicidade da Renovar na obra</span></label>
-    ${portoesFicha.length?`<div class="note" style="margin:10px 0"><b>Portões da ficha (vão):</b> ${portoesFicha.map(p=>esc(p.qtd)+'× '+esc(p.lado)+' '+esc(p.largura||'?')+'×'+esc(p.altura||'?')+' m').join(' · ')}. Isso é só o vão do Lado a lado: a <b>execução</b> do portão é decisão sua aqui no orçamento e não entra automática. Para incluir, adicione como item especial abaixo ou informe os portões nos quantitativos (passo 1).</div>`:''}
-    <p class="hint" style="margin:10px 0 4px"><b>Itens especiais</b> (muro de arrimo, estaca, secador, execução de portão) entram como linhas no fim da planilha do resultado (passo 5), escolhendo do cadastro ou criando item novo — tudo numa tabela só, tipo Excel.</p>
+    ${portoesFicha.length?`<div class="note" style="margin:10px 0"><b>Portões da ficha (vão):</b> ${portoesFicha.map(p=>esc(p.qtd)+'× '+esc(p.lado)+' '+esc(p.largura||'?')+'×'+esc(p.altura||'?')+' m').join(' · ')}. Execução não entra automática: adicione no fim da planilha (passo 5).</div>`:''}
     <label class="mini">“Não inclui” extra (separado por vírgula, opcional)<input type="text" id="motor-nao-inclui" placeholder="Deixe vazio para gerar do escopo"></label>`);
 
   const falta=[];
@@ -1776,7 +1771,6 @@ async function motorCardHTML(orc,varianteSel){
       <label class="mini">Pagamento<input type="text" id="motor-pagamento" placeholder="Ex.: a combinar"></label>
       <label class="mini">Validade da proposta (dias)<input type="text" inputmode="numeric" id="motor-validade" value="15"></label>
     </div>
-    <p class="hint">Prazo conta da mais tarde entre assinatura e pagamento inicial. Valor e área saem do cálculo — não se digita.</p>
     <button type="button" class="btn pri full" data-act="motor-calcular" ${falta.length?'disabled':''} style="margin-top:8px">Calcular orçamento</button>
     ${falta.length?`<p class="hint"><b>Para calcular falta:</b> ${esc(falta.join(' e '))}.</p>`:''}`);
 
@@ -1813,7 +1807,7 @@ async function motorCardHTML(orc,varianteSel){
     ${o.area_m2?`<div class="kv"><span>Área</span><span>${esc(String(o.area_m2).replace('.',','))} m²</span></div>`:''}
     ${o.prazo_dias?`<div class="kv"><span>Prazo</span><span>${esc(o.prazo_dias)} dias</span></div>`:''}
     ${o.tabela_nome?`<div class="kv"><span>Tabela de preços usada</span><span>${esc(o.tabela_nome)} · ${esc(o.tabela_regiao||'sem região')} · ${esc(o.tabela_ano)} · versão ${esc(o.tabela_versao)}</span></div>`:''}
-    <p class="hint" style="margin:10px 0 4px"><b>Planilha única, tipo Excel.</b> Acréscimos de transporte e montagem são <b>unitários</b>, rateados só nos itens de estrutura/montagem. Na planilha do cliente vai só o preço final unitário, sem esta memória.</p>
+    <p class="hint" style="margin:10px 0 4px">Acréscimos unitários, só nos itens de estrutura/montagem.</p>
     <div style="overflow-x:auto"><table class="preco-tab resultado-tab">
       <tr><th>Item</th><th>Qtd</th><th>Un</th><th>Preço base unit. R$</th><th>+ Transporte unit. R$</th><th>+ Montagem unit. R$</th><th>Preço final unit.</th><th>Total</th><th></th></tr>
       <tbody class="res-corpo">${linhas}</tbody>
@@ -1822,27 +1816,26 @@ async function motorCardHTML(orc,varianteSel){
     ${editavel?`<div class="sol-row" style="margin-top:8px;align-items:end">
         <label class="mini" style="flex:1">+ Item do cadastro (item especial)
           <select class="res-catalogo" aria-label="Item especial cadastrado">
-            <option value="">Escolha no cadastro…</option>
+            <option value="">${catalogo.length?'Escolha no cadastro…':'Cadastro vazio — use + Item novo'}</option>
             ${catalogo.map(i=>`<option value="${esc(i.id)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_centavos)}" data-secao="${esc(i.secao||'')}">${esc(i.descricao)} · ${brl(i.preco_centavos)}/${esc(i.unidade)}</option>`).join('')}
           </select></label>
         <button type="button" class="btn sm" data-act="motor-resultado-adicionar">Adicionar item do cadastro</button>
         <button type="button" class="btn sm" data-act="motor-resultado-novo">+ Item novo</button>
         <button type="button" class="btn sm pri" data-act="motor-resultado-salvar" data-id="${esc(o.id)}">Salvar edições</button>
       </div>
-      <p class="hint">Item especial e item novo entram como últimas linhas desta tabela. Editar recalcula na hora; salve antes de baixar ou publicar.</p>`
+      <p class="hint">Salve as edições antes de baixar ou publicar.</p>`
       :'<p class="hint">Cálculo já usado numa revisão: somente consulta. Recalcule no passo 4 para gerar um rascunho editável novo.</p>'}
-    ${dist&&dist.acrescimoCentavos?`<div class="hint">Transporte/montagem (memória só sua): ${esc(dist.viagensCaminhao)} viagens · transporte ${brl(dist.transporteCentavos)} · equipe ${brl(dist.equipeCentavos)}${dist.segurancaCentavos?' · segurança '+brl(dist.segurancaCentavos):''} · bruto ${brl(dist.brutoCentavos)} − entrega local já embutida ${brl(dist.jaInclusoCentavos)} = acréscimo <b>${brl(dist.acrescimoCentavos)}</b>${dist.pesoTelhaEstimadoT?' · telha estimada '+esc(String(dist.pesoTelhaEstimadoT).replace('.',','))+' t':''}</div>`:''}
+    ${dist&&dist.acrescimoCentavos?`<div class="hint">${esc(dist.viagensCaminhao)} viagens · transporte ${brl(dist.transporteCentavos)} · equipe ${brl(dist.equipeCentavos)}${dist.segurancaCentavos?' · segurança '+brl(dist.segurancaCentavos):''} · acréscimo <b>${brl(dist.acrescimoCentavos)}</b>${dist.pesoTelhaEstimadoT?' · telha estimada '+esc(String(dist.pesoTelhaEstimadoT).replace('.',','))+' t':''}</div>`:''}
     ${(o.nao_inclui||[]).length?`<div class="hint">Não inclui: ${esc(o.nao_inclui.join(', '))}</div>`:''}
     ${(o.avisos||[]).length?`<div class="hint"><b>Avisos:</b> ${esc(o.avisos.join(' '))}</div>`:''}
-    <details class="motor-extra"><summary>Memorial de cálculo (só você vê)</summary>
+    <details class="motor-extra"><summary>Memorial de cálculo · Abrir</summary>
       <div class="sol-row" style="margin:8px 0">
         <button type="button" class="btn sm" data-act="motor-memorial" data-id="${esc(o.id)}">Mostrar memorial</button>
         <button type="button" class="btn sm" data-act="motor-memorial-baixar" data-id="${esc(o.id)}">Baixar memorial (.txt)</button>
       </div>
-      <pre class="memorial" id="memorial-${esc(o.id)}" style="white-space:pre-wrap;font-size:13px;margin:0">Toque em “Mostrar memorial” para ver premissas, quantidades, preços, rateio e total, conta aberta.</pre>
+      <pre class="memorial" id="memorial-${esc(o.id)}" style="white-space:pre-wrap;font-size:13px;margin:0"></pre>
     </details>
-    <div class="note" style="margin:10px 0"><b>Prévia do que o diretor vê ao publicar:</b>
-      variante “${esc(varianteSel?varianteSel.nome:'')}”, ${esc(rotuloPublicar)}, total <b>${brl(o.total_centavos)}</b>${o.area_m2?', '+esc(String(o.area_m2).replace('.',','))+' m²':''}${o.prazo_dias?', prazo '+esc(o.prazo_dias)+' dias':''}, resumo por seção e planilha com valor. Tabela, custos, rateio e memorial <b>não</b> vão. O anteprojeto pode ser anexado depois.</div>
+    <div class="note" style="margin:10px 0"><b>Diretor vê:</b> ${esc(varianteSel?varianteSel.nome:'')} · ${esc(rotuloPublicar)} · <b>${brl(o.total_centavos)}</b>${o.area_m2?' · '+esc(String(o.area_m2).replace('.',','))+' m²':''}${o.prazo_dias?' · '+esc(o.prazo_dias)+' dias':''} · resumo e planilha com valor.</div>
     <div class="sol-row" style="margin-top:8px">
       <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="xlsx">Planilha com valor (Excel)</button>
       <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="pdf">Planilha com valor (PDF)</button>
@@ -1852,7 +1845,6 @@ async function motorCardHTML(orc,varianteSel){
     ${historicoCalculos.length?`<details class="motor-extra"><summary>Cálculos anteriores desta variante (${historicoCalculos.length}) — histórico, somente consulta</summary>
       ${historicoCalculos.map(hc=>`<div class="kv"><span>${esc(dataBR(hc.criado_em))} · ${brl(hc.total_centavos)}${hc.tabela_nome?' · '+esc(hc.tabela_nome)+' v'+esc(hc.tabela_versao):''} · ${esc(hc.status)}</span>
       <span><button type="button" class="btn xs" data-act="motor-restaurar-calculo" data-id="${esc(hc.id)}">Restaurar como atual</button></span></div>`).join('')}
-      <p class="hint">Restaurar cria uma cópia nova como cálculo atual; nada do histórico é apagado ou editado.</p>
     </details>`:''}`;
   }
   h+=passo(5,'Resultado e planilha',temCalculo,temCalculo?'pronto':'aguardando cálculo',corpo5);
@@ -1980,27 +1972,6 @@ app.addEventListener('click',async e=>{
       let q=null;try{q=JSON.parse(await input.files[0].text())}catch(e){toast('Esse arquivo não é um JSON válido de quantitativos.');return}
       const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'revit',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
       toast('Quantitativos importados do arquivo.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
-    else if(act==='motor-importar-quant'){
-      let q=null;try{q=JSON.parse(val('motor-quant-json'))}catch(e){toast('JSON inválido. Cole o JSON de quantitativos do plugin.');return}
-      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'revit',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
-      toast('Quantitativos importados.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
-    else if(act==='motor-quant-manual'){
-      const espCm=parseNum(val('motor-piso-esp'));
-      const q={areas:{projecao_m2:parseNum(val('motor-area-proj')),cobertura_m2:parseNum(val('motor-area-cob')),
-          fechamento_m2:parseNum(val('motor-fechamento')),laje_m2:parseNum(val('motor-laje')),
-          lanternim_m2:parseNum(val('motor-lanternim')),piso_m2:parseNum(val('motor-piso-area')),
-          banheiro_m2:parseNum(val('motor-banheiro-area'))},
-        comprimentos:{calha_m:parseNum(val('motor-calha'))},
-        peso_total_t:parseNum(val('motor-peso')),
-        escada:{quantidade:parseNum(val('motor-escada-qtd')),volume_m3:parseNum(val('motor-escada-vol'))},
-        piso:{area_m2:parseNum(val('motor-piso-area')),volume_m3:parseNum(val('motor-piso-vol')),
-          espessura_m:espCm?espCm/100:null},
-        banheiro:{quantidade:parseNum(val('motor-banheiro-qtd')),area_m2:parseNum(val('motor-banheiro-area'))},
-        portoes:parseNum(val('motor-portao-qtd'))||parseNum(val('motor-portao-area'))
-          ?[{descricao:'Portão (execução)',quantidade:parseNum(val('motor-portao-qtd'))||1,area_m2:parseNum(val('motor-portao-area'))}]:[],
-        pecas:[],itens:[]};
-      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'manual',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
-      toast('Quantitativo manual salvo.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
     else if(act==='motor-item-adicionar'){
       const corpo=document.getElementById('motor-itens-corpo');
       const primeira=corpo.querySelector('.item-especial');
@@ -2048,7 +2019,7 @@ app.addEventListener('click',async e=>{
     else if(act==='motor-resultado-adicionar'){
       const caixa=a.closest('.resultado-orcamento');const sel=caixa.querySelector('.res-catalogo');
       const opt=sel.options[sel.selectedIndex];
-      if(!sel.value){toast('Escolha um item já cadastrado para adicionar.');return}
+      if(!sel.value){sel.focus();sel.style.outline='2px solid var(--red,#B8121B)';setTimeout(()=>sel.style.outline='',1600);return}
       const preco=Number(opt.dataset.preco||0);
       const tr=document.createElement('tr');tr.className='resultado-item';
       tr.dataset.codigo='catalogo:'+sel.value;tr.dataset.secao=opt.dataset.secao||'SERVIÇOS ADICIONAIS/OBRAS CIVIS';
@@ -2202,10 +2173,15 @@ app.addEventListener('click',async e=>{
         <div class="kv"><span>Transporte</span><span>${brl(d.transporteCentavos)}</span></div>
         <div class="kv"><span>Equipe</span><span>${brl(d.equipeCentavos)}</span></div>
         ${d.segurancaCentavos?`<div class="kv"><span>Segurança</span><span>${brl(d.segurancaCentavos)}</span></div>`:''}
-        <div class="kv"><span>Bruto − entrega local já embutida</span><span>${brl(d.brutoCentavos)} − ${brl(d.jaInclusoCentavos)}</span></div>
+        <div class="kv"><span>Bruto − já incluso</span><span>${brl(d.brutoCentavos)} − ${brl(d.jaInclusoCentavos)}</span></div>
         <div class="kv"><span><b>Acréscimo de distância</b></span><span><b>${brl(d.acrescimoCentavos)}</b></span></div>
         ${(d.avisos||[]).length?`<div class="hint"><b>Avisos:</b> ${esc(d.avisos.join(' '))}</div>`:''}</div>`}
     else if(act==='abrir-variante'){ORC_VARIANTE_ID=a.dataset.id;recarregarObra()}
+    else if(act==='excluir-variante'){
+      ask('Excluir a variante “'+a.dataset.nome+'” e o orçamento dela?','Excluir',async()=>{
+        await api('DELETE','/api/v1/orcamento/variantes/'+a.dataset.id);
+        if(ORC_VARIANTE_ID===a.dataset.id)ORC_VARIANTE_ID=null;
+        toast('Variante excluída.');recarregarObra()})}
     else if(act==='nova-variante'){
       const nome=val('variante-nome');if(!nome){toast('Dê um nome à variante.');return}
       const r=await api('POST','/api/v1/obras/'+OBRA+'/orcamento/variantes',{nome});
@@ -2368,7 +2344,7 @@ async function mostrarOrcamentos(){
   </details></div>
 
   <div class="card"><h2>Transporte e distância</h2>
-  <p class="hint" style="margin:0 0 10px">O preço padrão já embute a <b>entrega local em Eunápolis</b>. Outra cidade entra só como acréscimo: viagens de caminhão pelo teto do peso explícito das peças ÷ capacidade útil, custo por viagem (motorista + diesel ida carregado/volta vazio + desgaste + pedágio), equipe e segurança de empresa exigente — descontada a entrega local já embutida no preço. Sem peso explícito do Revit, não calcula: não estimamos por volume.</p>
+  
   <div class="grid2">
     ${campoIns('capacidadeCaminhaoT','Caminhão leva (toneladas)',ins.capacidadeCaminhaoT)}
     ${campoIns('aproveitamentoCargaPct','Aproveitamento da carga (%)',ins.aproveitamentoCargaPct)}

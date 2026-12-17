@@ -1010,7 +1010,7 @@ export function calcularDistancia(
   const transporteLiquidoCentavos = Math.max(transporteCentavos - entrada.jaInclusoCentavos, 0);
   const montagemCentavos = Math.max(acrescimoCentavos - transporteLiquidoCentavos, 0);
   if (entrada.jaInclusoCentavos > brutoCentavos && brutoCentavos > 0) {
-    avisos.push('Entrega local já embutida no preço maior que o custo de distância: acréscimo zero, sem desconto automático.');
+    avisos.push('Valor já incluso maior que o custo de distância: acréscimo zero.');
   }
   return {
     distanciaKm, pesoPecasT, viagensCaminhao, custoPorViagemCentavos,
