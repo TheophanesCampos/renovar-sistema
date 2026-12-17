@@ -811,8 +811,15 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
   if (revisao.status !== 'rascunho') {
     return c.json({ erro: 'revisão congelada: mudança de item gera revisão nova antes de aplicar' }, 409);
   }
-  if (orc.total_centavos <= 0 || !orc.area_m2 || !orc.prazo_dias) {
-    return c.json({ erro: 'complete preços, área e prazo do cálculo antes de aplicar' }, 422);
+  const faltantes: { campo: string; rotulo: string; onde: string }[] = [];
+  if (orc.total_centavos <= 0) faltantes.push({ campo: 'precos', rotulo: 'preços dos itens (total zerado)', onde: 'coluna Preço base da tabela do orçamento' });
+  if (!orc.area_m2) faltantes.push({ campo: 'area', rotulo: 'área do galpão (m²)', onde: 'quantitativos/ficha do galpão' });
+  if (!orc.prazo_dias) faltantes.push({ campo: 'prazo', rotulo: 'prazo de entrega (dias)', onde: 'campo Prazo (dias) na faixa acima da tabela' });
+  if (faltantes.length) {
+    return c.json({
+      erro: 'Falta completar para publicar: ' + faltantes.map((f) => `${f.rotulo} — ${f.onde}`).join('; ') + '.',
+      codigo: 'calculo_incompleto', faltantes,
+    }, 422);
   }
   // Fechar exige peso explícito das peças (Revit ou manual conferido),
   // guardado na memória de distância do cálculo. Sem peso, não fecha:
@@ -822,8 +829,9 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
     ?? memoriaDistancia?.entrada?.pesoPecasT ?? null;
   if (!pesoFechamento || !(pesoFechamento > 0)) {
     return c.json({
-      erro: 'Informe o peso_total_t explícito das peças (Revit) e recalcule antes de fechar/aplicar na revisão. Não estimamos o peso por volume.',
+      erro: 'Falta completar para publicar: peso transportável (t) — campo Peso transportável (t) na faixa acima da tabela. Informe o peso explícito das peças pré-moldadas (Revit) e recalcule; sapatas/cálices moldados no local não viajam.',
       codigo: 'peso_obrigatorio',
+      faltantes: [{ campo: 'peso', rotulo: 'peso transportável (t)', onde: 'campo Peso transportável (t) na faixa acima da tabela' }],
     }, 422);
   }
   const itens = JSON.parse(orc.itens || '[]') as ItemCalculado[];

@@ -364,6 +364,7 @@ body.view-mobile .wrap-orc{max-width:430px}
 .orc-faixa{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid #dde1e8;border-radius:12px;padding:10px 14px;margin-bottom:10px;background:#fafbfc}
 .orc-faixa .rotulo{font-weight:700}
 .orc-faixa .meta{color:#68707e;font-size:13.5px}
+.orc-campo.falta{color:var(--accent);font-weight:800}.orc-campo.falta input{border:2px solid var(--accent);background:#fff5f5}.orc-pendencias{border:1.5px solid var(--accent);background:#fff5f5;border-radius:12px;padding:10px 14px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.orc-pendencias b{color:var(--accent)}
 .orc-faixa .direita{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .orc-campo{display:flex;align-items:center;gap:7px;font-size:13.5px;color:#68707e;font-weight:600}
 .orc-campo input,.orc-campo select{min-height:38px;padding:6px 10px;color:#1c2129;border:1px solid #c9cfda;border-radius:10px;background:#fff;font-size:15px;width:auto}
@@ -2090,6 +2091,22 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   // (somente leitura + simulação), além da edição do motor acima.
   const revPublicada=varianteSel?[...(varianteSel.revisoes||[])].reverse()
     .find(rev=>rev.status!=='rascunho'):null;
+  // Pendências para publicar: mensagem com caminho direto ao campo,
+  // nunca só "complete preços e áreas" sem dizer onde.
+  const pesoAtual=entrada.pesoPecasT??pesoQuant??null;
+  const itensSemPreco=o?(o.itens||[]).filter(i=>!((i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos)>0)):[] ;
+  const pendPublicar=[];
+  if(o&&editavel){
+    if(!prazoDias)pendPublicar.push({campo:'motor-prazo',rotulo:'prazo de entrega (dias)',onde:'campo Prazo (dias) na faixa acima da tabela'});
+    if(!areaM2)pendPublicar.push({campo:'motor-quant-arquivo',rotulo:'área do galpão (m²)',onde:'importe os quantitativos ou confira as medidas na ficha'});
+    if(!(totalCent>0))pendPublicar.push({campo:'precos',rotulo:'preços dos itens (total zerado)',onde:'coluna Preço base da tabela'});
+    else if(itensSemPreco.length)pendPublicar.push({campo:'precos',rotulo:itensSemPreco.length+' item(ns) sem preço ('+itensSemPreco.map(i=>i.descricao).slice(0,3).join(', ')+')',onde:'coluna Preço base da tabela'});
+    if(!(pesoAtual>0))pendPublicar.push({campo:'dist-peso',rotulo:'peso transportável (t)',onde:'campo Peso transportável (t) na faixa acima da tabela'});
+  }
+  const pendPublicarHTML=pendPublicar.length?`<div class="orc-pendencias" role="alert">
+    <span><b>Falta completar para publicar:</b> ${pendPublicar.map(p=>esc(p.rotulo)+' — '+esc(p.onde)).join('; ')}.</span>
+    <button type="button" class="btn sm pri" data-act="motor-completar" data-alvo="${esc(pendPublicar[0].campo)}">Completar agora</button>
+  </div>`:'';
   const planilhaPublicadaHTML=revPublicada?await planilhaDiretorHTML(revPublicada.id):'';
 
   return `<div class="orc-mock">
@@ -2114,8 +2131,8 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         <input type="text" inputmode="decimal" id="dist-km" value="${numBR(entrada.distanciaKm??dadosObra.distanciaKm??'')}" placeholder="62"></label>
       <label class="orc-campo">Peso (t)
         <input type="text" inputmode="decimal" id="dist-peso" value="${numBR(entrada.pesoPecasT??pesoQuant??'')}" placeholder="103,9"></label>
-      <label class="orc-campo">Prazo (dias)
-        <input type="text" inputmode="numeric" id="motor-prazo" value="${prazoDias?esc(prazoDias):''}" placeholder="90"></label>
+      <label class="orc-campo${o&&editavel&&!prazoDias?' falta':''}">Prazo de entrega (dias)${o&&editavel&&!prazoDias?' — falta para publicar':''}
+        <input type="text" inputmode="numeric" id="motor-prazo" value="${prazoDias?esc(prazoDias):''}" placeholder="Ex.: 90"></label>
       <span class="direita">
         <button type="button" class="btn sm" data-act="orc-alternar" data-alvo="orc-painel-montagem" aria-expanded="false">Custos de montagem${distRes&&(distRes.equipeCentavos||distRes.segurancaCentavos)?' · '+brl((distRes.equipeCentavos||0)+(distRes.segurancaCentavos||0)):''}</button>
         <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o?o.id:'')}" data-tipo="xlsx">Excel</button>
@@ -2123,6 +2140,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         <button type="button" class="btn sm" data-act="motor-impressa" data-id="${esc(o?o.id:'')}">Prévia impressa</button>
       </span>
     </div>
+    ${pendPublicarHTML}
     <div class="orc-planilha">
       <div class="orc-grade cab">
         <div>Item</div><div>Qtd</div><div>Un</div><div>Preço base R$</div>
@@ -2240,6 +2258,8 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         <tbody>${o?(o.itens||[]).map(i=>`<tr><td>${esc(i.descricao)}</td><td>${num2(i.quantidade)}</td><td>${esc(UN_ROT[i.unidade]||i.unidade)}</td><td>${num2((i.preco_unit_centavos||0)/100)}</td><td>${num2((i.total_centavos||0)/100)}</td></tr>`).join(''):''}</tbody>
       </table>
       <div class="soma"><span>Total</span><span>${totalCent!=null?brl(totalCent):'—'}</span></div>
+      ${pendPublicar.length?`<div class="orc-pendencias" role="alert"><span><b>Ainda não dá para publicar.</b> Falta: ${pendPublicar.map(p=>esc(p.rotulo)+' — '+esc(p.onde)).join('; ')}.</span>
+        <button type="button" class="btn sm pri" data-act="motor-completar" data-alvo="${esc(pendPublicar[0].campo)}">Completar agora</button></div>`:''}
       ${o&&o.nao_inclui&&o.nao_inclui.length?`<p class="obs">Não inclui: ${esc(o.nao_inclui.join(', '))}.</p>`:''}
       <div class="orc-acoes">
         <button type="button" class="btn" data-act="motor-previa-fechar">Voltar</button>
@@ -2510,6 +2530,15 @@ app.addEventListener('click',async e=>{
     else if(act==='motor-previa'){
       if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}
       const ov=document.getElementById('orc-previa');if(ov)ov.classList.add('aberto')}
+    else if(act==='motor-completar'){
+      const ov=document.getElementById('orc-previa');if(ov)ov.classList.remove('aberto');
+      let alvo=null;
+      if(a.dataset.alvo==='precos')alvo=[...document.querySelectorAll('.resultado-item .res-preco')].find(el=>!parseNum(el.value))||document.querySelector('.resultado-item .res-preco');
+      else if(a.dataset.alvo==='motor-quant-arquivo')alvo=document.querySelector('[data-act="motor-escolher-json"]');
+      else alvo=document.getElementById(a.dataset.alvo);
+      if(alvo){alvo.scrollIntoView({behavior:'smooth',block:'center'});
+        setTimeout(()=>{alvo.focus();if(alvo.select)alvo.select()},350)}
+      toast('Complete o campo destacado e recalcule: a faixa acima da tabela guarda prazo, distância e peso.')}
     else if(act==='motor-previa-fechar'){
       const ov=document.getElementById('orc-previa');if(ov)ov.classList.remove('aberto')}
     else if(act==='motor-painel-montagem-salvar'){
@@ -2562,6 +2591,13 @@ app.addEventListener('click',async e=>{
       agendarSalvarOrc()}
     else if(act==='motor-publicar-confirmar'){
       if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}
+      if(!parseNum(valCampo('motor-prazo'))){
+        const ov=document.getElementById('orc-previa');if(ov)ov.classList.remove('aberto');
+        const campo=document.getElementById('motor-prazo');
+        if(campo){campo.scrollIntoView({behavior:'smooth',block:'center'});
+          setTimeout(()=>campo.focus(),350)}
+        toast('Falta o prazo de entrega (dias): preencha o campo Prazo na faixa acima da tabela. Ao sair do campo, o orçamento recalcula e já dá para publicar.');
+        return}
       await salvarItensOrc();
       const orc=await api('GET','/api/v1/obras/'+OBRA+'/orcamento');
       const variante=(orc.variantes||[]).find(v=>v.id===ORC_VARIANTE_ID)||(orc.variantes||[])[0];
