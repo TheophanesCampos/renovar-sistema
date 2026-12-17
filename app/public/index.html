@@ -1797,7 +1797,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
       <div class="orc-cel" data-rotulo="Preço base R$"><input type="text" inputmode="decimal" class="res-preco" value="${reais(precoBase)}" aria-label="Preço base R$"${dis}></div>
       <div class="orc-cel" data-rotulo="Transporte un. R$"><input type="text" inputmode="decimal" class="res-transporte" value="${reais(unitT)}" aria-label="Transporte un. R$"${dis}></div>
       <div class="orc-cel" data-rotulo="Montagem un. R$"><input type="text" inputmode="decimal" class="res-montagem" value="${reais(unitM)}" aria-label="Montagem un. R$"${dis}></div>
-      <div class="orc-cel valor final res-final" data-rotulo="Preço final un. R$">${num2((i.preco_unit_centavos||0)/100)}</div>
+      <div class="orc-cel valor final res-final" data-rotulo="Preço final un. R$">${num2((precoBase+unitT+unitM)/100)}</div>
       <div class="orc-cel valor total-item res-total" data-rotulo="Total R$">${num2((i.total_centavos||0)/100)}</div>
       <div class="orc-cel remover-cel">${editavel?'<button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button>':''}</div>
     </div>`}).join('')
@@ -1846,6 +1846,11 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   </details>`;
 
   const somaBase=o?(o.itens||[]).reduce((s,i)=>s+Math.round(i.quantidade*(i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos)),0):0;
+  if(o&&editavel&&entrada.distanciaKm>0&&distRes&&distRes.acrescimoCentavos>0
+    &&!(o.itens||[]).some(i=>i.acrescimo_transporte_unit_centavos||i.acrescimo_montagem_unit_centavos)){
+    const chave='orc-rateio-'+o.id;
+    if(!sessionStorage.getItem(chave)){sessionStorage.setItem(chave,'1');
+      setTimeout(()=>recalcularMotor().catch(err=>toast(err.message)),50)}}
   const somaTransp=o?(o.itens||[]).reduce((s,i)=>s+Math.round(i.quantidade*(i.acrescimo_transporte_unit_centavos||0)),0):0;
   const somaMont=o?(o.itens||[]).reduce((s,i)=>s+Math.round(i.quantidade*(i.acrescimo_montagem_unit_centavos||0)),0):0;
   const totalVarianteLinha=v=>{
@@ -1977,6 +1982,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
 /* Orçamento (mockup aprovado): salvar automático, recalcular pela
    faixa e importar ao escolher o arquivo. */
 let ORC_SALVO_TIMER=null,ORC_SALVANDO=false;
+const valCampo=id=>{const el=document.getElementById(id);return el?el.value.trim():''};
 function marcarSalvoOrc(){
   const el=document.getElementById('orc-salvo');if(!el)return;
   el.classList.add('on');clearTimeout(el._t);
@@ -1988,19 +1994,21 @@ function itensDaPlanilhaDOM(){
   for(const linha of caixa.querySelectorAll('.resultado-item')){
     const descricao=linha.querySelector('.res-descricao').value.trim();
     const quantidade=parseNum(linha.querySelector('.res-qtd').value);
-    if(!descricao||!quantidade)return null;
+    if(!descricao||!quantidade)continue;
     itens.push({codigo:linha.dataset.codigo||'',secao:linha.dataset.secao||'',descricao,quantidade,
       unidade:linha.querySelector('.res-unidade').value,
       preco_base_unit_centavos:reaisParaCentavos(linha.querySelector('.res-preco').value),
       acrescimo_transporte_unit_centavos:reaisParaCentavos(linha.querySelector('.res-transporte').value),
       acrescimo_montagem_unit_centavos:reaisParaCentavos(linha.querySelector('.res-montagem').value),
       ajuste_manual:linha.dataset.ajuste==='1'||linha.dataset.editado==='1',
+      acrescimo_editado:linha.dataset.acrescimoEditado==='1',
       adicionar_ao_catalogo:!!(linha.querySelector('.res-cadastrar')||{}).checked});}
   return itens.length?itens:null}
 async function salvarItensOrc(){
   const caixa=document.querySelector('.resultado-orcamento');
   const id=caixa&&caixa.dataset.orcamento;
-  if(!id||ORC_SALVANDO)return;
+  if(!id)return;
+  if(ORC_SALVANDO){agendarSalvarOrc();return}
   const itens=itensDaPlanilhaDOM();
   if(!itens)return;
   ORC_SALVANDO=true;
@@ -2030,7 +2038,7 @@ function linhaItemOrcHTML({codigo,secao,descricao,quantidade,unidade,precoCent,t
 async function recalcularMotor(){
   const tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
   const ativa=tabelas.find(t=>t.status==='ativa');
-  const tabelaId=val('motor-tabela')||(ativa&&ativa.id);
+  const tabelaId=valCampo('motor-tabela')||(ativa&&ativa.id);
   const quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
   const quant=quants.find(q=>!q.variante_id||!ORC_VARIANTE_ID||q.variante_id===ORC_VARIANTE_ID)||quants[0];
   if(!quant){toast('Escolha o arquivo JSON de quantitativos primeiro.');return}
@@ -2047,22 +2055,24 @@ async function recalcularMotor(){
   const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/calcular',{
     variante_id:ORC_VARIANTE_ID||undefined,
     tabela_id:tabelaId,quantitativo_id:quant.id,
-    prazo_dias:parseNum(val('motor-prazo')),pagamento:val('motor-pagamento'),
-    validade_dias:parseNum(val('motor-validade'))||15,itens_manuais:manuais,
-    distancia:{distanciaKm:parseNum(val('dist-km')),pesoPecasT:parseNum(val('dist-peso')),
-      jaInclusoCentavos:reaisParaCentavos(val('dist-ja-incluso')),pessoasEquipe:parseNum(val('dist-pessoas')),
-      diasMontagem:parseNum(val('dist-dias')),noitesFora:parseNum(val('dist-noites')),
-      viagensCarro:parseNum(val('dist-carro')),empresaExigente:!!(document.getElementById('dist-exigente')||{}).checked,
-      diasTecnicoSeguranca:parseNum(val('dist-tecnico'))},
+    prazo_dias:parseNum(valCampo('motor-prazo')),pagamento:valCampo('motor-pagamento'),
+    validade_dias:parseNum(valCampo('motor-validade'))||15,itens_manuais:manuais,
+    distancia:{distanciaKm:parseNum(valCampo('dist-km')),pesoPecasT:parseNum(valCampo('dist-peso')),
+      jaInclusoCentavos:reaisParaCentavos(valCampo('dist-ja-incluso')),pessoasEquipe:parseNum(valCampo('dist-pessoas')),
+      diasMontagem:parseNum(valCampo('dist-dias')),noitesFora:parseNum(valCampo('dist-noites')),
+      viagensCarro:parseNum(valCampo('dist-carro')),empresaExigente:!!(document.getElementById('dist-exigente')||{}).checked,
+      diasTecnicoSeguranca:parseNum(valCampo('dist-tecnico'))},
     interruptores:{hospedagem:!!(document.getElementById('int-hospedagem')||{}).checked,
       materiaisFundacao:!!(document.getElementById('int-materiais')||{}).checked,
       canteiro:!!(document.getElementById('int-canteiro')||{}).checked,placa:!!(document.getElementById('int-placa')||{}).checked},
-    nao_inclui:val('motor-nao-inclui')?val('motor-nao-inclui').split(',').map(x=>x.trim()).filter(Boolean):undefined});
+    nao_inclui:valCampo('motor-nao-inclui')?valCampo('motor-nao-inclui').split(',').map(x=>x.trim()).filter(Boolean):undefined});
   if(ajustes.length&&r.id&&Array.isArray(r.itens)){
     const porCodigo=new Map(ajustes.map(i=>[i.codigo,i]));
     const itens=r.itens.map(i=>{
       const a=porCodigo.get(i.codigo);
-      return a?{...a}: {codigo:i.codigo,secao:i.secao,descricao:i.descricao,quantidade:i.quantidade,
+      return a?{...a,
+        acrescimo_transporte_unit_centavos:a.acrescimo_editado?a.acrescimo_transporte_unit_centavos:(i.acrescimo_transporte_unit_centavos||0),
+        acrescimo_montagem_unit_centavos:a.acrescimo_editado?a.acrescimo_montagem_unit_centavos:(i.acrescimo_montagem_unit_centavos||0)}: {codigo:i.codigo,secao:i.secao,descricao:i.descricao,quantidade:i.quantidade,
         unidade:i.unidade,
         preco_base_unit_centavos:i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos,
         acrescimo_transporte_unit_centavos:i.acrescimo_transporte_unit_centavos||0,
@@ -2084,7 +2094,7 @@ document.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='motor-quant-arquivo'){importarQuantitativosOrc(t).catch(err=>toast(err.message));return}
   if(['motor-tabela','dist-km','dist-peso','motor-prazo'].includes(t.id)){
-    recalcularMotor().catch(err=>{toast(err.message);recarregarObra()});return}
+    recalcularMotor().catch(err=>toast(err.message));return}
   if(t.closest&&t.closest('.resultado-orcamento')&&t.closest('.resultado-item')){
     const linha=t.closest('.resultado-item');linha.dataset.editado='1';agendarSalvarOrc()}});
 
@@ -2219,7 +2229,8 @@ app.addEventListener('click',async e=>{
     else if(act==='motor-resultado-adicionar'){
       const caixa=a.closest('.resultado-orcamento');const sel=caixa.querySelector('.res-catalogo');
       const opt=sel.options[sel.selectedIndex];
-      if(!sel.value){sel.classList.add('alerta');sel.focus();setTimeout(()=>sel.classList.remove('alerta'),1600);return}
+      if(!sel.value){sel.classList.add('alerta');sel.focus();setTimeout(()=>sel.classList.remove('alerta'),1600);
+        toast(sel.options.length>1?'Escolha um item do cadastro para adicionar.':'Cadastro vazio: use + Item novo para incluir no fim da tabela.');return}
       const preco=Number(opt.dataset.preco||0);
       caixa.querySelector('.res-corpo').insertAdjacentHTML('beforeend',linhaItemOrcHTML({
         codigo:'catalogo:'+sel.value,secao:opt.dataset.secao||'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
@@ -2234,10 +2245,11 @@ app.addEventListener('click',async e=>{
       const caixa=a.closest('.resultado-orcamento');
       caixa.querySelector('.res-corpo').insertAdjacentHTML('beforeend',linhaItemOrcHTML({
         codigo:'manual-'+Date.now(),secao:'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
-        descricao:'',quantidade:1,unidade:'un',precoCent:0,transpCent:0,montCent:0,cadastrar:true}));
+        descricao:'Item novo',quantidade:1,unidade:'un',precoCent:0,transpCent:0,montCent:0,cadastrar:true}));
       const desc=caixa.querySelector('.resultado-item:last-child .res-descricao');
-      if(desc)desc.focus();
-      toast('Item novo no fim da tabela. Preencha a descrição.')}
+      if(desc){desc.focus();desc.select()}
+      agendarSalvarOrc();
+      toast('Item novo incluído no fim da tabela. Ajuste descrição, quantidade e preço.')}
     else if(act==='motor-resultado-remover'){
       const caixa=a.closest('.resultado-orcamento');const linha=a.closest('.resultado-item');
       if(caixa.querySelectorAll('.resultado-item').length<=1){toast('O orçamento precisa de ao menos um item.');return}
@@ -2462,7 +2474,8 @@ document.addEventListener('input',e=>{
       linha.querySelector('.res-total').textContent=fmt(totalLinha);total+=totalLinha;}
     document.querySelectorAll('.res-total-geral').forEach(el=>el.textContent=brl(total));
     const linhaEdit=campoRes.closest('.resultado-item');
-    if(linhaEdit)linhaEdit.dataset.editado='1';
+    if(linhaEdit){linhaEdit.dataset.editado='1';
+      if(campoRes.classList.contains('res-transporte')||campoRes.classList.contains('res-montagem'))linhaEdit.dataset.acrescimoEditado='1'}
     agendarSalvarOrc();
     return}
   const campo=e.target.closest&&e.target.closest('.ie-qtd,.ie-preco');if(!campo)return;

@@ -179,3 +179,40 @@ describe('mockup aprovado 16/12/2026: limpeza e regras de interface', () => {
     expect(html).not.toContain('versãoões');
   });
 });
+
+describe('bugs 17/12/2026: distância, rateio unitário e incluir item', () => {
+  it('recalcularMotor usa valCampo definido (não val inexistente)', () => {
+    expect(html).toContain("const valCampo=id=>");
+    const trecho = html.slice(html.indexOf('async function recalcularMotor()'),
+      html.indexOf('async function importarQuantitativosOrc'));
+    expect(trecho).toContain("valCampo('dist-km')");
+    expect(trecho).not.toContain("val('");
+    // mudar distância/peso/prazo/tabela recalcula; erro não apaga o digitado
+    expect(html).toContain("['motor-tabela','dist-km','dist-peso','motor-prazo'].includes(t.id)");
+    expect(html).toContain('recalcularMotor().catch(err=>toast(err.message))');
+  });
+
+  it('preço final exibido soma base + transporte + montagem unitários', () => {
+    expect(html).toContain('num2((precoBase+unitT+unitM)/100)');
+    expect(html).toContain("class=\"res-transporte\" value=\"${reais(unitT)}\"");
+    expect(html).toContain("class=\"res-montagem\" value=\"${reais(unitM)}\"");
+  });
+
+  it('cálculo antigo com distância e sem rateio recalcula ao abrir', () => {
+    expect(html).toContain("distRes.acrescimoCentavos>0");
+    expect(html).toContain("'orc-rateio-'+o.id");
+  });
+
+  it('ajuste manual não apaga o acréscimo novo do rateio', () => {
+    expect(html).toContain('acrescimo_editado');
+    expect(html).toContain('a.acrescimo_editado?a.acrescimo_transporte_unit_centavos');
+  });
+
+  it('incluir item no fim: novo nasce preenchido e salva; cadastro vazio avisa', () => {
+    expect(html).toContain("descricao:'Item novo'");
+    expect(html).toContain('Item novo incluído no fim da tabela');
+    expect(html).toContain('Cadastro vazio: use + Item novo');
+    // linha vazia não bloqueia o salvamento das outras
+    expect(html).toContain('if(!descricao||!quantidade)continue;');
+  });
+});
