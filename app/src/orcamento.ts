@@ -5,6 +5,7 @@ import { carregarFicha, solicitacaoDaFicha } from './obra-base';
 import type { Env, Usuario } from './types';
 import { exigirPermissao } from './v1';
 import { normalizarComposicao, resumoPublico, type ItemCalculado } from './motor-calculo';
+import { semMensagemFrete } from './motor-planilha';
 
 // Orçamento da E1: variantes lado a lado na mesma solicitação, revisões
 // congeladas (Rev. 00, 01, 02...), aprovação interna do diretor separada do
@@ -162,12 +163,7 @@ async function contextoRevisao(env: Env, revisao: RevisaoLinha) {
  * preço" não aparece em texto visível (planilha do diretor, condições,
  * resumo). Revisões antigas já gravadas com a frase são limpas na
  * leitura; o cálculo interno de transporte não muda. */
-export function semMensagemFreteEmbutido(texto: string): string {
-  return String(texto ?? '')
-    .replace(/\s*\bFrete embutido no preço(?:\s+por\s+m²)?\s*\.?/gi, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-}
+export const semMensagemFreteEmbutido = semMensagemFrete;
 
 /** Esconde a referência da planilha de quem não pode vê-la (diretor inclusive). */
 function revisaoVisivel(u: Usuario, r: RevisaoLinha, resumoCorrigido?: string): Record<string, unknown> {

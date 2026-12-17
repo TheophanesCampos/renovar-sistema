@@ -59,7 +59,10 @@ export function urlAutorizacao(env: Env, state: string): string {
   return `https://accounts.google.com/o/oauth2/v2/auth?${p}`;
 }
 
-async function pedirToken(env: Env, corpo: Record<string, string>): Promise<{ access_token: string; refresh_token?: string }> {
+async function pedirToken(
+  env: Env,
+  corpo: Record<string, string>,
+): Promise<{ access_token: string; refresh_token?: string; expires_in?: number }> {
   const r = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     body: new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, ...corpo }),
@@ -82,11 +85,20 @@ export async function conectado(env: Env): Promise<{ conta: string | null } | nu
   return env.DB.prepare('SELECT conta FROM drive_config WHERE id = 1').first<{ conta: string | null }>();
 }
 
+let tokenCache: { chave: string; token: string; ate: number } | null = null;
+
 async function tokenDeAcesso(env: Env): Promise<string> {
   const l = await env.DB.prepare('SELECT refresh_token FROM drive_config WHERE id = 1').first<{ refresh_token: string }>();
   if (!l) throw new Error('drive não conectado');
+  const agora = Date.now();
+  if (tokenCache && tokenCache.chave === l.refresh_token && tokenCache.ate > agora) {
+    return tokenCache.token;
+  }
   const refresh = await decifrar(l.refresh_token, env.ENC_KEY);
-  return (await pedirToken(env, { grant_type: 'refresh_token', refresh_token: refresh })).access_token;
+  const t = await pedirToken(env, { grant_type: 'refresh_token', refresh_token: refresh });
+  const ttlSeg = Math.max(60, (t.expires_in ?? 3600) - 60);
+  tokenCache = { chave: l.refresh_token, token: t.access_token, ate: agora + ttlSeg * 1000 };
+  return t.access_token;
 }
 
 // ---------- Drive ----------
@@ -142,15 +154,23 @@ async function gravarJson(token: string, pai: string, nome: string, conteudo: st
 export async function garantirPastas(
   env: Env,
   f: { codigo: string; cliente: string; cidade: string },
+  tokenPre?: string,
 ): Promise<{ obra: { id: string; url: string }; pastas: Record<PastaObra, string> }> {
-  const token = await tokenDeAcesso(env);
+  const token = tokenPre ?? (await tokenDeAcesso(env));
   const raiz = await acharOuCriarPasta(token, RAIZ, 'root');
   const obra = await acharOuCriarPasta(token, nomePasta(f.codigo, f.cliente, f.cidade), raiz.id);
   const pastas = {} as Record<PastaObra, string>;
+  const cacheSub = new Map<string, string>();
   for (const pasta of PASTAS_OBRA) {
     let pai = obra.id;
     for (const parte of pasta.split('/')) {
-      pai = (await acharOuCriarPasta(token, parte, pai)).id;
+      const chave = `${pai}/${parte}`;
+      let id = cacheSub.get(chave);
+      if (!id) {
+        id = (await acharOuCriarPasta(token, parte, pai)).id;
+        cacheSub.set(chave, id);
+      }
+      pai = id;
     }
     pastas[pasta] = pai;
   }
@@ -164,7 +184,7 @@ export async function sincronizarPasta(
   json: string,
 ): Promise<{ id: string; url: string }> {
   const token = await tokenDeAcesso(env);
-  const { obra } = await garantirPastas(env, f);
+  const { obra } = await garantirPastas(env, f, token);
   await gravarJson(token, obra.id, 'ficha.json', json);
   return obra;
 }

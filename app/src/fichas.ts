@@ -5,38 +5,21 @@ import type { Env, Usuario } from './types';
 import { gerarSolicitacaoDaFicha, prazoDesejadoDaFicha, validarNovaFicha } from './solicitacoes';
 import { exigirPermissao } from './v1';
 import { documentoMascarado, documentoValido, ehTipoPessoa } from './cliente-dados';
+import { carregarFicha, dadosDaFicha, ladosPendentes, type FichaLinha } from './obra-base';
 
 type Vars = { usuario: Usuario };
 type Ctx = { Bindings: Env; Variables: Vars };
 
-interface Linha {
-  id: string;
-  codigo: string | null;
-  status: 'rascunho' | 'enviada' | 'completada';
-  cliente: string;
-  cidade: string;
-  dados: string;
-  versao: number;
-  drive_pasta: string | null;
-  criado_por: string;
-  criado_em: string;
-  atualizado_em: string;
-  origem: string;
-  etapa_atual: string | null;
-  nota_origem: string | null;
-  prazo_desejado: string | null;
-}
-
 const MAX_DADOS = 200_000; // bytes da ficha em JSON
 
 /** Diretor e engenheiro enxergam todas as fichas (decidido em 2026-12-16). */
-const pode = (_u: Usuario, _l: Pick<Linha, 'criado_por'>): boolean => true;
+const pode = (_u: Usuario, _l: Pick<FichaLinha, 'criado_por'>): boolean => true;
 
 
 const urlPasta = (id: string | null): string | null => (id ? `https://drive.google.com/drive/folders/${id}` : null);
 
 /** Cria a pasta da obra no Drive. Nunca derruba o envio: se falhar, a ficha fica com a pasta pendente. */
-async function tentarDrive(env: Env, l: Linha, ficha: unknown): Promise<{ drive: 'ok' | 'pendente' | 'desconectado'; drive_url: string | null }> {
+async function tentarDrive(env: Env, l: FichaLinha, ficha: unknown): Promise<{ drive: 'ok' | 'pendente' | 'desconectado'; drive_url: string | null }> {
   if (!l.codigo) return { drive: 'pendente', drive_url: null };
   if (!(await conectado(env))) return { drive: 'desconectado', drive_url: urlPasta(l.drive_pasta) };
   try {
@@ -108,12 +91,8 @@ fichas.post('/', exigirPermissao('ficha.editar'), async (c) => {
   return c.json({ id, origem: nova.origem, etapa_atual: nova.etapa_atual }, 201);
 });
 
-async function carregar(c: { env: Env }, id: string): Promise<Linha | null> {
-  return c.env.DB.prepare('SELECT * FROM fichas WHERE id = ? AND excluida_em IS NULL').bind(id).first<Linha>();
-}
-
 fichas.get('/:id', exigirPermissao('ficha.ver'), async (c) => {
-  const l = await carregar(c, c.req.param('id'));
+  const l = await carregarFicha(c.env, c.req.param('id'));
   if (!l || !pode(c.get('usuario'), l)) return c.json({ erro: 'ficha não encontrada' }, 404);
   const { dados, criado_por: _cp, ...resto } = l;
   return c.json({ ...resto, drive_url: urlPasta(l.drive_pasta), dados: JSON.parse(dados) });
@@ -121,7 +100,7 @@ fichas.get('/:id', exigirPermissao('ficha.ver'), async (c) => {
 
 fichas.put('/:id', exigirPermissao('ficha.editar'), async (c) => {
   const u = c.get('usuario');
-  const l = await carregar(c, c.req.param('id'));
+  const l = await carregarFicha(c.env, c.req.param('id'));
   if (!l || !pode(u, l)) return c.json({ erro: 'ficha não encontrada' }, 404);
   if (l.status === 'completada' && u.perfil === 'diretor') {
     return c.json({ erro: 'ficha já completada pelo engenheiro' }, 403);
@@ -164,7 +143,7 @@ fichas.put('/:id', exigirPermissao('ficha.editar'), async (c) => {
     )
     .run();
   if (r.meta.changes === 0) {
-    const atual = await carregar(c, l.id);
+    const atual = await carregarFicha(c.env, l.id);
     return c.json({ erro: 'conflito', versao: atual?.versao }, 409);
   }
 
@@ -199,7 +178,7 @@ fichas.put('/:id', exigirPermissao('ficha.editar'), async (c) => {
 
 fichas.post('/:id/enviar', exigirPermissao('ficha.editar'), async (c) => {
   const u = c.get('usuario');
-  const l = await carregar(c, c.req.param('id'));
+  const l = await carregarFicha(c.env, c.req.param('id'));
   if (!l || !pode(u, l)) return c.json({ erro: 'ficha não encontrada' }, 404);
   if (l.status !== 'rascunho') return c.json({ erro: 'ficha já enviada' }, 409);
   if (!l.cliente.trim() || !l.cidade.trim()) {
@@ -222,10 +201,7 @@ fichas.post('/:id/enviar', exigirPermissao('ficha.editar'), async (c) => {
     c.env.DB.prepare('UPDATE contadores SET ultimo = ultimo + 1 WHERE ano = ? AND changes() > 0').bind(ano),
   ]);
   if (!envio || envio.meta.changes === 0) return c.json({ erro: 'conflito' }, 409);
-  const nova = await carregar(c, l.id);
-  await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
-    .bind(l.id, u.email, agora, 'enviou a ficha')
-    .run();
+  const nova = await carregarFicha(c.env, l.id);
   await registrarEvento(c.env.DB, u, {
     tipo: 'ficha.enviada', entidade: 'ficha', entidadeId: l.id,
     titulo: 'Ficha enviada',
@@ -242,24 +218,17 @@ fichas.post('/:id/enviar', exigirPermissao('ficha.editar'), async (c) => {
       id: nova.id, codigo: nova.codigo, cliente: nova.cliente, cidade: nova.cidade,
       origem: nova.origem, prazo_desejado: nova.prazo_desejado, observacoes,
     });
-    if (solicitacaoId) {
-      await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
-        .bind(l.id, u.email, agora, 'enviou a ficha e gerou a solicitação de orçamento')
-        .run();
-    }
   }
+  await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
+    .bind(
+      l.id,
+      u.email,
+      agora,
+      solicitacaoId ? 'enviou a ficha e gerou a solicitação de orçamento' : 'enviou a ficha',
+    )
+    .run();
   // Lado a lado pulado/incompleto não trava o envio: vira pendência visível.
-  let ladoALadoPendente = false;
-  try {
-    const dados = JSON.parse(nova?.dados ?? '{}') as Record<string, unknown>;
-    const lados = (dados.lados ?? {}) as Record<string, Record<string, unknown>>;
-    const ns = (dados.ns ?? {}) as Record<string, unknown>;
-    ladoALadoPendente = ['frente', 'fundo', 'esquerda', 'direita'].some((l) =>
-      ['divisa', 'alvenaria', 'calha', ...(l === 'esquerda' || l === 'direita' ? ['platibanda'] : [])].some(
-        (f) => (lados[l]?.[f] ?? null) === null && ns[`lados.${l}.${f}`] !== true,
-      ),
-    );
-  } catch { ladoALadoPendente = false; }
+  const ladoALadoPendente = nova ? ladosPendentes(dadosDaFicha(nova)).length > 0 : false;
   if (ladoALadoPendente) {
     await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
       .bind(l.id, u.email, agora, 'enviou com o Lado a lado pendente para completar depois')
@@ -305,7 +274,7 @@ fichas.delete('/:id', exigirPermissao('ficha.excluir'), async (c) => {
 
 // Tentar de novo (ou atualizar o ficha.json) quando a pasta ficou pendente.
 fichas.post('/:id/drive', exigirPermissao('drive.gerenciar'), async (c) => {
-  const l = await carregar(c, c.req.param('id'));
+  const l = await carregarFicha(c.env, c.req.param('id'));
   if (!l) return c.json({ erro: 'ficha não encontrada' }, 404);
   if (l.status === 'rascunho') return c.json({ erro: 'ficha ainda não enviada' }, 409);
   const corpo = await c.req.json<{ ficha?: unknown }>().catch(() => null);

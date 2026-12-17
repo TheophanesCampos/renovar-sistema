@@ -295,6 +295,7 @@ arquivos.get('/arquivos/:id/baixar', exigirPermissao('arquivos.ver'), async (c) 
   const cabecalhos = {
     'Content-Type': a.mime,
     'Content-Disposition': `attachment; filename="${a.nome.replace(/"/g, '')}"`,
+    'X-Content-Type-Options': 'nosniff',
   };
   if (a.armazenamento === 'simulado') {
     if (!simulado(c.env) || !a.conteudo_simulado) return c.json({ erro: 'arquivo de teste indisponível aqui' }, 503);

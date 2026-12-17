@@ -427,3 +427,40 @@ describe('Onda 1 — regressões de UI (F-01, F-09, F-10, F-24)', () => {
   });
 });
 
+describe('Onda 3 — regressões de UI', () => {
+  it('não contém mais o texto de protótipo sobre arquivos não enviados', () => {
+    expect(html).not.toContain('Neste protótipo os arquivos não são enviados');
+  });
+
+  it('handler de upload da ficha (s4) usa subirArquivo(', () => {
+    const trecho = html.slice(
+      html.indexOf('else if(t.dataset.file){'),
+      html.indexOf('else if(t.dataset.file){') + 600,
+    );
+    expect(trecho).toContain('subirArquivo(');
+  });
+
+  it('atualizarNavAtiva presente e pagehide protegido com !GRAVANDO', () => {
+    expect(html).toContain('function atualizarNavAtiva()');
+    const trechoPagehide = html.slice(
+      html.indexOf("window.addEventListener('pagehide'"),
+      html.indexOf("window.addEventListener('pagehide'") + 300,
+    );
+    expect(trechoPagehide).toContain('!GRAVANDO');
+  });
+
+  it('mostrarOrcamentos carrega dados em paralelo com Promise.all', () => {
+    const trecho = html.slice(
+      html.indexOf('async function mostrarOrcamentos()'),
+      html.indexOf('async function mostrarOrcamentos()') + 1200,
+    );
+    expect(trecho).toContain('Promise.all(');
+  });
+
+  it('não contém mais o handler morto motor-textos-restaurar nem .ie-catalogo', () => {
+    expect(html).not.toContain('motor-textos-restaurar');
+    expect(html).not.toContain('.ie-catalogo');
+  });
+});
+
+

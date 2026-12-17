@@ -1016,8 +1016,7 @@ function s4(){
     <label>Croqui<input type="file" accept="image/*,application/pdf" data-file="croqui"></label>
     <label>Áudio<input type="file" accept="audio/*" data-file="audio"></label>
     <label>Arquivo<input type="file" data-file="arquivo"></label></div>
-   <ul class="files">${ex}</ul>
-   <p class="hint">Neste protótipo os arquivos não são enviados, só os nomes ficam na lista.</p></div>
+   <ul class="files">${ex}</ul></div>
    <div class="f"><div class="fl"><label for="obs">Observações</label></div>
     <textarea id="obs" data-text="observacoes" placeholder="Algo que o engenheiro precise saber">${esc(S.observacoes)}</textarea></div></div>`}
 
@@ -1235,7 +1234,7 @@ function chrome(){
    ${S.step===4?'<button type="button" class="btn" data-act="pular-lados">Pular</button>':''}
    <button type="button" class="btn pri" data-act="${last?(rasc()?'enviar':'lista'):'next'}">${last?(rasc()?(FICHA&&FICHA.origem==='cadastro_manual'?'Enviar ficha da obra':'Enviar e solicitar orçamento'):'Voltar à lista'):'Continuar'}</button></div></footer>`}
 function driveBox(){
-  const eng=USER&&USER.perfil==='engenheiro';
+  const eng=temPerm('drive.gerenciar');
   if(FICHA.drive_url)return `<div class="note">Pasta da obra no Drive criada. <a href="${esc(FICHA.drive_url)}" target="_blank" rel="noopener">Abrir pasta</a>${eng?' · <button type="button" class="link" data-act="drive">Atualizar ficha.json</button>':''}</div>`;
   if(eng)return `<div class="note">A pasta no Drive ainda não foi criada${FICHA.drive==='desconectado'?' (o Drive não está ligado)':''}. <button type="button" class="link" data-act="drive">Tentar de novo</button></div>`;
   return `<div class="note">A ficha foi enviada. A pasta no Drive será criada pelo engenheiro.</div>`}
@@ -1277,7 +1276,7 @@ async function buscarJsonContrato(){
   return await r.text()}
 async function baixar(){
   try{const txt=await buscarJsonContrato(),nome='solicitacao-'+((FICHA&&FICHA.codigo)||'obra')+'.json';
-    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=nome;document.body.appendChild(a);a.click();a.remove();
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=nome;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
     toast('JSON do contrato baixado para o plugin do Revit.')}
   catch(e){toast(e.message||'Não foi possível baixar o JSON do plugin.')}}
 async function copiarJsonContrato(){
@@ -1290,14 +1289,14 @@ async function baixarPdf(id){
   const r=await fetch('/api/v1/obras/'+id+'/resumo.pdf',{headers:h,credentials:'same-origin'});
   if(!r.ok){let j=null;try{j=await r.json()}catch(e){}throw new Error((j&&j.erro)||'Não foi possível gerar o PDF.')}
   const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());
-  a.download='resumo-'+((FICHA&&FICHA.codigo)||'solicitacao')+'.pdf';document.body.appendChild(a);a.click();a.remove();
+  a.download='resumo-'+((FICHA&&FICHA.codigo)||'solicitacao')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
   toast('Resumo em PDF baixado, com planta e corte do galpão.')}
 async function baixarPdfObra(){
   const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();
   const r=await fetch('/api/v1/obras/'+OBRA+'/resumo.pdf',{headers:h,credentials:'same-origin'});
   if(!r.ok)throw new Error('Não foi possível gerar o PDF.');
   const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());
-  a.download='resumo-'+((OBRA_DADOS&&OBRA_DADOS.obra.codigo)||'solicitacao')+'.pdf';document.body.appendChild(a);a.click();a.remove()}
+  a.download='resumo-'+((OBRA_DADOS&&OBRA_DADOS.obra.codigo)||'solicitacao')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 
 /* ===== Eventos ===== */
 const app=$('#app');
@@ -1318,7 +1317,16 @@ app.addEventListener('change',async e=>{const t=e.target;
       USER=await api('GET','/api/me');await rota()}
     catch(err){toast(err.message);t.value=ATUAR()}return}
   if(t.matches('[data-cidade]')){if(t.value==='__outra'){S.ui.cidadeOutra=true;S.obra.cidade=''}else{S.ui.cidadeOutra=false;S.obra.cidade=t.value}render()}
-  else if(t.dataset.file){const f=t.files&&t.files[0];if(f){S.anexos.push({tipo:t.dataset.file,nome:f.name});render()}}});
+  else if(t.dataset.file){
+    const f=t.files&&t.files[0];if(!f)return;
+    const tipo=t.dataset.file;t.value='';
+    if(!(FICHA&&FICHA.id&&temPerm('arquivos.enviar'))){
+      toast('Para enviar arquivos da obra, abra a aba Arquivos da obra após salvar.');return}
+    toast('Enviando '+f.name+'…');
+    try{await subirArquivo(FICHA.id,f,'Cliente','geral');
+      S.anexos.push({tipo,nome:f.name});render();
+      toast('Arquivo enviado: '+f.name)}
+    catch(err){toast(err.message||'Não foi possível enviar o arquivo.')}}});
 app.addEventListener('click',e=>{
   const c=e.target.closest('[data-choice]');
   if(c){const p=c.dataset.choice;set(p,JSON.parse(c.dataset.val));delete S.ns[p];
@@ -1510,7 +1518,7 @@ function solicBox(rows){
 async function mostrarLista(){
   FICHA=null;S=def();
   let rows=[],drv=null,solic=[];
-  try{rows=(await api('GET','/api/fichas')).fichas;solic=(await api('GET','/api/v1/solicitacoes').catch(()=>({solicitacoes:[]}))).solicitacoes;if(USER&&USER.perfil==='engenheiro')drv=await api('GET','/api/drive/status').catch(()=>null)}catch(e){
+  try{rows=(await api('GET','/api/fichas')).fichas;solic=(await api('GET','/api/v1/solicitacoes').catch(()=>({solicitacoes:[]}))).solicitacoes;if(temPerm('drive.gerenciar'))drv=await api('GET','/api/drive/status').catch(()=>null)}catch(e){
     $('#app').innerHTML=`<main class="wrap"><h1>Erro</h1><p class="lead">${esc(e.message)}</p></main>`;return}
   const rotSol={aguardando_ciencia:'Solicitação aguardando ciência',em_elaboracao:'Orçamento em elaboração'};
   const etapas=[['contrato','Contrato'],['projeto_montagem_legal','Projeto montagem/legal'],['projeto_fabricacao','Projeto de fabricação'],['fabricacao','Fabricação'],['montagem','Montagem'],['entregue','Entregue']];
@@ -1543,7 +1551,7 @@ async function rota(){
   if(m)await abrir(m[1],m[2]?STEPS.length-1:null);else await mostrarLista()}
 window.addEventListener('hashchange',rota);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)gravar()});
-window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&JSON.stringify(S)!==LAST){try{fetch('/api/fichas/'+FICHA.id,{method:'PUT',keepalive:true,headers:Object.assign({'Content-Type':'application/json'},ATUAR()?{'X-Atuar-Como':ATUAR()}:{}),body:JSON.stringify({versao:FICHA.versao,dados:S})})}catch(e){}}});
+window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&!GRAVANDO&&JSON.stringify(S)!==LAST){try{fetch('/api/fichas/'+FICHA.id,{method:'PUT',keepalive:true,headers:Object.assign({'Content-Type':'application/json'},ATUAR()?{'X-Atuar-Como':ATUAR()}:{}),body:JSON.stringify({versao:FICHA.versao,dados:S})})}catch(e){}}});
 
 
 /* ===== E1: página da obra (abas), link do cliente, arquivos e orçamento ===== */
@@ -1636,7 +1644,7 @@ async function baixarArquivo(id,nome){
   const r=await fetch('/api/v1/arquivos/'+id+'/baixar',{headers:h,credentials:'same-origin'});
   if(!r.ok){let j=null;try{j=await r.json()}catch(e){}throw new Error((j&&j.erro)||'Não foi possível baixar.')}
   const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=nome;
-  document.body.appendChild(a);a.click();a.remove()}
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 /* Arquivo grande sobe direto ao Drive em partes de 8 MB (sessão resumível). */
 async function subirArquivo(obraId,file,pasta,tipo){
   if(file.size<=25*1024*1024){
@@ -1688,7 +1696,7 @@ async function mostrarObra(id,aba){
     <p class="lead">${ehOrc?esc(subOrc):esc(o.cidade||'sem cidade')+(OBRA_DADOS.solicitacao?' · '+esc(ROT_SOL[OBRA_DADOS.solicitacao.status]||OBRA_DADOS.solicitacao.status):'')}</p>
     ${ehOrc?'':`<div class="note"><b>Próxima ação:</b> ${esc(OBRA_DADOS.proxima_acao)}</div>
     ${temPerm('ficha.editar')?'<div style="margin:0 0 14px"><button type="button" class="btn pri" data-act="editar-solicitacao">Editar solicitação</button></div>':''}
-    ${(OBRA_DADOS.lado_a_lado_pendente&&OBRA_DADOS.lado_a_lado_pendente.length)?`<div class="note" style="border-color:var(--accent)"><b>Pendência:</b> completar o Lado a lado da ficha (${OBRA_DADOS.lado_a_lado_pendente.map(l=>LN[l].toLowerCase()).join(', ')}). <button type="button" class="link" data-act="abrir-ficha">Abrir a ficha</button></div>`:''}`}
+    ${(OBRA_DADOS.lado_a_lado_pendente&&OBRA_DADOS.lado_a_lado_pendente.length)?`<div class="note" style="border-color:var(--accent)"><b>Pendência:</b> completar o Lado a lado da ficha (${OBRA_DADOS.lado_a_lado_pendente.map(l=>esc((LN[l]||l).toLowerCase())).join(', ')}). <button type="button" class="link" data-act="abrir-ficha">Abrir a ficha</button></div>`:''}`}
     ${abasHTML()}<div id="aba-conteudo"><p class="lead">Carregando…</p></div></main>`;
   setTimeout(()=>{document.querySelectorAll('.mainnav button').forEach(b=>{
     const t=b.textContent.trim();
@@ -1921,11 +1929,13 @@ function atualizarSimulacaoDiretor(raiz,origem){
   const modo=(raiz.querySelector('.pd-modos button.on')||{}).dataset?.modo||'desconto';
   const pctEl=raiz.querySelector('.pd-pct'),valorEl=raiz.querySelector('.pd-valor'),rangeEl=raiz.querySelector('.pd-range');
   let pct=parseNum(pctEl.value)||0;
+  const maxPct=modo==='desconto'?100:200;
   if(origem==='valor'){
     const valor=reaisParaCentavos(valorEl.value);
-    pct=total?valor/total*100:0;
+    pct=Math.max(0,Math.min(maxPct,total?valor/total*100:0));
     pctEl.value=pct?String(Math.round(pct*100)/100).replace('.',','):'';
   }else{
+    pct=Math.max(0,Math.min(maxPct,pct));
     const valor=Math.round(total*pct/100);
     valorEl.value=pct?(valor/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'';
   }
@@ -1935,7 +1945,7 @@ function atualizarSimulacaoDiretor(raiz,origem){
   raiz.querySelector('[data-pd-simulado]').textContent=brl(simulado);
   const delta=simulado-total;
   raiz.querySelector('[data-pd-delta]').textContent=delta
-    ?'('+(delta<0?'−':'+')+brl(Math.abs(delta)).replace('R$ ','R$ ')+')':'';
+    ?'('+(delta<0?'−':'+')+brl(Math.abs(delta))+')':'';
   for(const el of raiz.querySelectorAll('[data-pd-valor]')){
     el.textContent=brl(Math.round(Number(el.dataset.pdValor||0)*fator));
   }
@@ -2463,7 +2473,7 @@ async function recalcularMotorInterno(){
         acrescimo_transporte_unit_centavos:i.acrescimo_transporte_unit_centavos||0,
         acrescimo_montagem_unit_centavos:i.acrescimo_montagem_unit_centavos||0,
         ajuste_manual:!!i.ajuste_manual,adicionar_ao_catalogo:false}});
-    await api('PUT','/api/v1/motor/orcamentos/'+r.id+'/itens',{itens}).catch(()=>null);
+    await api('PUT','/api/v1/motor/orcamentos/'+r.id+'/itens',{itens}).catch(e=>toast('Aviso: não foi possível reaplicar ajustes manuais: '+e.message));
   }
   toast('Orçamento calculado: '+brl(r.total_centavos)+(r.completo?'':' (faltam preços — veja os avisos)'));
   recarregarObra()}
@@ -2759,10 +2769,6 @@ app.addEventListener('click',async e=>{
       ask('Voltar a usar os insumos da versão '+a.dataset.versao+'? Isso cria uma versão nova com aqueles valores; nada é apagado.','Voltar a usar',async()=>{
         const r=await api('POST','/api/v1/motor/insumos/'+a.dataset.id+'/restaurar',{});
         toast('Insumos agora na versão '+r.versao+', com os valores da versão '+r.versao_origem+'.');recarregarObra()})}
-    else if(act==='motor-textos-restaurar'){
-      ask('Voltar a usar os textos da versão '+a.dataset.versao+'? Isso cria uma versão nova com aqueles textos; propostas antigas não mudam.','Voltar a usar',async()=>{
-        const r=await api('POST','/api/v1/motor/textos/'+a.dataset.id+'/restaurar',{});
-        toast('Textos agora na versão '+r.versao+', com o conteúdo da versão '+r.versao_origem+'.');recarregarObra()})}
     else if(act==='motor-salvar-insumos'){
       const campos=['capacidadeCaminhaoT','aproveitamentoCargaPct','motoristaPorViagemCentavos','dieselCentavosLitro','consumoIdaCarregadoKmL','consumoVoltaVazioKmL','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','refeicoesPorDia','hospedagemCentavosPessoaNoite','carroConsumoKmL','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa','cubCentavosM2','portaoCentavosM2','pesoTelhaKgM2'];
       const dinheiro=['motoristaPorViagemCentavos','dieselCentavosLitro','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','hospedagemCentavosPessoaNoite','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa','cubCentavosM2','portaoCentavosM2'];
@@ -2889,7 +2895,7 @@ app.addEventListener('click',async e=>{
       const r=await api('PUT','/api/v1/me/telefone',{telefone:val('meu-telefone')});
       if(USER)USER.telefone=r.telefone;toast('Telefone salvo.')}
     else if(act==='aviso-abrir'){
-      await api('POST','/api/v1/avisos/'+a.dataset.id+'/lido',{}).catch(()=>null);
+      await api('POST','/api/v1/avisos/'+a.dataset.id+'/lido',{}).catch(e=>toast(e.message));
       if(a.dataset.link&&a.dataset.link.startsWith('/#'))location.hash=a.dataset.link.slice(1);
       else mostrarLista()}
     else if(act==='aviso-whatsapp'){
@@ -2900,17 +2906,6 @@ app.addEventListener('click',async e=>{
   }catch(err){toast(err.message)}
 });
 
-/* Tabelinha de itens especiais: escolher do cadastro preenche a linha;
-   digitar quantidade/preço atualiza o total da linha. */
-document.addEventListener('change',e=>{
-  const sel=e.target.closest&&e.target.closest('.ie-catalogo');if(!sel)return;
-  const linha=sel.closest('.item-especial');const opt=sel.selectedOptions[0];
-  if(!linha||!opt||!sel.value)return;
-  linha.querySelector('.ie-descricao').value=opt.dataset.descricao||'';
-  linha.querySelector('.ie-unidade').value=opt.dataset.unidade||'vb';
-  const preco=Number(opt.dataset.preco||0);
-  linha.querySelector('.ie-preco').value=preco?String(preco/100).replace('.',','):'';
-  linha.querySelector('.ie-preco').dispatchEvent(new Event('input',{bubbles:true}));});
 document.addEventListener('click',e=>{
   if(e.target.id==='orc-previa')e.target.classList.remove('aberto')});
 document.addEventListener('input',e=>{
@@ -2949,12 +2944,7 @@ document.addEventListener('input',e=>{
     if(linhaEdit){linhaEdit.dataset.editado='1';
       if(campoRes.classList.contains('res-transporte')||campoRes.classList.contains('res-montagem'))linhaEdit.dataset.acrescimoEditado='1'}
     agendarSalvarOrc();
-    return}
-  const campo=e.target.closest&&e.target.closest('.ie-qtd,.ie-preco');if(!campo)return;
-  const linha=campo.closest('.item-especial');if(!linha)return;
-  const qtd=parseNum(linha.querySelector('.ie-qtd').value)||0;
-  const preco=parseNum(linha.querySelector('.ie-preco').value)||0;
-  linha.querySelector('.ie-total').textContent=brl(Math.round(qtd*preco*100));});
+    return}});
 
 
 /* ===== Página Orçamentos (só engenheiro): preços padrão/histórico,
@@ -2969,11 +2959,18 @@ async function mostrarOrcamentos(){
     <button type="button" class="btn" data-act="lista">Voltar às obras</button></div></main>`;return}
   let tabelas=[],insumos=null,histInsumos=[],catalogo=[],composicoes=[];
   try{
-    tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
-    insumos=await api('GET','/api/v1/motor/insumos');
-    try{histInsumos=(await api('GET','/api/v1/motor/insumos/historico')).versoes||[]}catch(e){}
-    catalogo=(await api('GET','/api/v1/motor/itens-especiais')).itens||[];
-    composicoes=(await api('GET','/api/v1/motor/composicoes')).composicoes||[];
+    const [rTab,rIns,rHist,rCat,rComp]=await Promise.all([
+      api('GET','/api/v1/motor/tabelas'),
+      api('GET','/api/v1/motor/insumos'),
+      api('GET','/api/v1/motor/insumos/historico').catch(()=>({versoes:[]})),
+      api('GET','/api/v1/motor/itens-especiais'),
+      api('GET','/api/v1/motor/composicoes')
+    ]);
+    tabelas=rTab.tabelas||[];
+    insumos=rIns;
+    histInsumos=rHist.versoes||[];
+    catalogo=rCat.itens||[];
+    composicoes=rComp.composicoes||[];
   }catch(e){$('#app').innerHTML=`${cabecalho}<main class="wrap">${devBar()}<h1>Orçamentos</h1><div class="errbox">${esc(e.message)}</div></main>`;return}
   const ativa=tabelas.find(t=>t.status==='ativa');
   let precos=[];
@@ -3103,24 +3100,46 @@ function navHTML(){
    .filter(f=>!(enc&&f[0]==='Contrato'));
   const item=f=>`<button type="button" data-soon="${esc(f[0])}" data-desc="${esc(f[1])}" aria-disabled="true">${esc(f[0])}<span class="soon">em breve</span></button>`;
   return `<nav class="mainnav" aria-label="Navegação principal">
-    <button type="button" class="on" data-act="lista">Início</button>
+    <button type="button" data-act="lista">Início</button>
     <button type="button" data-act="lista">Obras e solicitações</button>
     ${podeMotor()?'<button type="button" data-act="orcamentos-pagina">Orçamentos</button>':''}
     ${futuros.map(item).join('')}</nav>
   <nav class="bottomnav" aria-label="Navegação principal">
-    <button type="button" class="on" data-act="lista">Início</button>
+    <button type="button" data-act="lista">Início</button>
     <button type="button" data-act="lista">Obras</button>
     ${podeMotor()?'<button type="button" data-act="orcamentos-pagina">Orçamentos</button>':''}
     <button type="button" data-soon="Projetos" data-desc="Projeto montagem/legal com verificação e fabricação por partes." aria-disabled="true">Projetos<span class="soon">em breve</span></button>
     <button type="button" data-soon="Fabricação" data-desc="Checklist por peça, cura e lista do que falta." aria-disabled="true">Fabricação<span class="soon">em breve</span></button>
   </nav>`}
+function atualizarNavAtiva(){
+  const hash=location.hash||'';
+  const onOrc=podeMotor()&&(hash==='#orcamentos'||/^#obra\/[\w-]+\/orcamento$/.test(hash));
+  const onObra=!onOrc&&/^#obra\//.test(hash);
+  const onInicio=!onOrc&&!onObra;
+  document.querySelectorAll('.mainnav,.bottomnav').forEach(nav=>{
+    const btns=[...nav.querySelectorAll('button[data-act]')];
+    btns.forEach((b,idx)=>{
+      const act=b.dataset.act;
+      const ativo=act==='orcamentos-pagina'?onOrc:(act==='lista'?(idx===0?onInicio:onObra):false);
+      b.classList.toggle('on',ativo);
+    });
+  });
+}
 function injetarNav(){
   const h=document.querySelector('header.top .wrap');
-  if(h&&!h.querySelector('.mainnav'))h.insertAdjacentHTML('beforeend',navHTML());
-  else if(!h&&!document.querySelector('.bottomnav'))document.body.insertAdjacentHTML('beforeend',navHTML())}
+  if(h){if(!h.querySelector('.mainnav'))h.insertAdjacentHTML('beforeend',navHTML())}
+  else{const raiz=document.getElementById('app');
+    if(raiz&&!raiz.querySelector('.bottomnav'))raiz.insertAdjacentHTML('beforeend',navHTML())}
+  atualizarNavAtiva()}
 new MutationObserver(()=>injetarNav()).observe(document.getElementById('app'),{childList:true});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-soon]');
-  if(b)toast(b.dataset.soon+' — em breve. '+b.dataset.desc)});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-soon]');
+  if(b){toast(b.dataset.soon+' — em breve. '+b.dataset.desc);return}
+  if(!e.target.closest('#app')){
+    const navBtn=e.target.closest('.mainnav [data-act], .bottomnav [data-act]');
+    if(navBtn){
+      if(navBtn.dataset.act==='lista'){if(location.hash==='#lista')rota();else location.hash='#lista'}
+      else if(navBtn.dataset.act==='orcamentos-pagina')location.hash='#orcamentos'}}});
 
 (async()=>{aplicarView();
   try{USER=await api('GET','/api/me')}

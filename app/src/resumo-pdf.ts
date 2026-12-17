@@ -5,6 +5,7 @@
 // Nada de desenho paralelo: mudou a prévia, mudou o PDF junto.
 // Galpão pré-moldado: viga maciça inclinada sobre os pilares, sem treliça.
 import { resumoDaFicha, svgPlanta, svgPortico } from '../public/previa/desenho.js';
+import { ladosPendentes } from './obra-base';
 
 
 // Logotipo oficial da Renovar (app/public/logo/renovar-logo-dark.svg,
@@ -263,9 +264,6 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   const ns = obj(d.ns);
   const ladoDe = (l: Lado): Obj => obj(lados[l]);
 
-  const largura = num(galpao.largura) ?? 10;
-  const comprimento = num(galpao.comprimento) ?? 35;
-  const peDireito = num(galpao.peDireito) ?? 6;
   const aguas = num(telhado.aguas) === 1 ? 1 : 2;
   const tecnico = obj(d.tecnico);
   // Inclinação que vale é a técnica (engenheiro).
@@ -273,12 +271,8 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   const temMezanino = adicionais.mezanino === true || (mezanino.tipo != null && mezanino.tipo !== 'nao');
 
   // Lado a lado pendente: pulado ou com resposta faltando (sem "não sei").
-  const ladosPendentes = LADOS.filter((l) =>
-    ['divisa', 'alvenaria', 'calha', ...(l === 'esquerda' || l === 'direita' ? ['platibanda'] : [])].some(
-      (f) => ladoDe(l)[f] == null && ns[`lados.${l}.${f}`] !== true,
-    ),
-  );
-  const ladoALadoPendente = ladosPendentes.length > 0;
+  const pendentes = ladosPendentes(d) as Lado[];
+  const ladoALadoPendente = pendentes.length > 0;
 
   const marcados = [
     ['piso', 'Piso'],
@@ -323,8 +317,8 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
     ],
     ['Captação de água', simNao(d.captacaoAgua)],
     ['Prazo desejado', txt(obra.prazoDesejadoData)],
-    ['Lado a lado', ladoALadoPendente ? `Pendente: completar ${ladosPendentes.map((l) => LN[l].toLowerCase()).join(', ')}` : 'Completo'],
-    ['Observações', txt(d.observacoes).slice(0, 110)],
+    ['Lado a lado', ladoALadoPendente ? `Pendente: completar ${pendentes.map((l) => LN[l].toLowerCase()).join(', ')}` : 'Completo'],
+    ['Observações', txt(d.observacoes)],
   ];
 
   let ops: string[] = [];
@@ -335,12 +329,6 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   // Largura aproximada da Helvetica para centralizar rótulos.
   const largTexto = (s: string, tamanho: number, negrito = false) =>
     s.length * tamanho * (negrito ? 0.58 : 0.52);
-  const textoCentro = (cx: number, y: number, tamanho: number, fonte: 'F1' | 'F2', s: string) =>
-    texto(cx - largTexto(s, tamanho, fonte === 'F2') / 2, y, tamanho, fonte, s);
-  const linha = (x1: number, y1: number, x2: number, y2: number, larguraLinha = 1, tracejado = false) =>
-    ops.push(
-      `${tracejado ? '[4 3] 0 d ' : '[] 0 d '}${larguraLinha} w ${f1(x1)} ${f1(y1)} m ${f1(x2)} ${f1(y2)} l S`,
-    );
   const retangulo = (x: number, y: number, w: number, h: number, preencher = false, larguraLinha = 1) =>
     ops.push(`[] 0 d ${larguraLinha} w ${f1(x)} ${f1(y)} ${f1(w)} ${f1(h)} re ${preencher ? 'f' : 'S'}`);
   const cor = (rgb: [number, number, number], traco = true) =>
@@ -367,8 +355,19 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   cabecalho();
 
   // Dados em duas colunas
+  const quebrarDuasLinhas = (s: string, maxPorLinha: number): [string, string] => {
+    const limpo = s.replace(/\s+/g, ' ').trim();
+    if (limpo.length <= maxPorLinha) return [limpo, ''];
+    const corte = limpo.lastIndexOf(' ', maxPorLinha);
+    const idx = corte > Math.floor(maxPorLinha * 0.5) ? corte : maxPorLinha;
+    const l1 = limpo.slice(0, idx).trim();
+    const resto = limpo.slice(idx).trim();
+    const l2 = resto.length > maxPorLinha ? `${resto.slice(0, maxPorLinha - 3).trimEnd()}...` : resto;
+    return [l1, l2];
+  };
   let y = 756;
   const metade = Math.ceil(linhas.length / 2);
+  let obsDuasLinhas = false;
   linhas.forEach(([rotulo, valor], i) => {
     const col = i < metade ? 0 : 1;
     const yy = y - (i % metade) * 21;
@@ -376,9 +375,18 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
     cor(CINZA, false);
     texto(x, yy, 8.5, 'F1', rotulo.toUpperCase());
     cor(rotulo === 'Lado a lado' && ladoALadoPendente ? VERMELHO : GRAFITE, false);
-    texto(x, yy - 11, 10.5, 'F2', valor.slice(0, 44));
+    if (rotulo === 'Observações' && valor !== '—' && valor.length > 44) {
+      const [l1, l2] = quebrarDuasLinhas(valor, 48);
+      texto(x, yy - 11, 9.5, 'F2', l1);
+      if (l2) {
+        texto(x, yy - 22, 9.5, 'F2', l2);
+        obsDuasLinhas = true;
+      }
+    } else {
+      texto(x, yy - 11, 10.5, 'F2', valor.slice(0, 44));
+    }
   });
-  const fimDados = y - metade * 21 - 4;
+  const fimDados = y - metade * 21 - (obsDuasLinhas ? 15 : 4);
 
 
   // ---------- Planta e corte: os MESMOS da prévia do site ----------
@@ -430,7 +438,7 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
     bits.push(`calha ${campo('calha', simNao(d.calha).toLowerCase())}`);
     cor(CINZA, false);
     texto(42, sy, 9.5, 'F2', LN[l]);
-    cor(ladosPendentes.includes(l) ? VERMELHO : GRAFITE, false);
+    cor(pendentes.includes(l) ? VERMELHO : GRAFITE, false);
     texto(110, sy, 9.5, 'F1', bits.join(' · ').slice(0, 96));
     sy -= 15;
   }
@@ -449,7 +457,9 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   sy -= 16;
   texto(42, sy, 9.5, 'F1', 'Quando a profundidade da base não vem na ficha, o desenho mostra a fundação enterrada sem inventar cota.');
   texto(42, 30, 9, 'F1', 'Esquema ilustrativo a partir da ficha de solicitação. Não é projeto: medidas e estrutura são confirmadas pelo engenheiro.');
-  texto(42, 16, 9, 'F1', `Página 2 de 2 · Gerado em ${new Date().toLocaleDateString('pt-BR')} pelo Renovar Sistema.`);
+  const agoraLocal = new Date(Date.now() - 3 * 3600_000); // America/Sao_Paulo = UTC-3
+  const dataHojeBR = `${String(agoraLocal.getUTCDate()).padStart(2, '0')}/${String(agoraLocal.getUTCMonth() + 1).padStart(2, '0')}/${agoraLocal.getUTCFullYear()}`;
+  texto(42, 16, 9, 'F1', `Página 2 de 2 · Gerado em ${dataHojeBR} pelo Renovar Sistema.`);
   paginas.push(ops);
 
   const conteudos = paginas.map((pagina) => pagina.join('\n'));
