@@ -219,3 +219,19 @@ Decisões do Theophanes aplicadas sobre a primeira fatia:
   `itensPublicos`, sem aparecer para diretor/cliente. Botão renomeado para
   **“Usar este cálculo na Rev. 00”**: copia para a revisão em rascunho;
   publicar para o diretor continua sendo o botão da revisão abaixo.
+- **Pacote simplificado (decisões de Theophanes, 16/12/2026):** variantes
+  explícitas no início da aba Orçamento; abrir a variante abre a edição
+  dela. Um cálculo atual por variante; anteriores são histórico recolhido
+  somente leitura, com **restaurar como atual** criando cópia nova
+  (`POST /motor/orcamentos/:id/restaurar`), sem apagar nada. Planilha
+  única tipo Excel com acréscimo de transporte e montagem **unitários** e
+  preço final unitário; item do cadastro e item novo são as últimas
+  linhas da tabela. **Rateio simplificado agora:** transporte+montagem só
+  nos itens de estrutura/montagem, proporcional ao valor base; rateio
+  completo por peso de grupo fica para etapa futura, sem mexer no
+  contrato do Revit. Peso da telha estimado por insumo editável
+  (`pesoTelhaKgM2`, padrão 8 kg/m²) somado ao transporte e marcado como
+  estimativa. **Memorial de cálculo** didático só do engenheiro
+  (`GET /motor/orcamentos/:id/memorial` e `.txt` exportável). Botão
+  **“Publicar como Rev. NN para o diretor”** com prévia do que ele vê;
+  pode publicar e anexar o anteprojeto depois.

@@ -519,7 +519,10 @@ export interface ItemCalculado {
   // parcela de entrega/montagem embutida neste item. Nunca vão para a
   // planilha/resumo do cliente; lá só o preço final aparece.
   preco_base_unit_centavos?: number;
-  acrescimo_entrega_montagem_centavos?: number;
+  acrescimo_entrega_montagem_centavos?: number; // total da linha (compat.)
+  acrescimo_transporte_unit_centavos?: number;
+  acrescimo_montagem_unit_centavos?: number;
+  ajuste_manual?: boolean;
 }
 
 export interface ResultadoMotor {
@@ -771,10 +774,14 @@ export function calcularOrcamentoMotor(
 /** Itens públicos da planilha com valor: sem faixa, sem origem, sem memória. */
 export function itensPublicos(itens: ItemCalculado[]): Omit<ItemCalculado,
   'faixa_min_centavos' | 'faixa_max_centavos' | 'origem' | 'codigo' | 'memoria'
-  | 'preco_base_unit_centavos' | 'acrescimo_entrega_montagem_centavos'>[] {
+  | 'preco_base_unit_centavos' | 'acrescimo_entrega_montagem_centavos'
+  | 'acrescimo_transporte_unit_centavos' | 'acrescimo_montagem_unit_centavos'
+  | 'ajuste_manual'>[] {
   return itens.map(({
     faixa_min_centavos: _a, faixa_max_centavos: _b, origem: _c, codigo: _d, memoria: _e,
-    preco_base_unit_centavos: _f, acrescimo_entrega_montagem_centavos: _g, ...resto
+    preco_base_unit_centavos: _f, acrescimo_entrega_montagem_centavos: _g,
+    acrescimo_transporte_unit_centavos: _h, acrescimo_montagem_unit_centavos: _i,
+    ajuste_manual: _j, ...resto
   }) => resto);
 }
 
@@ -817,6 +824,7 @@ export interface InsumosMotor {
   creaResponsavel: string;
   cubCentavosM2: number; // CUB p/ banheiro; 0 = não informado (não inventar)
   portaoCentavosM2: number; // portão por m²; 0 = não informado (não inventar)
+  pesoTelhaKgM2: number; // estimativa editável p/ transporte da cobertura
 }
 
 export const INSUMOS_PADRAO: InsumosMotor = {
@@ -842,6 +850,7 @@ export const INSUMOS_PADRAO: InsumosMotor = {
   creaResponsavel: '',
   cubCentavosM2: 0,
   portaoCentavosM2: 0,
+  pesoTelhaKgM2: 8, // estimativa conservadora (sanduíche), editável
 };
 
 export function validarInsumos(v: unknown, base: InsumosMotor = INSUMOS_PADRAO): InsumosMotor {
@@ -874,6 +883,7 @@ export function validarInsumos(v: unknown, base: InsumosMotor = INSUMOS_PADRAO):
     creaResponsavel: String(o.creaResponsavel ?? base.creaResponsavel).trim().slice(0, 80),
     cubCentavosM2: cent('cubCentavosM2'),
     portaoCentavosM2: cent('portaoCentavosM2'),
+    pesoTelhaKgM2: n('pesoTelhaKgM2', 0, 100),
   };
 }
 
@@ -900,6 +910,9 @@ export interface ResultadoDistancia {
   brutoCentavos: number;
   jaInclusoCentavos: number;
   acrescimoCentavos: number; // o que embute no preço, sem aparecer
+  transporteLiquidoCentavos: number;
+  montagemCentavos: number;
+  pesoTelhaEstimadoT?: number;
   avisos: string[];
 }
 
@@ -992,46 +1005,69 @@ export function calcularDistancia(
 
   const brutoCentavos = transporteCentavos + equipeCentavos + segurancaCentavos;
   const acrescimoCentavos = Math.max(brutoCentavos - entrada.jaInclusoCentavos, 0);
+  // Entrega local já embutida desconta primeiro do transporte; sobra
+  // desconta da montagem. Rateio simplificado (decisão 16/12/2026).
+  const transporteLiquidoCentavos = Math.max(transporteCentavos - entrada.jaInclusoCentavos, 0);
+  const montagemCentavos = Math.max(acrescimoCentavos - transporteLiquidoCentavos, 0);
   if (entrada.jaInclusoCentavos > brutoCentavos && brutoCentavos > 0) {
     avisos.push('Entrega local já embutida no preço maior que o custo de distância: acréscimo zero, sem desconto automático.');
   }
   return {
     distanciaKm, pesoPecasT, viagensCaminhao, custoPorViagemCentavos,
     transporteCentavos, equipeCentavos, segurancaCentavos, brutoCentavos,
-    jaInclusoCentavos: entrada.jaInclusoCentavos, acrescimoCentavos, avisos,
+    jaInclusoCentavos: entrada.jaInclusoCentavos, acrescimoCentavos,
+    transporteLiquidoCentavos, montagemCentavos, avisos,
   };
 }
 
+/** Itens de estrutura/montagem que recebem rateio simplificado. */
+export const CODIGOS_RATEIO = new Set([
+  'estrutura_m2', 'cobertura_m2', 'calha_m', 'baldrame_m3', 'marquise_m2',
+  'anexo_m2', 'lanternim_m2', 'laje_m2', 'peca_m3', 'escada_un',
+]);
+
 /**
- * Embute o acréscimo de distância nos itens públicos, proporcional ao
- * valor de cada um (frete embutido no preço, como é regra da Renovar).
- * A planilha soma o total final sem mostrar a memória.
+ * Rateio simplificado (decisão de Theophanes, 16/12/2026): transporte e
+ * montagem só nos itens de estrutura/montagem, proporcional ao valor
+ * base, sempre em acréscimo UNITÁRIO. Rateio completo por peso de grupo
+ * fica para etapa futura, sem mexer no contrato do Revit agora.
  */
-export function embutirAcrescimo(itens: ItemCalculado[], acrescimoCentavos: number): ItemCalculado[] {
-  if (!acrescimoCentavos || !itens.length) {
-    return itens.map((item) => ({
-      ...item,
-      preco_base_unit_centavos: item.preco_base_unit_centavos ?? item.preco_unit_centavos,
-      acrescimo_entrega_montagem_centavos: item.acrescimo_entrega_montagem_centavos ?? 0,
-    }));
-  }
-  const total = itens.reduce((s, i) => s + i.total_centavos, 0);
-  if (total <= 0) return itens;
-  let distribuido = 0;
-  return itens.map((item, idx) => {
-    const parte = idx === itens.length - 1
-      ? acrescimoCentavos - distribuido
-      : Math.round(acrescimoCentavos * item.total_centavos / total);
-    distribuido += parte;
-    const novoTotal = item.total_centavos + parte;
-    return {
-      ...item,
-      preco_base_unit_centavos: item.preco_unit_centavos,
-      acrescimo_entrega_montagem_centavos: parte,
-      total_centavos: novoTotal,
-      preco_unit_centavos: item.quantidade > 0 ? Math.round(novoTotal / item.quantidade) : item.preco_unit_centavos,
-    };
+export function embutirAcrescimoSimplificado(
+  itens: ItemCalculado[], transporteCentavos: number, montagemCentavos: number,
+): ItemCalculado[] {
+  const elegiveis = itens.filter((i) => CODIGOS_RATEIO.has(i.codigo));
+  const baseRateio = elegiveis.reduce((soma, i) => soma + i.total_centavos, 0);
+  let distTransporte = 0; let distMontagem = 0;
+  const ultimoElegivel = elegiveis[elegiveis.length - 1];
+  return itens.map((item) => {
+    const precoBase = item.preco_base_unit_centavos ?? item.preco_unit_centavos;
+    if (!CODIGOS_RATEIO.has(item.codigo) || baseRateio <= 0) {
+      return { ...item, preco_base_unit_centavos: precoBase,
+        acrescimo_transporte_unit_centavos: 0, acrescimo_montagem_unit_centavos: 0,
+        acrescimo_entrega_montagem_centavos: 0 };
+    }
+    const ultimo = item === ultimoElegivel;
+    const parteT = ultimo ? transporteCentavos - distTransporte
+      : Math.round(transporteCentavos * item.total_centavos / baseRateio);
+    const parteM = ultimo ? montagemCentavos - distMontagem
+      : Math.round(montagemCentavos * item.total_centavos / baseRateio);
+    distTransporte += parteT; distMontagem += parteM;
+    const qtd = item.quantidade > 0 ? item.quantidade : 1;
+    const unitT = Math.round(parteT / qtd);
+    const unitM = Math.round(parteM / qtd);
+    const total = Math.round(item.quantidade * precoBase) + parteT + parteM;
+    return { ...item, preco_base_unit_centavos: precoBase,
+      acrescimo_transporte_unit_centavos: unitT,
+      acrescimo_montagem_unit_centavos: unitM,
+      acrescimo_entrega_montagem_centavos: parteT + parteM,
+      total_centavos: total,
+      preco_unit_centavos: Math.round(total / qtd) };
   });
+}
+
+/** Compatibilidade: distribui tudo como montagem nos itens elegíveis. */
+export function embutirAcrescimo(itens: ItemCalculado[], acrescimoCentavos: number): ItemCalculado[] {
+  return embutirAcrescimoSimplificado(itens, 0, acrescimoCentavos);
 }
 
 /** Bloco "Não inclui" gerado do escopo marcado na ficha + itens vendidos. */
@@ -1054,4 +1090,53 @@ export function naoIncluiDoEscopo(ficha: DadosFichaMotor, itens: ItemCalculado[]
   if (!/port[aã]o|porta/.test(textosItens)) fora.push('execução de portões (o vão da ficha não inclui a execução)');
   fora.push('instalações não listadas nos itens');
   return fora;
+}
+
+/** Memorial de cálculo didático (só engenheiro, exportável). */
+export function gerarMemorialCalculo(dados: {
+  obra: string; variante: string; criadoEm: string;
+  tabelaNome?: string | null; tabelaVersao?: number | null;
+  quantitativoOrigem?: string | null;
+  itens: ItemCalculado[]; totalCentavos: number; areaM2: number | null;
+  distancia?: ResultadoDistancia | null; avisos?: string[];
+  pesoTelhaKgM2?: number; coberturaM2?: number | null;
+}): string {
+  const n = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',');
+  const linhas: string[] = [
+    `MEMORIAL DE CÁLCULO — ${dados.obra} · variante "${dados.variante}"`,
+    `Gerado em ${dados.criadoEm}. Documento interno do engenheiro; não vai para o cliente.`,
+    '',
+    '1. Premissas',
+    `- Tabela de preços: ${dados.tabelaNome ?? 'não informada'}${dados.tabelaVersao ? ` (versão ${dados.tabelaVersao})` : ''}.`,
+    `- Quantitativos: ${dados.quantitativoOrigem ?? 'origem não registrada'}.`,
+    `- Área de projeção: ${dados.areaM2 ? `${n(dados.areaM2)} m²` : 'não informada'}.`,
+    '- Rateio simplificado: transporte e montagem só nos itens de estrutura/montagem, proporcional ao valor base, em acréscimo unitário. Rateio completo por peso de grupo fica para etapa futura.',
+  ];
+  if (dados.coberturaM2 && dados.pesoTelhaKgM2) {
+    linhas.push(`- Peso da telha estimado: ${n(dados.coberturaM2)} m² × ${n(dados.pesoTelhaKgM2)} kg/m² = ${n(dados.coberturaM2 * dados.pesoTelhaKgM2 / 1000)} t (estimativa editável nos insumos; o Revit ainda não devolve esse peso).`);
+  }
+  linhas.push('', '2. Itens (quantidade × preço base + acréscimos unitários)');
+  for (const i of dados.itens) {
+    const unitT = i.acrescimo_transporte_unit_centavos ?? 0;
+    const unitM = i.acrescimo_montagem_unit_centavos ?? 0;
+    const base = i.preco_base_unit_centavos ?? i.preco_unit_centavos;
+    linhas.push(`- ${i.descricao}: ${n(i.quantidade)} ${i.unidade} × (base ${brl(base)} + transporte ${brl(unitT)} + montagem ${brl(unitM)} = ${brl(i.preco_unit_centavos)}/${i.unidade}) = ${brl(i.total_centavos)}${i.ajuste_manual ? ' [ajustado por você]' : ''}.`);
+    if (i.faixa_min_centavos || i.faixa_max_centavos) {
+      linhas.push(`  Faixa da tabela: ${brl(i.faixa_min_centavos ?? 0)} a ${brl(i.faixa_max_centavos ?? 0)}; adotado ${brl(base)}.`);
+    }
+    if (i.memoria) linhas.push(`  Origem/conversão: ${i.memoria}`);
+  }
+  const d = dados.distancia;
+  linhas.push('', '3. Transporte e montagem');
+  if (d && (d.transporteCentavos || d.equipeCentavos || d.segurancaCentavos)) {
+    linhas.push(`- Distância de ida: ${n(d.distanciaKm)} km; peso das peças: ${n(d.pesoPecasT)} t; viagens de caminhão: ${d.viagensCaminhao} × ${brl(d.custoPorViagemCentavos)} = ${brl(d.transporteCentavos)}.`);
+    linhas.push(`- Equipe/montagem: ${brl(d.equipeCentavos)}${d.segurancaCentavos ? `; segurança (empresa exigente): ${brl(d.segurancaCentavos)}` : ''}.`);
+    linhas.push(`- Bruto ${brl(d.brutoCentavos)} − entrega local já embutida no preço padrão ${brl(d.jaInclusoCentavos)} = acréscimo ${brl(d.acrescimoCentavos)} (transporte líquido ${brl(d.transporteLiquidoCentavos ?? 0)} + montagem ${brl(d.montagemCentavos ?? 0)}), rateado só nos itens de estrutura/montagem.`);
+  } else {
+    linhas.push('- Sem acréscimo de distância neste cálculo (obra local ou distância não informada).');
+  }
+  linhas.push('', '4. Total e conferências', `- Total do orçamento: ${brl(dados.totalCentavos)}.`);
+  for (const a of dados.avisos ?? []) linhas.push(`- Aviso: ${a}`);
+  linhas.push('- Na planilha do cliente os acréscimos vão somados no preço final unitário, sem abrir esta memória.');
+  return linhas.join('\n');
 }

@@ -2,7 +2,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { registrarAuditoria } from './auditoria';
 import {
   calcularDistancia, calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor,
-  embutirAcrescimo, INSUMOS_PADRAO, itensPublicos, MODELO_PRECOS, naoIncluiDoEscopo,
+  embutirAcrescimoSimplificado, gerarMemorialCalculo, INSUMOS_PADRAO, itensPublicos, MODELO_PRECOS, naoIncluiDoEscopo,
   pesoPecasToneladas, resumoPublico, validarEntradaDistancia, validarInsumos,
   validarQuantitativos,
   UNIDADES, type InsumosMotor, type ItemCalculado, type ItemQuantitativo, type PrecoTabela, type Quantitativos, type Unidade,
@@ -557,8 +557,21 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
   });
   // Custo de distância incremental sobre o preço padrão Eunápolis,
   // embutido nos itens; memória fica só aqui (engenheiro).
-  const distancia = calcularDistancia(entradaDistancia, insumos, pesoPecasToneladas(quantitativos));
-  const itensFinais = embutirAcrescimo(base.itens, distancia.acrescimoCentavos);
+  // Peso da telha estimado (insumo editável, padrão 8 kg/m²): o Revit
+  // ainda não devolve; entra no peso de transporte marcado como estimativa.
+  const coberturaM2 = quantitativos.areas.cobertura_m2 ?? quantitativos.areas.projecao_m2 ?? null;
+  const pesoTelhaT = coberturaM2 && insumos.pesoTelhaKgM2 > 0
+    ? Math.round(coberturaM2 * insumos.pesoTelhaKgM2 / 10) / 100 : 0;
+  const entradaComTelha = pesoTelhaT && entradaDistancia.distanciaKm
+    ? { ...entradaDistancia, pesoPecasT: (pesoExplicito ?? 0) + pesoTelhaT }
+    : entradaDistancia;
+  const distancia = calcularDistancia(entradaComTelha, insumos, pesoPecasToneladas(quantitativos));
+  if (pesoTelhaT && entradaDistancia.distanciaKm) {
+    distancia.pesoTelhaEstimadoT = pesoTelhaT;
+    distancia.avisos.push(`Peso da telha estimado em ${String(pesoTelhaT).replace('.', ',')} t (${String(coberturaM2).replace('.', ',')} m² × ${String(insumos.pesoTelhaKgM2).replace('.', ',')} kg/m², insumo editável) somado ao peso das peças para o transporte.`);
+  }
+  const itensFinais = embutirAcrescimoSimplificado(
+    base.itens, distancia.transporteLiquidoCentavos, distancia.montagemCentavos);
   const totalFinal = itensFinais.reduce((soma, i) => soma + i.total_centavos, 0);
   const secoesMap = new Map<string, number>();
   for (const i of itensFinais) secoesMap.set(i.secao, (secoesMap.get(i.secao) ?? 0) + i.total_centavos);
@@ -707,11 +720,17 @@ motor.put('/motor/orcamentos/:id/itens', async (c) => {
     const quantidade = Number(b.quantidade);
     const unidade = String(b.unidade ?? 'vb') as Unidade;
     const precoBase = Number(b.preco_base_unit_centavos);
-    const acrescimo = Number(b.acrescimo_entrega_montagem_centavos ?? 0);
+    const unitTransporte = Number(b.acrescimo_transporte_unit_centavos ?? 0);
+    const unitMontagem = Number(b.acrescimo_montagem_unit_centavos ?? 0);
+    const acrescimoLegado = Number(b.acrescimo_entrega_montagem_centavos ?? 0);
+    const acrescimo = (unitTransporte || unitMontagem)
+      ? Math.round(quantidade * (unitTransporte + unitMontagem)) : acrescimoLegado;
     if (!descricao || !Number.isFinite(quantidade) || quantidade <= 0 || quantidade > 1_000_000
       || !UNIDADES.includes(unidade)
       || !Number.isInteger(precoBase) || precoBase < 0 || precoBase > 1_000_000_000
-      || !Number.isInteger(acrescimo) || acrescimo < 0 || acrescimo > 1_000_000_000) {
+      || !Number.isInteger(acrescimo) || acrescimo < 0 || acrescimo > 1_000_000_000
+      || !Number.isInteger(unitTransporte) || unitTransporte < 0
+      || !Number.isInteger(unitMontagem) || unitMontagem < 0) {
       return c.json({ erro: `item inválido: confira descrição, quantidade, unidade, preço-base e acréscimo de "${descricao || 'sem descrição'}"` }, 400);
     }
     const codigo = String(b.codigo ?? '').trim().slice(0, 120)
@@ -725,7 +744,10 @@ motor.put('/motor/orcamentos/:id/itens', async (c) => {
       unidade,
       quantidade: Math.round(quantidade * 100) / 100,
       preco_base_unit_centavos: precoBase,
+      acrescimo_transporte_unit_centavos: unitTransporte,
+      acrescimo_montagem_unit_centavos: unitMontagem,
       acrescimo_entrega_montagem_centavos: acrescimo,
+      ajuste_manual: b.ajuste_manual === true || undefined,
       preco_unit_centavos: Math.round(total / quantidade),
       total_centavos: total,
       origem: anterior?.origem ?? 'manual',
@@ -733,6 +755,27 @@ motor.put('/motor/orcamentos/:id/itens', async (c) => {
       faixa_max_centavos: anterior?.faixa_max_centavos,
       memoria: anterior?.memoria,
     });
+  }
+  // Item novo marcado na planilha entra no cadastro p/ próximas obras.
+  for (const bruto of brutos) {
+    const b = (bruto && typeof bruto === 'object' ? bruto : {}) as Record<string, unknown>;
+    if (b.adicionar_ao_catalogo !== true) continue;
+    const descricao = String(b.descricao ?? '').trim().slice(0, 240);
+    if (!descricao) continue;
+    const unidade = String(b.unidade ?? 'vb');
+    const preco = Number(b.preco_base_unit_centavos) || 0;
+    const existente = await c.env.DB.prepare(
+      'SELECT id FROM motor_itens_especiais WHERE ativo = 1 AND descricao = ? AND unidade = ?',
+    ).bind(descricao, unidade).first<any>().catch(() => null);
+    const agoraCat = new Date().toISOString();
+    if (!existente) {
+      await c.env.DB.prepare(
+        `INSERT INTO motor_itens_especiais (id, descricao, unidade, preco_centavos, secao, ativo, criado_por, criado_em, atualizado_em)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+      ).bind(crypto.randomUUID(), descricao, unidade, preco,
+        String(b.secao ?? 'SERVIÇOS ADICIONAIS/OBRAS CIVIS'), u.email, agoraCat, agoraCat)
+        .run().catch(() => null);
+    }
   }
   const totalCentavos = itens.reduce((soma, i) => soma + i.total_centavos, 0);
   const agora = new Date().toISOString();
@@ -800,6 +843,80 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
   await registrarAuditoria(c.env.DB, u, 'motor.aplicado_revisao', 'orcamento_revisao', revisao.id,
     { motor_orcamento_id: orc.id, total_centavos: orc.total_centavos });
   return c.json({ ok: true, revisao_id: revisao.id, rotulo: rotuloRevisao(revisao.numero), resumo, total_centavos: orc.total_centavos });
+});
+
+/** Restaura cálculo do histórico como atual: cria cópia rascunho nova,
+ * sem apagar nada. Histórico é somente leitura. */
+motor.post('/motor/orcamentos/:id/restaurar', async (c) => {
+  const u = c.get('usuario');
+  const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `INSERT INTO motor_orcamentos (id, ficha_id, variante_id, revisao_id, tabela_id, quantitativo_id,
+       itens, avisos, total_centavos, area_m2, prazo_dias, pagamento, validade_dias, condicoes,
+       status, criado_por, criado_em, atualizado_em,
+       distancia, interruptores, nao_inclui, textos_versao, insumos_snapshot)
+     VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, orc.ficha_id, orc.variante_id, orc.tabela_id, orc.quantitativo_id,
+    orc.itens, orc.avisos, orc.total_centavos, orc.area_m2, orc.prazo_dias,
+    orc.pagamento, orc.validade_dias, orc.condicoes, u.email, agora, agora,
+    orc.distancia ?? '{}', orc.interruptores ?? '{}', orc.nao_inclui ?? '[]',
+    orc.textos_versao ?? 1, orc.insumos_snapshot ?? '{}').run();
+  await registrarAuditoria(c.env.DB, u, 'motor.calculo_restaurado', 'ficha', orc.ficha_id,
+    { origem_id: orc.id, novo_id: id });
+  return c.json({ ok: true, id }, 201);
+});
+
+/** Memorial de cálculo didático do cálculo (só engenheiro). */
+async function memorialDoCalculo(env: Env, orc: MotorOrcamentoLinha): Promise<string | null> {
+  const cab = await cabecalhoDaObra(env, orc);
+  if (!cab) return null;
+  const tabela = orc.tabela_id
+    ? await env.DB.prepare('SELECT nome, versao FROM motor_tabelas_preco WHERE id = ?')
+        .bind(orc.tabela_id).first<{ nome: string; versao: number }>()
+    : null;
+  const quant = orc.quantitativo_id
+    ? await env.DB.prepare('SELECT origem, itens FROM motor_quantitativos WHERE id = ?')
+        .bind(orc.quantitativo_id).first<{ origem: string; itens: string }>()
+    : null;
+  const itensQuant = quant ? JSON.parse(quant.itens || '{}') : {};
+  const insumos = validarInsumos(JSON.parse(orc.insumos_snapshot || '{}'));
+  const dist = JSON.parse(orc.distancia || '{}');
+  return gerarMemorialCalculo({
+    obra: `${cab.codigoObra ?? ''} ${cab.cliente}`.trim(),
+    variante: cab.variante, criadoEm: orc.criado_em,
+    tabelaNome: tabela?.nome ?? null, tabelaVersao: tabela?.versao ?? null,
+    quantitativoOrigem: quant ? (quant.origem === 'revit' ? 'JSON do plugin Revit' : 'preenchido à mão') : null,
+    itens: JSON.parse(orc.itens || '[]') as ItemCalculado[],
+    totalCentavos: orc.total_centavos, areaM2: orc.area_m2,
+    distancia: dist.resultado ?? null,
+    avisos: JSON.parse(orc.avisos || '[]'),
+    pesoTelhaKgM2: insumos.pesoTelhaKgM2,
+    coberturaM2: itensQuant?.areas?.cobertura_m2 ?? itensQuant?.areas?.projecao_m2 ?? null,
+  });
+}
+
+motor.get('/motor/orcamentos/:id/memorial', async (c) => {
+  const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
+  const memorial = await memorialDoCalculo(c.env, orc);
+  if (!memorial) return c.json({ erro: 'obra não encontrada' }, 404);
+  return c.json({ memorial });
+});
+
+motor.get('/motor/orcamentos/:id/memorial.txt', async (c) => {
+  const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
+  const memorial = await memorialDoCalculo(c.env, orc);
+  if (!memorial) return c.json({ erro: 'obra não encontrada' }, 404);
+  const cab = await cabecalhoDaObra(c.env, orc);
+  const nome = cab ? nomeArquivoPlanilha(cab, 'pdf').replace(/\.pdf$/, '-memorial.txt') : 'memorial-calculo.txt';
+  return new Response(memorial, {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${nome}"` },
+  });
 });
 
 // Planilha com valor do cálculo (engenheiro baixa e confere; o diretor

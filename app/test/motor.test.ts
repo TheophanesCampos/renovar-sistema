@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import app from '../src/index';
 import {
   calcularDistancia, calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor,
-  embutirAcrescimo, geometriaEsperada, INSUMOS_PADRAO, MODELO_PRECOS, naoIncluiDoEscopo, pesoPecasToneladas,
+  embutirAcrescimo, gerarMemorialCalculo, geometriaEsperada, INSUMOS_PADRAO, MODELO_PRECOS, naoIncluiDoEscopo, pesoPecasToneladas,
   validarEntradaDistancia, validarQuantitativos, type PrecoTabela,
 } from '../src/motor-calculo';
 import { documentoValido, rotuloDocumento } from '../src/cliente-dados';
@@ -256,14 +256,32 @@ describe('pacote ficha→planilha + distância (regra pura)', () => {
 
   it('acréscimo embutido soma no total sem memória', () => {
     const itens = [
-      { codigo: 'a', secao: 'S', descricao: 'A', unidade: 'm2' as const, quantidade: 100, preco_unit_centavos: 10_000, origem: 'tabela' as const, total_centavos: 1_000_000 },
-      { codigo: 'b', secao: 'S', descricao: 'B', unidade: 'm2' as const, quantidade: 100, preco_unit_centavos: 10_000, origem: 'tabela' as const, total_centavos: 1_000_000 },
+      { codigo: 'estrutura_m2', secao: 'S', descricao: 'A', unidade: 'm2' as const, quantidade: 100, preco_unit_centavos: 10_000, origem: 'tabela' as const, total_centavos: 1_000_000 },
+      { codigo: 'fundacao_m2', secao: 'S', descricao: 'B', unidade: 'm2' as const, quantidade: 100, preco_unit_centavos: 10_000, origem: 'tabela' as const, total_centavos: 1_000_000 },
     ];
     const novos = embutirAcrescimo(itens, 100_001);
     expect(novos.reduce((s, i) => s + i.total_centavos, 0)).toBe(2_100_001);
     // Transparência interna: base e acréscimo separados por item.
-    expect(novos[0]).toMatchObject({ preco_base_unit_centavos: 10_000, acrescimo_entrega_montagem_centavos: 50_001 });
-    expect(novos[1]).toMatchObject({ preco_base_unit_centavos: 10_000, acrescimo_entrega_montagem_centavos: 50_000 });
+    // Rateio simplificado: só estrutura/montagem recebe, unitário.
+    expect(novos[0]).toMatchObject({ preco_base_unit_centavos: 10_000, acrescimo_entrega_montagem_centavos: 100_001, acrescimo_montagem_unit_centavos: 1000 });
+    expect(novos[1]).toMatchObject({ preco_base_unit_centavos: 10_000, acrescimo_entrega_montagem_centavos: 0, acrescimo_montagem_unit_centavos: 0 });
+  });
+
+  it('memorial didático e peso da telha padrão editável', () => {
+    expect(INSUMOS_PADRAO.pesoTelhaKgM2).toBe(8);
+    const memorial = gerarMemorialCalculo({
+      obra: 'TESTE-001 Cliente', variante: 'Com baldrame', criadoEm: '2026-12-16',
+      tabelaNome: 'Padrão Eunápolis', tabelaVersao: 2, quantitativoOrigem: 'JSON do plugin Revit',
+      itens: [{ codigo: 'estrutura_m2', secao: 'S', descricao: 'Estrutura', unidade: 'm2',
+        quantidade: 100, preco_unit_centavos: 11_000, preco_base_unit_centavos: 10_000,
+        acrescimo_transporte_unit_centavos: 600, acrescimo_montagem_unit_centavos: 400,
+        total_centavos: 1_100_000, origem: 'tabela' }],
+      totalCentavos: 1_100_000, areaM2: 100, distancia: null, avisos: [],
+      pesoTelhaKgM2: 8, coberturaM2: 100,
+    });
+    expect(memorial).toContain('MEMORIAL DE CÁLCULO');
+    expect(memorial).toContain('Peso da telha estimado');
+    expect(memorial).toContain('transporte R$ 6,00 + montagem R$ 4,00');
   });
 
   it('não inclui automático; item especial manual sai da lista', () => {
@@ -452,7 +470,7 @@ describe('motor de ponta a ponta + fronteira no servidor', () => {
       interruptores: { hospedagem: false, materiaisFundacao: true, canteiro: true, placa: true },
     }, 'engenheiro');
     expect(calc.status).toBe(201);
-    expect(calc.corpo.distancia.viagensCaminhao).toBe(10);
+    expect(calc.corpo.distancia.viagensCaminhao).toBe(11); // 80 t peças + telha estimada 800 m²×8 kg/m²
     expect(calc.corpo.distancia.acrescimoCentavos).toBeGreaterThan(0);
     expect(calc.corpo.nao_inclui.some((x: string) => x.includes('arrimo'))).toBe(false);
     const xlsx = await chamar('GET', `/api/v1/motor/orcamentos/${calc.corpo.id}/planilha.xlsx`, undefined, 'engenheiro');

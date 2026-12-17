@@ -18,15 +18,15 @@ describe('página carrega (regressão tela em branco 16/12/2026)', () => {
 
 describe('aba Orçamento em passos', () => {
   it('motor é chamado na aba e vem antes do resultado', () => {
-    expect(html).toContain('if(podeMotor())html+=await motorCardHTML(r)');
-    expect(html.indexOf('motorCardHTML(r)')).toBeLessThan(html.indexOf('Resultado: variantes e revisões'));
+    expect(html).toContain('motorCardHTML(r,varianteSel)');
+    expect(html.indexOf('Variantes desta solicitação')).toBeLessThan(html.indexOf('motorCardHTML(r,varianteSel)'));
   });
 
   it('cinco passos na ordem do trabalho', () => {
     const passos = [
       'Quantitativos do Revit',
       'Tabela de preços e insumos',
-      'Distância, equipe e itens especiais',
+      'Distância e equipe',
       'Calcular',
       'Resultado e planilha',
     ];
@@ -50,16 +50,17 @@ describe('aba Orçamento em passos', () => {
     expect(html).toContain('nascem do cálculo do motor');
   });
 
-  it('nova variante pequena e discreta, tabela fictícia avisada', () => {
-    expect(html).toContain('Nova variante (opcional)');
-    expect(html).toContain('class="btn xs" data-act="nova-variante"');
+  it('variantes explícitas no início, tabela fictícia avisada', () => {
+    expect(html).toContain('Variantes desta solicitação');
+    expect(html).toContain('data-act="abrir-variante"');
+    expect(html).toContain('data-act="nova-variante"');
     expect(html).toContain('Valor de teste');
     expect(html).toContain('não é preço real');
   });
 
   it('distância, interruptores e insumos têm campo na tela', () => {
     for (const id of ['dist-km', 'dist-ja-incluso', 'dist-exigente', 'int-hospedagem',
-      'int-materiais', 'int-canteiro', 'int-placa', 'motor-itens-especiais', 'motor-nao-inclui']) {
+      'int-materiais', 'int-canteiro', 'int-placa', 'motor-nao-inclui']) {
       expect(html).toContain(`id="${id}"`);
     }
     expect(html).toContain("campoIns('capacidadeCaminhaoT'");
@@ -83,10 +84,10 @@ describe('pacote orçamento: página, tabelinha e conversões', () => {
     }
   });
 
-  it('itens especiais em tabelinha com cadastro, quantidade, unidade, preço e total', () => {
-    for (const trecho of ['id="motor-itens-especiais"', 'class="ie-catalogo"', 'class="ie-descricao"',
-      'class="ie-qtd"', 'class="ie-unidade"', 'class="ie-preco"', 'ie-total',
-      'adicionar ao cadastro', 'data-act="motor-item-adicionar"']) {
+  it('itens especiais no fim da planilha única, cadastro ou novo', () => {
+    for (const trecho of ['+ Item do cadastro (item especial)', 'class="res-catalogo"',
+      'data-act="motor-resultado-adicionar"', 'data-act="motor-resultado-novo"',
+      'adicionar ao cadastro']) {
       expect(html).toContain(trecho);
     }
     expect(html).not.toContain('id="motor-itens-manuais"');
@@ -128,11 +129,15 @@ describe('ajustes UX orçamento: transparência e navegação', () => {
   });
 
   it('resultado é planilha editável com base, acréscimo, catálogo e salvar', () => {
-    for (const trecho of ['Planilha pronta para conferir', 'Preço padrão/base R$',
-      'Acréscimo entrega/montagem R$', 'class="res-descricao"', 'class="res-qtd"',
-      'class="res-preco"', 'class="res-acrescimo"', 'class="res-catalogo"',
-      'Adicionar item já cadastrado', 'data-act="motor-resultado-adicionar"',
+    for (const trecho of ['Planilha única, tipo Excel', 'Preço base unit. R$',
+      '+ Transporte unit. R$', '+ Montagem unit. R$', 'Preço final unit.',
+      'class="res-descricao"', 'class="res-qtd"',
+      'class="res-preco"', 'class="res-transporte"', 'class="res-montagem"', 'class="res-catalogo"',
+      'Adicionar item do cadastro', 'data-act="motor-resultado-adicionar"',
       'data-act="motor-resultado-salvar"', 'Salvar edições',
+      'Cálculo atual da variante', 'Cálculos anteriores desta variante',
+      'Restaurar como atual', 'Memorial de cálculo (só você vê)',
+      'Prévia do que o diretor vê ao publicar', 'Publicar como ',
       "api('PUT','/api/v1/motor/orcamentos/'+a.dataset.id+'/itens'"]) {
       expect(html).toContain(trecho);
     }
@@ -140,8 +145,9 @@ describe('ajustes UX orçamento: transparência e navegação', () => {
 
   it('voltar à visão da obra e linguagem clara da revisão', () => {
     expect(html).toContain('data-act="voltar-obra">← Voltar à visão da obra');
-    expect(html).toContain("'Usar este cálculo na '+esc(rascunho.rotulo)");
-    expect(html).toContain('ainda <b>não publica para o diretor</b>');
+    expect(html).toContain("data-act=\"motor-publicar\"");
+    expect(html).toContain('O anteprojeto pode ser anexado depois');
+    expect(html).not.toContain('Usar este cálculo na');
     expect(html).not.toContain('Aplicar na Rev. 00');
   });
 });

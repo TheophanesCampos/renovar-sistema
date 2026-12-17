@@ -1320,7 +1320,7 @@ window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&JSON.stringify(S)!=
 
 
 /* ===== E1: página da obra (abas), link do cliente, arquivos e orçamento ===== */
-let OBRA=null,OBRA_ABA='visao',OBRA_DADOS=null;
+let OBRA=null,OBRA_ABA='visao',OBRA_DADOS=null,ORC_VARIANTE_ID=null;
 const ABAS_OBRA=[['visao','Visão geral'],['solicitacao','Solicitação'],['orcamento','Orçamento'],
  ['contrato','Contrato','em breve'],['projetos','Projetos','em breve'],['fabricacao','Fabricação','em breve'],
  ['montagem','Montagem','em breve'],['arquivos','Arquivos'],['historico','Histórico']];
@@ -1471,9 +1471,24 @@ async function abaOrcamento(){
   const engenheiro=USER.perfil==='engenheiro'||USER.perfil==='desenvolvedor';
   const diretor=USER.perfil==='diretor'||USER.perfil==='desenvolvedor';
   let html='';
-  // Engenheiro elabora nos passos do motor; o resultado (variantes e
-  // revisões) vem depois, já preenchido pelo cálculo.
-  if(podeMotor())html+=await motorCardHTML(r);
+  let varianteSel=null;
+  if(podeMotor()){
+    if(!r.variantes.some(v=>v.id===ORC_VARIANTE_ID))ORC_VARIANTE_ID=r.variantes.length?r.variantes[0].id:null;
+    varianteSel=r.variantes.find(v=>v.id===ORC_VARIANTE_ID)||null;
+    html+=`<div class="card"><h2>Variantes desta solicitação</h2>
+    <p class="hint" style="margin:0 0 10px">Cada variante tem o seu orçamento. Abra uma variante para editar o orçamento dela; aprova-se uma e as demais ficam registradas.</p>
+    ${r.variantes.length?'<div class="variantes-grid">'+r.variantes.map(v=>{
+      const ult=v.revisoes[v.revisoes.length-1];
+      return `<div class="revisao"><b>${esc(v.nome)}</b> <span class="tag">${esc(ROT_VAR[v.status]||v.status)}</span>
+      <div class="hint" style="margin:4px 0">${ult?esc(ult.rotulo)+' · '+esc(ROT_REV[ult.status]||ult.status)+(ult.valor_centavos?' · '+brl(ult.valor_centavos):''):'sem revisão ainda'}</div>
+      <button type="button" class="btn sm ${v.id===ORC_VARIANTE_ID?'pri':''}" data-act="abrir-variante" data-id="${esc(v.id)}">${v.id===ORC_VARIANTE_ID?'Variante aberta abaixo':'Abrir variante'}</button></div>`}).join('')+'</div>'
+      :'<p class="hint"><b>Nenhuma variante ainda.</b> Crie a primeira (ex.: “Com baldrame”) para elaborar o orçamento dela.</p>'}
+    ${engenheiro&&temPerm('orcamento.elaborar')?`<div class="sol-row" style="margin-top:10px"><input type="text" id="variante-nome" placeholder="Nova variante, ex.: Sem baldrame" aria-label="Nome da nova variante">
+    <button type="button" class="btn sm" data-act="nova-variante">Criar variante</button></div>`:''}
+    </div>`;
+    if(varianteSel)html+=await motorCardHTML(r,varianteSel);
+    else html+='<div class="note">Crie uma variante acima para começar a elaborar o orçamento.</div>';
+  }
   html+=`<h2 style="margin:18px 0 4px">${podeMotor()?'Resultado: variantes e revisões':'Orçamento'}</h2>
   <p class="hint" style="margin:0 0 12px">${podeMotor()?'Valor, área e prazo nascem do cálculo (passo 5) e aparecem aqui preenchidos. Você confere, anexa o anteprojeto e publica a revisão para o diretor.':'Variantes lado a lado na mesma solicitação. A planilha com valor e o resumo são o que o diretor recebe.'}</p>`;
   if(!r.variantes.length)html+='<div class="note">Nenhuma variante ainda. '+(podeMotor()?'Crie uma variante pequena no fim desta tela para o cálculo ter onde pousar (ex.: “Com baldrame”), depois siga os passos acima.':'O engenheiro ainda não criou variantes.')+'</div>';
@@ -1536,7 +1551,7 @@ async function abaOrcamento(){
     }
     return corpo+'</div>';
   }).join('')+'</div>';
-  if(engenheiro&&temPerm('orcamento.elaborar'))html+=`<details class="motor-extra"><summary>Nova variante (opcional)</summary>
+  if(!podeMotor()&&engenheiro&&temPerm('orcamento.elaborar'))html+=`<details class="motor-extra"><summary>Nova variante (opcional)</summary>
     <p class="hint">Só quando o cliente quer comparar opções lado a lado (ex.: com/sem baldrame). Aprova-se uma; as demais ficam registradas.</p>
     <div class="sol-row"><input type="text" id="variante-nome" placeholder="Ex.: Sem baldrame" aria-label="Nome da variante">
     <button type="button" class="btn xs" data-act="nova-variante">Criar variante</button></div></details>`;
@@ -1548,7 +1563,7 @@ async function abaOrcamento(){
 // cálculo. Diretor/cliente/encarregado não veem este cartão nem a API.
 const podeMotor=()=>USER&&(USER.perfil==='engenheiro'||USER.perfil==='desenvolvedor')&&temPerm('orcamento.motor');
 const reaisParaCentavos=v=>{const n=parseNum(v);return n==null?0:Math.round(n*100)};
-async function motorCardHTML(orc){
+async function motorCardHTML(orc,varianteSel){
   if(!podeMotor())return '';
   let tabelas=[],quants=[],orcs=[],insumos=null,textos=null,histInsumos=[],histTextos=[],catalogo=[];
   try{
@@ -1582,19 +1597,25 @@ async function motorCardHTML(orc){
       <td class="tot ie-total">R$ 0,00</td>
       <td><label class="hint" style="display:flex;gap:4px;align-items:center"><input type="checkbox" class="ie-cadastrar"> adicionar ao cadastro</label>
       <button type="button" class="link" data-act="motor-item-remover">remover</button></td></tr>`;
+  // Um cálculo atual por variante; anteriores = histórico somente leitura.
+  const orcsVariante=orcs.filter(o=>!o.variante_id||!varianteSel||o.variante_id===varianteSel.id);
+  const calculoAtual=orcsVariante.find(o=>o.status==='rascunho')||orcsVariante[0]||null;
+  const historicoCalculos=orcsVariante.filter(o=>!calculoAtual||o.id!==calculoAtual.id);
   const pesoQuant=quants[0]&&quants[0].itens?(quants[0].itens.peso_total_t??quants[0].itens.pesoTotalT):null;
   const temQuant=quants.length>0;
   const temPrecos=!!ativa&&precos.some(p=>p.preco_padrao_centavos>0);
-  const temCalculo=orcs.length>0;
+  const temCalculo=!!calculoAtual;
   const tabelaFicticia=ativa&&/fict|exemplo|teste/i.test(ativa.nome||'');
   let rascunho=null;
-  for(const v of (orc&&orc.variantes)||[])for(const rev of v.revisoes||[])if(rev.status==='rascunho')rascunho={variante:v.nome,rotulo:rev.rotulo};
+  if(varianteSel)for(const rev of varianteSel.revisoes||[])if(rev.status==='rascunho')rascunho={id:rev.id,variante:varianteSel.nome,rotulo:rev.rotulo,numero:rev.numero};
+  const proximaRevNum=varianteSel&&varianteSel.revisoes.length?Math.max(...varianteSel.revisoes.map(r=>r.numero))+1:0;
+  const rotuloPublicar=rascunho?rascunho.rotulo:'Rev. '+String(proximaRevNum).padStart(2,'0');
   const passo=(n,titulo,ok,estado,corpo)=>`<section class="passo">
     <div class="passo-h"><span class="passo-num${ok?' ok':''}">${ok?'✓':n}</span><h3>${titulo}</h3><span class="st">${estado}</span></div>${corpo}</section>`;
   const numBR=v=>v==null||v===''?'':esc(String(v).replace('.',','));
   const reais=v=>v?esc(String(v/100).replace('.',',')):'';
-  let h=`<div class="card"><h2>Elaborar orçamento (só você vê)</h2>
-  <p class="hint" style="margin:0 0 12px">Siga os passos na ordem. Tabela, custos e memória ficam só com você; o diretor recebe só a planilha com valor e o resumo da revisão.</p>`;
+  let h=`<div class="card"><h2>Orçamento da variante “${esc(varianteSel?varianteSel.nome:'')}” (só você vê)</h2>
+  <p class="hint" style="margin:0 0 12px">Siga os passos na ordem. Tabela, custos e memória ficam só com você; o diretor recebe só a planilha com valor e o resumo da revisão publicada.</p>`;
 
   h+=passo(1,'Quantitativos do Revit',temQuant,temQuant?'pronto':'comece aqui',`
     <p class="hint" style="margin:0 0 10px">É o que volta do plugin depois do anteprojeto: áreas, peças e peso. Importe o arquivo JSON, cole o conteúdo, ou preencha as áreas à mão enquanto o plugin não devolve.</p>
@@ -1695,6 +1716,7 @@ async function motorCardHTML(orc){
       ${campoInsR('examesCentavosPessoa','Exames por pessoa',ins.examesCentavosPessoa)}
       ${campoInsR('cubCentavosM2','CUB do banheiro por m² (vazio = usar banheiro padrão)',ins.cubCentavosM2)}
       ${campoInsR('portaoCentavosM2','Portão por m² (vazio = usar porta da tabela)',ins.portaoCentavosM2)}
+      ${campoIns('pesoTelhaKgM2','Peso estimado da telha (kg/m²)',ins.pesoTelhaKgM2==null?8:ins.pesoTelhaKgM2)}
       <label class="mini">Responsável técnico (sai na planilha)<input type="text" id="ins-responsavelTecnico" value="${esc(ins.responsavelTecnico||'')}"></label>
       <label class="mini">CREA do responsável<input type="text" id="ins-creaResponsavel" value="${esc(ins.creaResponsavel||'')}"></label>
     </div>
@@ -1722,7 +1744,7 @@ async function motorCardHTML(orc){
     <div class="sol-row" style="margin-bottom:8px"><button type="button" class="btn sm" data-act="orcamentos-pagina">Abrir aba Orçamentos</button></div>
     <details class="motor-extra"><summary>▸ Conferir ou ajustar preços e insumos nesta obra</summary>${corpo2}</details>`);
 
-  h+=passo(3,'Distância, equipe e itens especiais',false,'desta obra',`
+  h+=passo(3,'Distância e equipe',false,'desta obra',`
     <p class="hint" style="margin:0 0 10px">O preço padrão já é Eunápolis com entrega local. Aqui entra só o <b>acréscimo</b> de ir mais longe — descontada a entrega local já embutida no preço, para não cobrar duas vezes. A memória fica só com você; na planilha o acréscimo vai embutido nos itens.</p>
     <div class="grid2">
       <label class="mini">Distância até a obra (km)<input type="text" inputmode="decimal" id="dist-km" value="${numBR(dadosObra.distanciaKm||'')}" placeholder="Ex.: 62"></label>
@@ -1742,13 +1764,7 @@ async function motorCardHTML(orc){
     <label class="check-row"><input type="checkbox" id="int-canteiro" checked><span>Canteiro de obras (água, energia, banheiro...)</span></label>
     <label class="check-row"><input type="checkbox" id="int-placa" checked><span>Placa de publicidade da Renovar na obra</span></label>
     ${portoesFicha.length?`<div class="note" style="margin:10px 0"><b>Portões da ficha (vão):</b> ${portoesFicha.map(p=>esc(p.qtd)+'× '+esc(p.lado)+' '+esc(p.largura||'?')+'×'+esc(p.altura||'?')+' m').join(' · ')}. Isso é só o vão do Lado a lado: a <b>execução</b> do portão é decisão sua aqui no orçamento e não entra automática. Para incluir, adicione como item especial abaixo ou informe os portões nos quantitativos (passo 1).</div>`:''}
-    <p class="hint" style="margin:10px 0 4px"><b>Itens especiais desta obra</b> (muro de arrimo, fundação em estaca, secador, obras civis, execução de portão): escolha um item do cadastro ou crie um novo na linha. Item novo pode entrar no cadastro para as próximas obras.</p>
-    <div style="overflow-x:auto"><table class="preco-tab" id="motor-itens-especiais">
-      <tr><th>Item especial</th><th>Qtd</th><th>Un</th><th>Preço R$</th><th>Total</th><th>Cadastro</th></tr>
-      <tbody id="motor-itens-corpo">${linhaEspecial()}</tbody>
-    </table></div>
-    <button type="button" class="btn sm" data-act="motor-item-adicionar" style="margin-top:8px">Adicionar linha de item especial</button>
-    <p class="hint">Item especial entra aqui na elaboração, não na solicitação. Quando entra, ele aparece na planilha e sai do “Não inclui” sozinho. Cadastro completo na página Orçamentos do menu.</p>
+    <p class="hint" style="margin:10px 0 4px"><b>Itens especiais</b> (muro de arrimo, estaca, secador, execução de portão) entram como linhas no fim da planilha do resultado (passo 5), escolhendo do cadastro ou criando item novo — tudo numa tabela só, tipo Excel.</p>
     <label class="mini">“Não inclui” extra (separado por vírgula, opcional)<input type="text" id="motor-nao-inclui" placeholder="Deixe vazio para gerar do escopo"></label>`);
 
   const falta=[];
@@ -1765,75 +1781,79 @@ async function motorCardHTML(orc){
     ${falta.length?`<p class="hint"><b>Para calcular falta:</b> ${esc(falta.join(' e '))}.</p>`:''}`);
 
   let corpo5='';
-  if(!temCalculo){
-    corpo5='<p class="hint" style="margin:0">Nenhum cálculo ainda. Depois de calcular, o resultado aparece aqui: total, planilha com valor para baixar e o botão para aplicar na revisão que o diretor vai ver.</p>';
+  if(!calculoAtual){
+    corpo5='<p class="hint" style="margin:0">Nenhum cálculo ainda nesta variante. Depois de calcular, a planilha pronta aparece aqui para conferir e editar antes de publicar.</p>';
   }else{
-    corpo5=orcs.slice(0,3).map(o=>{
-      const dist=o.distancia&&o.distancia.resultado?o.distancia.resultado:null;
-      const editavel=o.status==='rascunho';
-      const acrescimoTotal=dist?Number(dist.acrescimoCentavos||0):0;
-      const totalItens=(o.itens||[]).reduce((soma,i)=>soma+Number(i.total_centavos||0),0);
-      let distribuido=0;
-      const linhas=(o.itens||[]).map((i,idx)=>{
-        let acrescimo=i.acrescimo_entrega_montagem_centavos;
-        let precoBase=i.preco_base_unit_centavos;
-        if(acrescimo==null||precoBase==null){
-          // Cálculo antigo: separa a parcela de entrega/montagem na
-          // mesma proporção em que ela foi embutida, só para enxergar.
-          acrescimo=acrescimoTotal&&totalItens
-            ? (idx===(o.itens||[]).length-1?acrescimoTotal-distribuido:Math.round(acrescimoTotal*i.total_centavos/totalItens))
-            : 0;
-          distribuido+=acrescimo;
-          precoBase=i.quantidade>0?Math.round((i.total_centavos-acrescimo)/i.quantidade):i.preco_unit_centavos;
-        }
-        const dis=editavel?'':' disabled';
-        const unidades=[...new Set(['vb','un','m2','m3','m',i.unidade])];
-        return `<tr class="resultado-item" data-codigo="${esc(i.codigo||'')}" data-secao="${esc(i.secao||'')}">
-          <td><input type="text" class="res-descricao" value="${esc(i.descricao)}" aria-label="Descrição do item"${dis}>
-            ${i.memoria?'<div class="hint">'+esc(i.memoria)+'</div>':''}</td>
-          <td><input type="text" inputmode="decimal" class="res-qtd" value="${numBR(i.quantidade)}" aria-label="Quantidade"${dis}></td>
-          <td><select class="res-unidade" aria-label="Unidade"${dis}>${unidades.map(u=>`<option value="${esc(u)}"${u===i.unidade?' selected':''}>${esc(u)}</option>`).join('')}</select></td>
-          <td><input type="text" inputmode="decimal" class="res-preco" value="${reais(precoBase)}" aria-label="Preço padrão/base em reais"${dis}></td>
-          <td><input type="text" inputmode="decimal" class="res-acrescimo" value="${reais(acrescimo)}" aria-label="Acréscimo de entrega e montagem em reais"${dis}></td>
-          <td class="tot res-total">${brl(i.total_centavos)}</td>
-          <td>${editavel?'<button type="button" class="link" data-act="motor-resultado-remover">remover</button>':''}</td></tr>`;
-      }).join('');
-      return `<div class="revisao resultado-orcamento" data-orcamento="${esc(o.id)}"><b>Cálculo de ${esc(dataBR(o.criado_em))}</b> <span class="tag">${esc(o.status==='aplicado'?'já usado na revisão':'rascunho interno editável')}</span>
-      <div class="kv"><span>Total</span><span class="res-total-geral">${brl(o.total_centavos)}</span></div>
-      ${o.area_m2?`<div class="kv"><span>Área</span><span>${esc(String(o.area_m2).replace('.',','))} m²</span></div>`:''}
-      ${o.prazo_dias?`<div class="kv"><span>Prazo</span><span>${esc(o.prazo_dias)} dias</span></div>`:''}
-      ${o.tabela_nome?`<div class="kv"><span>Tabela de preços usada</span><span>${esc(o.tabela_nome)} · ${esc(o.tabela_regiao||'sem região')} · ${esc(o.tabela_ano)} · versão ${esc(o.tabela_versao)}</span></div>`:''}
-      ${o.textos_versao?`<div class="kv"><span>Textos da planilha</span><span>versão ${esc(o.textos_versao)}</span></div>`:''}
-      <p class="hint" style="margin:10px 0 4px"><b>Planilha pronta para conferir${editavel?' e editar':''} antes de imprimir.</b>
-      Preço padrão/base é o valor adotado da tabela ou do item; o acréscimo de entrega/montagem aparece separado só para você. Na planilha do cliente os dois vão somados no preço final, sem mostrar a memória.</p>
-      <div style="overflow-x:auto"><table class="preco-tab resultado-tab">
-        <tr><th>Item</th><th>Qtd</th><th>Un</th><th>Preço padrão/base R$</th><th>Acréscimo entrega/montagem R$</th><th>Total</th><th></th></tr>
-        <tbody class="res-corpo">${linhas}</tbody>
-        <tr><th colspan="5">Total do orçamento</th><th class="tot res-total-geral">${brl(o.total_centavos)}</th><th></th></tr>
-      </table></div>
-      ${editavel?`<div class="sol-row" style="margin-top:8px;align-items:end">
-          <label class="mini" style="flex:1">Adicionar item já cadastrado
-            <select class="res-catalogo" aria-label="Item especial cadastrado">
-              <option value="">Escolha no cadastro…</option>
-              ${catalogo.map(i=>`<option value="${esc(i.id)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_centavos)}" data-secao="${esc(i.secao||'')}">${esc(i.descricao)} · ${brl(i.preco_centavos)}/${esc(i.unidade)}</option>`).join('')}
-            </select></label>
-          <button type="button" class="btn sm" data-act="motor-resultado-adicionar">Adicionar item</button>
-          <button type="button" class="btn sm pri" data-act="motor-resultado-salvar" data-id="${esc(o.id)}">Salvar edições</button>
-        </div>
-        <p class="hint">Editar quantidade, preço ou acréscimo recalcula a linha e o total na hora. Salve as edições antes de baixar Excel/PDF ou usar o cálculo na revisão.</p>`
-        :'<p class="hint">Este cálculo já foi usado numa revisão, por isso está somente para consulta. Para mudar valores, recalcule no passo 4 e use o novo rascunho.</p>'}
-      ${dist&&dist.acrescimoCentavos?`<div class="hint">Distância (memória só sua): ${esc(dist.viagensCaminhao)} viagens de caminhão · transporte ${brl(dist.transporteCentavos)} · equipe ${brl(dist.equipeCentavos)}${dist.segurancaCentavos?' · segurança '+brl(dist.segurancaCentavos):''} · bruto ${brl(dist.brutoCentavos)} − entrega local já embutida ${brl(dist.jaInclusoCentavos)} = acréscimo embutido <b>${brl(dist.acrescimoCentavos)}</b></div>`:''}
-      ${(o.nao_inclui||[]).length?`<div class="hint">Não inclui: ${esc(o.nao_inclui.join(', '))}</div>`:''}
-      ${(o.avisos||[]).length?`<div class="hint"><b>Avisos:</b> ${esc(o.avisos.join(' '))}</div>`:''}
-      <div class="sol-row" style="margin-top:8px">
-        <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="xlsx">Planilha com valor (Excel)</button>
-        <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="pdf">Planilha com valor (PDF)</button>
-        <button type="button" class="btn sm pri" data-act="motor-aplicar" data-id="${esc(o.id)}">${rascunho?'Usar este cálculo na '+esc(rascunho.rotulo)+' ('+esc(rascunho.variante)+')':'Usar este cálculo na revisão em rascunho'}</button>
-      </div>
-      ${rascunho?'<p class="hint"><b>O que esse botão faz:</b> copia total, área, prazo e resumo deste cálculo para a '+esc(rascunho.rotulo)+' em rascunho, logo abaixo. Ele ainda <b>não publica para o diretor</b>: depois você confere a revisão, anexa o anteprojeto e toca em “Publicar '+esc(rascunho.rotulo)+'”.</p>'
-        :'<p class="hint"><b>Falta a revisão:</b> crie a variante/revisão no resultado abaixo para o cálculo ter onde pousar.</p>'}
-      </div>`;
+    const o=calculoAtual;
+    const dist=o.distancia&&o.distancia.resultado?o.distancia.resultado:null;
+    const editavel=o.status==='rascunho';
+    const linhas=(o.itens||[]).map(i=>{
+      const precoBase=i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos;
+      const unitT=i.acrescimo_transporte_unit_centavos||0;
+      const unitM=i.acrescimo_montagem_unit_centavos||0;
+      const dis=editavel?'':' disabled';
+      const unidades=[...new Set(['vb','un','m2','m3','m',i.unidade])];
+      return `<tr class="resultado-item" data-codigo="${esc(i.codigo||'')}" data-secao="${esc(i.secao||'')}">
+        <td><input type="text" class="res-descricao" value="${esc(i.descricao)}" aria-label="Descrição do item"${dis}>
+          ${i.ajuste_manual?'<div class="hint">ajustado por você</div>':''}
+          ${i.memoria?'<div class="hint">'+esc(i.memoria)+'</div>':''}</td>
+        <td><input type="text" inputmode="decimal" class="res-qtd" value="${numBR(i.quantidade)}" aria-label="Quantidade"${dis}></td>
+        <td><select class="res-unidade" aria-label="Unidade"${dis}>${unidades.map(u=>`<option value="${esc(u)}"${u===i.unidade?' selected':''}>${esc(u)}</option>`).join('')}</select></td>
+        <td><input type="text" inputmode="decimal" class="res-preco" value="${reais(precoBase)}" aria-label="Preço base unitário em reais"${dis}></td>
+        <td><input type="text" inputmode="decimal" class="res-transporte" value="${reais(unitT)}" aria-label="Acréscimo de transporte unitário em reais"${dis}></td>
+        <td><input type="text" inputmode="decimal" class="res-montagem" value="${reais(unitM)}" aria-label="Acréscimo de montagem unitário em reais"${dis}></td>
+        <td class="tot res-final">${brl(i.preco_unit_centavos)}</td>
+        <td class="tot res-total">${brl(i.total_centavos)}</td>
+        <td>${editavel?'<button type="button" class="link" data-act="motor-resultado-remover">remover</button>':''}</td></tr>`;
     }).join('');
+    corpo5=`<div class="revisao resultado-orcamento" data-orcamento="${esc(o.id)}">
+    <b>Cálculo atual da variante “${esc(varianteSel?varianteSel.nome:'')}” · ${esc(dataBR(o.criado_em))}</b>
+    <span class="tag">${esc(editavel?'rascunho interno editável':'já publicado/usado — somente consulta')}</span>
+    <div class="kv"><span>Total</span><span class="res-total-geral">${brl(o.total_centavos)}</span></div>
+    ${o.area_m2?`<div class="kv"><span>Área</span><span>${esc(String(o.area_m2).replace('.',','))} m²</span></div>`:''}
+    ${o.prazo_dias?`<div class="kv"><span>Prazo</span><span>${esc(o.prazo_dias)} dias</span></div>`:''}
+    ${o.tabela_nome?`<div class="kv"><span>Tabela de preços usada</span><span>${esc(o.tabela_nome)} · ${esc(o.tabela_regiao||'sem região')} · ${esc(o.tabela_ano)} · versão ${esc(o.tabela_versao)}</span></div>`:''}
+    <p class="hint" style="margin:10px 0 4px"><b>Planilha única, tipo Excel.</b> Acréscimos de transporte e montagem são <b>unitários</b>, rateados só nos itens de estrutura/montagem. Na planilha do cliente vai só o preço final unitário, sem esta memória.</p>
+    <div style="overflow-x:auto"><table class="preco-tab resultado-tab">
+      <tr><th>Item</th><th>Qtd</th><th>Un</th><th>Preço base unit. R$</th><th>+ Transporte unit. R$</th><th>+ Montagem unit. R$</th><th>Preço final unit.</th><th>Total</th><th></th></tr>
+      <tbody class="res-corpo">${linhas}</tbody>
+      <tr><th colspan="7">Total do orçamento</th><th class="tot res-total-geral">${brl(o.total_centavos)}</th><th></th></tr>
+    </table></div>
+    ${editavel?`<div class="sol-row" style="margin-top:8px;align-items:end">
+        <label class="mini" style="flex:1">+ Item do cadastro (item especial)
+          <select class="res-catalogo" aria-label="Item especial cadastrado">
+            <option value="">Escolha no cadastro…</option>
+            ${catalogo.map(i=>`<option value="${esc(i.id)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_centavos)}" data-secao="${esc(i.secao||'')}">${esc(i.descricao)} · ${brl(i.preco_centavos)}/${esc(i.unidade)}</option>`).join('')}
+          </select></label>
+        <button type="button" class="btn sm" data-act="motor-resultado-adicionar">Adicionar item do cadastro</button>
+        <button type="button" class="btn sm" data-act="motor-resultado-novo">+ Item novo</button>
+        <button type="button" class="btn sm pri" data-act="motor-resultado-salvar" data-id="${esc(o.id)}">Salvar edições</button>
+      </div>
+      <p class="hint">Item especial e item novo entram como últimas linhas desta tabela. Editar recalcula na hora; salve antes de baixar ou publicar.</p>`
+      :'<p class="hint">Cálculo já usado numa revisão: somente consulta. Recalcule no passo 4 para gerar um rascunho editável novo.</p>'}
+    ${dist&&dist.acrescimoCentavos?`<div class="hint">Transporte/montagem (memória só sua): ${esc(dist.viagensCaminhao)} viagens · transporte ${brl(dist.transporteCentavos)} · equipe ${brl(dist.equipeCentavos)}${dist.segurancaCentavos?' · segurança '+brl(dist.segurancaCentavos):''} · bruto ${brl(dist.brutoCentavos)} − entrega local já embutida ${brl(dist.jaInclusoCentavos)} = acréscimo <b>${brl(dist.acrescimoCentavos)}</b>${dist.pesoTelhaEstimadoT?' · telha estimada '+esc(String(dist.pesoTelhaEstimadoT).replace('.',','))+' t':''}</div>`:''}
+    ${(o.nao_inclui||[]).length?`<div class="hint">Não inclui: ${esc(o.nao_inclui.join(', '))}</div>`:''}
+    ${(o.avisos||[]).length?`<div class="hint"><b>Avisos:</b> ${esc(o.avisos.join(' '))}</div>`:''}
+    <details class="motor-extra"><summary>Memorial de cálculo (só você vê)</summary>
+      <div class="sol-row" style="margin:8px 0">
+        <button type="button" class="btn sm" data-act="motor-memorial" data-id="${esc(o.id)}">Mostrar memorial</button>
+        <button type="button" class="btn sm" data-act="motor-memorial-baixar" data-id="${esc(o.id)}">Baixar memorial (.txt)</button>
+      </div>
+      <pre class="memorial" id="memorial-${esc(o.id)}" style="white-space:pre-wrap;font-size:13px;margin:0">Toque em “Mostrar memorial” para ver premissas, quantidades, preços, rateio e total, conta aberta.</pre>
+    </details>
+    <div class="note" style="margin:10px 0"><b>Prévia do que o diretor vê ao publicar:</b>
+      variante “${esc(varianteSel?varianteSel.nome:'')}”, ${esc(rotuloPublicar)}, total <b>${brl(o.total_centavos)}</b>${o.area_m2?', '+esc(String(o.area_m2).replace('.',','))+' m²':''}${o.prazo_dias?', prazo '+esc(o.prazo_dias)+' dias':''}, resumo por seção e planilha com valor. Tabela, custos, rateio e memorial <b>não</b> vão. O anteprojeto pode ser anexado depois.</div>
+    <div class="sol-row" style="margin-top:8px">
+      <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="xlsx">Planilha com valor (Excel)</button>
+      <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="pdf">Planilha com valor (PDF)</button>
+      ${editavel?`<button type="button" class="btn sm pri" data-act="motor-publicar" data-id="${esc(o.id)}">Publicar como ${esc(rotuloPublicar)} para o diretor</button>`:''}
+    </div>
+    </div>
+    ${historicoCalculos.length?`<details class="motor-extra"><summary>Cálculos anteriores desta variante (${historicoCalculos.length}) — histórico, somente consulta</summary>
+      ${historicoCalculos.map(hc=>`<div class="kv"><span>${esc(dataBR(hc.criado_em))} · ${brl(hc.total_centavos)}${hc.tabela_nome?' · '+esc(hc.tabela_nome)+' v'+esc(hc.tabela_versao):''} · ${esc(hc.status)}</span>
+      <span><button type="button" class="btn xs" data-act="motor-restaurar-calculo" data-id="${esc(hc.id)}">Restaurar como atual</button></span></div>`).join('')}
+      <p class="hint">Restaurar cria uma cópia nova como cálculo atual; nada do histórico é apagado ou editado.</p>
+    </details>`:''}`;
   }
   h+=passo(5,'Resultado e planilha',temCalculo,temCalculo?'pronto':'aguardando cálculo',corpo5);
   return h+'</div>';
@@ -1958,11 +1978,11 @@ app.addEventListener('click',async e=>{
       const input=document.getElementById('motor-quant-arquivo');
       if(!input||!input.files[0]){toast('Escolha o arquivo JSON de quantitativos do Revit.');return}
       let q=null;try{q=JSON.parse(await input.files[0].text())}catch(e){toast('Esse arquivo não é um JSON válido de quantitativos.');return}
-      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'revit',quantitativos:q});
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'revit',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
       toast('Quantitativos importados do arquivo.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
     else if(act==='motor-importar-quant'){
       let q=null;try{q=JSON.parse(val('motor-quant-json'))}catch(e){toast('JSON inválido. Cole o JSON de quantitativos do plugin.');return}
-      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'revit',quantitativos:q});
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'revit',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
       toast('Quantitativos importados.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
     else if(act==='motor-quant-manual'){
       const espCm=parseNum(val('motor-piso-esp'));
@@ -1979,7 +1999,7 @@ app.addEventListener('click',async e=>{
         portoes:parseNum(val('motor-portao-qtd'))||parseNum(val('motor-portao-area'))
           ?[{descricao:'Portão (execução)',quantidade:parseNum(val('motor-portao-qtd'))||1,area_m2:parseNum(val('motor-portao-area'))}]:[],
         pecas:[],itens:[]};
-      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'manual',quantitativos:q});
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'manual',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
       toast('Quantitativo manual salvo.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
     else if(act==='motor-item-adicionar'){
       const corpo=document.getElementById('motor-itens-corpo');
@@ -2011,6 +2031,7 @@ app.addEventListener('click',async e=>{
           quantidade:qtd,preco:preco,catalogo_id:catalogoId,
           adicionar_ao_catalogo:!!linha.querySelector('.ie-cadastrar').checked});}
       const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/calcular',{
+        variante_id:ORC_VARIANTE_ID||undefined,
         tabela_id:ativa&&ativa.id,quantitativo_id:quants[0]&&quants[0].id,
         prazo_dias:parseNum(val('motor-prazo')),pagamento:val('motor-pagamento'),
         validade_dias:parseNum(val('motor-validade'))||15,itens_manuais:manuais,
@@ -2034,13 +2055,30 @@ app.addEventListener('click',async e=>{
       tr.innerHTML=`<td><input type="text" class="res-descricao" value="${esc(opt.dataset.descricao||'')}" aria-label="Descrição do item"></td>
         <td><input type="text" inputmode="decimal" class="res-qtd" value="1" aria-label="Quantidade"></td>
         <td><select class="res-unidade" aria-label="Unidade">${['vb','un','m2','m3','m'].map(u=>`<option value="${u}"${u===opt.dataset.unidade?' selected':''}>${u}</option>`).join('')}</select></td>
-        <td><input type="text" inputmode="decimal" class="res-preco" value="${preco?String(preco/100).replace('.',','):''}" aria-label="Preço padrão/base em reais"></td>
-        <td><input type="text" inputmode="decimal" class="res-acrescimo" value="" aria-label="Acréscimo de entrega e montagem em reais"></td>
+        <td><input type="text" inputmode="decimal" class="res-preco" value="${preco?String(preco/100).replace('.',','):''}" aria-label="Preço base unitário em reais"></td>
+        <td><input type="text" inputmode="decimal" class="res-transporte" value="" aria-label="Acréscimo de transporte unitário em reais"></td>
+        <td><input type="text" inputmode="decimal" class="res-montagem" value="" aria-label="Acréscimo de montagem unitário em reais"></td>
+        <td class="tot res-final">${brl(preco)}</td>
         <td class="tot res-total">${brl(preco)}</td>
         <td><button type="button" class="link" data-act="motor-resultado-remover">remover</button></td>`;
       caixa.querySelector('.res-corpo').appendChild(tr);sel.value='';
       tr.querySelector('.res-qtd').dispatchEvent(new Event('input',{bubbles:true}));
       toast('Item do cadastro adicionado. Confira e salve as edições.')}
+    else if(act==='motor-resultado-novo'){
+      const caixa=a.closest('.resultado-orcamento');
+      const tr=document.createElement('tr');tr.className='resultado-item';
+      tr.dataset.codigo='manual-'+Date.now();tr.dataset.secao='SERVIÇOS ADICIONAIS/OBRAS CIVIS';
+      tr.innerHTML=`<td><input type="text" class="res-descricao" value="" placeholder="Descrição do item novo" aria-label="Descrição do item novo"><label class="hint" style="display:flex;gap:4px;align-items:center"><input type="checkbox" class="res-cadastrar"> adicionar ao cadastro</label></td>
+        <td><input type="text" inputmode="decimal" class="res-qtd" value="1" aria-label="Quantidade"></td>
+        <td><select class="res-unidade" aria-label="Unidade">${['vb','un','m2','m3','m'].map(u=>`<option value="${u}">${u}</option>`).join('')}</select></td>
+        <td><input type="text" inputmode="decimal" class="res-preco" value="" aria-label="Preço base unitário em reais"></td>
+        <td><input type="text" inputmode="decimal" class="res-transporte" value="" aria-label="Acréscimo de transporte unitário em reais"></td>
+        <td><input type="text" inputmode="decimal" class="res-montagem" value="" aria-label="Acréscimo de montagem unitário em reais"></td>
+        <td class="tot res-final">R$ 0,00</td><td class="tot res-total">R$ 0,00</td>
+        <td><button type="button" class="link" data-act="motor-resultado-remover">remover</button></td>`;
+      caixa.querySelector('.res-corpo').appendChild(tr);
+      tr.querySelector('.res-descricao').focus();
+      toast('Item novo adicionado no fim da planilha. Preencha e salve as edições.')}
     else if(act==='motor-resultado-remover'){
       const caixa=a.closest('.resultado-orcamento');const linha=a.closest('.resultado-item');
       if(caixa.querySelectorAll('.resultado-item').length<=1){toast('O orçamento precisa de ao menos um item.');return}
@@ -2055,16 +2093,34 @@ app.addEventListener('click',async e=>{
         itens.push({codigo:linha.dataset.codigo||'',secao:linha.dataset.secao||'',descricao,quantidade,
           unidade:linha.querySelector('.res-unidade').value,
           preco_base_unit_centavos:reaisParaCentavos(linha.querySelector('.res-preco').value),
-          acrescimo_entrega_montagem_centavos:reaisParaCentavos(linha.querySelector('.res-acrescimo').value)});}
+          acrescimo_transporte_unit_centavos:reaisParaCentavos(linha.querySelector('.res-transporte').value),
+          acrescimo_montagem_unit_centavos:reaisParaCentavos(linha.querySelector('.res-montagem').value),
+          ajuste_manual:true,
+          adicionar_ao_catalogo:!!(linha.querySelector('.res-cadastrar')||{}).checked});}
       const r=await api('PUT','/api/v1/motor/orcamentos/'+a.dataset.id+'/itens',{itens});
       toast('Edições salvas. Novo total: '+brl(r.total_centavos)+'.');recarregarObra()}
-    else if(act==='motor-aplicar'){
+    else if(act==='motor-publicar'){
       const orc=await api('GET','/api/v1/obras/'+OBRA+'/orcamento');
-      let rascunho=null;
-      for(const v of orc.variantes||[])for(const rev of v.revisoes||[])if(rev.status==='rascunho')rascunho=rev;
-      if(!rascunho){toast('Crie uma variante e a Rev. em rascunho antes de aplicar.');return}
-      const r=await api('POST','/api/v1/motor/orcamentos/'+a.dataset.id+'/aplicar-revisao',{revisao_id:rascunho.id});
-      toast('Cálculo usado na '+r.rotulo+': '+brl(r.total_centavos)+'. Confira abaixo e publique para o diretor quando estiver pronto.');recarregarObra()}
+      const variante=(orc.variantes||[]).find(v=>v.id===ORC_VARIANTE_ID)||(orc.variantes||[])[0];
+      if(!variante){toast('Crie uma variante antes de publicar.');return}
+      let rascunho=(variante.revisoes||[]).find(rev=>rev.status==='rascunho');
+      if(!rascunho){
+        const nova=await api('POST','/api/v1/orcamento/variantes/'+variante.id+'/revisoes',{});
+        rascunho={id:nova.id,rotulo:nova.rotulo};}
+      const aplicado=await api('POST','/api/v1/motor/orcamentos/'+a.dataset.id+'/aplicar-revisao',{revisao_id:rascunho.id});
+      ask('Publicar a '+aplicado.rotulo+' da variante "'+variante.nome+'" para o diretor, no valor de '+brl(aplicado.total_centavos)+'? O anteprojeto pode ser anexado depois.','Publicar',async()=>{
+        const r=await api('POST','/api/v1/orcamento/revisoes/'+rascunho.id+'/publicar',{});
+        toast(r.rotulo+' publicada para o diretor e congelada. Anteprojeto pode ser anexado depois.');recarregarObra()})}
+    else if(act==='motor-restaurar-calculo'){
+      ask('Restaurar este cálculo como atual? Cria uma cópia editável nova; o histórico continua guardado, somente consulta.','Restaurar',async()=>{
+        await api('POST','/api/v1/motor/orcamentos/'+a.dataset.id+'/restaurar',{});
+        toast('Cálculo restaurado como atual.');recarregarObra()})}
+    else if(act==='motor-memorial'){
+      const r=await api('GET','/api/v1/motor/orcamentos/'+a.dataset.id+'/memorial');
+      const alvo=document.getElementById('memorial-'+a.dataset.id);
+      if(alvo)alvo.textContent=r.memorial}
+    else if(act==='motor-memorial-baixar'){
+      await baixarMotor('/api/v1/motor/orcamentos/'+a.dataset.id+'/memorial.txt','memorial-calculo.txt')}
 
         else if(act==='motor-tabela-consultar'||act==='motor-tabela-comparar'){
       const caixa=document.getElementById('motor-tabela-consulta');
@@ -2099,7 +2155,7 @@ app.addEventListener('click',async e=>{
         const r=await api('POST','/api/v1/motor/textos/'+a.dataset.id+'/restaurar',{});
         toast('Textos agora na versão '+r.versao+', com o conteúdo da versão '+r.versao_origem+'.');recarregarObra()})}
     else if(act==='motor-salvar-insumos'){
-      const campos=['capacidadeCaminhaoT','aproveitamentoCargaPct','motoristaPorViagemCentavos','dieselCentavosLitro','consumoIdaCarregadoKmL','consumoVoltaVazioKmL','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','refeicoesPorDia','hospedagemCentavosPessoaNoite','carroConsumoKmL','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa','cubCentavosM2','portaoCentavosM2'];
+      const campos=['capacidadeCaminhaoT','aproveitamentoCargaPct','motoristaPorViagemCentavos','dieselCentavosLitro','consumoIdaCarregadoKmL','consumoVoltaVazioKmL','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','refeicoesPorDia','hospedagemCentavosPessoaNoite','carroConsumoKmL','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa','cubCentavosM2','portaoCentavosM2','pesoTelhaKgM2'];
       const dinheiro=['motoristaPorViagemCentavos','dieselCentavosLitro','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','hospedagemCentavosPessoaNoite','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa','cubCentavosM2','portaoCentavosM2'];
       const insumos={};for(const c of campos){const v=parseNum(val('ins-'+c));insumos[c]=v==null?null:(dinheiro.includes(c)?Math.round(v*100):v)}
       insumos.responsavelTecnico=val('ins-responsavelTecnico');insumos.creaResponsavel=val('ins-creaResponsavel');
@@ -2149,9 +2205,11 @@ app.addEventListener('click',async e=>{
         <div class="kv"><span>Bruto − entrega local já embutida</span><span>${brl(d.brutoCentavos)} − ${brl(d.jaInclusoCentavos)}</span></div>
         <div class="kv"><span><b>Acréscimo de distância</b></span><span><b>${brl(d.acrescimoCentavos)}</b></span></div>
         ${(d.avisos||[]).length?`<div class="hint"><b>Avisos:</b> ${esc(d.avisos.join(' '))}</div>`:''}</div>`}
+    else if(act==='abrir-variante'){ORC_VARIANTE_ID=a.dataset.id;recarregarObra()}
     else if(act==='nova-variante'){
       const nome=val('variante-nome');if(!nome){toast('Dê um nome à variante.');return}
-      await api('POST','/api/v1/obras/'+OBRA+'/orcamento/variantes',{nome});toast('Variante criada.');recarregarObra()}
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/orcamento/variantes',{nome});
+      ORC_VARIANTE_ID=r.id||ORC_VARIANTE_ID;toast('Variante criada e aberta.');recarregarObra()}
     else if(act==='nova-revisao'){
       const r=await api('POST','/api/v1/orcamento/variantes/'+a.dataset.id+'/revisoes',{});
       toast(r.rotulo+' criada em rascunho.');recarregarObra()}
@@ -2230,14 +2288,17 @@ document.addEventListener('change',e=>{
   linha.querySelector('.ie-preco').value=preco?String(preco/100).replace('.',','):'';
   linha.querySelector('.ie-preco').dispatchEvent(new Event('input',{bubbles:true}));});
 document.addEventListener('input',e=>{
-  const campoRes=e.target.closest&&e.target.closest('.res-qtd,.res-preco,.res-acrescimo');
+  const campoRes=e.target.closest&&e.target.closest('.res-qtd,.res-preco,.res-transporte,.res-montagem');
   if(campoRes){
     const caixa=campoRes.closest('.resultado-orcamento');let total=0;
     for(const linha of caixa.querySelectorAll('.resultado-item')){
       const qtd=parseNum(linha.querySelector('.res-qtd').value)||0;
       const preco=parseNum(linha.querySelector('.res-preco').value)||0;
-      const acrescimo=parseNum(linha.querySelector('.res-acrescimo').value)||0;
-      const totalLinha=Math.round(qtd*preco*100)+Math.round(acrescimo*100);
+      const unitT=parseNum(linha.querySelector('.res-transporte').value)||0;
+      const unitM=parseNum(linha.querySelector('.res-montagem').value)||0;
+      const finalUnit=Math.round((preco+unitT+unitM)*100);
+      const totalLinha=Math.round(qtd*finalUnit);
+      const elFinal=linha.querySelector('.res-final');if(elFinal)elFinal.textContent=brl(finalUnit);
       linha.querySelector('.res-total').textContent=brl(totalLinha);total+=totalLinha;}
     caixa.querySelectorAll('.res-total-geral').forEach(el=>el.textContent=brl(total));
     return}
@@ -2329,6 +2390,7 @@ async function mostrarOrcamentos(){
     ${campoInsR('examesCentavosPessoa','Exames por pessoa',ins.examesCentavosPessoa)}
     ${campoInsR('cubCentavosM2','CUB do banheiro por m² (vazio = banheiro padrão)',ins.cubCentavosM2)}
     ${campoInsR('portaoCentavosM2','Portão por m² (vazio = porta da tabela)',ins.portaoCentavosM2)}
+    ${campoIns('pesoTelhaKgM2','Peso estimado da telha (kg/m²)',ins.pesoTelhaKgM2==null?8:ins.pesoTelhaKgM2)}
     <label class="mini">Responsável técnico (sai na planilha)<input type="text" id="ins-responsavelTecnico" value="${esc(ins.responsavelTecnico||'')}"></label>
     <label class="mini">CREA do responsável<input type="text" id="ins-creaResponsavel" value="${esc(ins.creaResponsavel||'')}"></label>
   </div>

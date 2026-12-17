@@ -296,8 +296,15 @@ orcamento.post('/orcamento/revisoes/:id/publicar', exigirPermissao('orcamento.el
   if (!revisao.valor_centavos || !revisao.resumo.trim()) {
     return c.json({ erro: 'complete valor, área, prazo e resumo antes de publicar' }, 422);
   }
-  if (!revisao.planilha_arquivo_id || !revisao.anteprojeto_arquivo_id) {
-    return c.json({ erro: 'suba a planilha (privada, só sua) e o anteprojeto antes de publicar' }, 422);
+  // Decisão de Theophanes (16/12/2026): pode publicar valor/resumo e
+  // anexar o anteprojeto depois. Planilha do motor aplicada também vale.
+  if (!revisao.planilha_arquivo_id) {
+    const doMotor = await c.env.DB.prepare(
+      "SELECT id FROM motor_orcamentos WHERE revisao_id = ? AND status = 'aplicado' LIMIT 1",
+    ).bind(revisao.id).first().catch(() => null);
+    if (!doMotor) {
+      return c.json({ erro: 'aplique o cálculo do motor ou suba a planilha antes de publicar (o anteprojeto pode ser anexado depois)' }, 422);
+    }
   }
   const { variante, ficha } = await contextoRevisao(c.env, revisao);
   const agora = new Date().toISOString();
