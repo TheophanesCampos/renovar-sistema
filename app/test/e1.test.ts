@@ -1,5 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { podeAcessarArquivo } from '../src/arquivos';
 import { sha256hex } from '../src/autenticacao';
@@ -11,6 +10,7 @@ import { resolverPermissoes } from '../src/permissoes';
 import { gerarResumoPdf, LOGO_RENOVAR_SVG } from '../src/resumo-pdf';
 import { apoiosBaldrameNave, alturaBaldrame, espessuraPiso, resumoDaFicha, svgPlanta, svgPortico } from '../public/previa/desenho.js';
 import type { Env } from '../src/types';
+import { criarBancoDeTeste } from './helpers/d1-mock';
 
 // E1 (issue #2): link do cliente com sugestão revisável, arquivos por pasta
 // com permissão e orçamento com variantes/revisões/aprovação/aceite/desconto.
@@ -269,63 +269,8 @@ describe('regras puras da E1', () => {
 });
 
 // ---------- D1 simulado sobre SQLite, com as migrações de verdade ----------
-class Preparado {
-  constructor(private db: DatabaseSync, private sql: string, private params: unknown[] = []) {}
-  bind(...params: unknown[]): Preparado {
-    return new Preparado(this.db, this.sql, params);
-  }
-  async first<T>(): Promise<T | null> {
-    const linha = this.db.prepare(this.sql).get(...(this.params as never[]));
-    return (linha as T) ?? null;
-  }
-  async all<T>(): Promise<{ results: T[] }> {
-    return { results: this.db.prepare(this.sql).all(...(this.params as never[])) as T[] };
-  }
-  async run(): Promise<{ meta: { changes: number; last_row_id: number } }> {
-    const r = this.db.prepare(this.sql).run(...(this.params as never[]));
-    const id = this.db.prepare('SELECT last_insert_rowid() AS id').get() as { id: number };
-    return { meta: { changes: Number(r.changes), last_row_id: Number(id.id) } };
-  }
-}
-
-function bancoDeTeste(): { env: Env; db: DatabaseSync } {
-  const db = new DatabaseSync(':memory:');
-  for (const arquivo of readdirSync('migrations').sort()) {
-    db.exec(readFileSync(`migrations/${arquivo}`, 'utf8'));
-  }
-  db.exec(`
-    INSERT INTO usuarios (email, nome, perfil, ativo, telefone, administrador, eh_teste) VALUES
-      ('dev@exemplo.com', 'Dev (teste)', 'desenvolvedor', 1, '73999990000', 1, 1),
-      ('diretor@exemplo.com', 'Diretor (teste)', 'diretor', 1, '73999990001', 1, 1),
-      ('engenheiro@exemplo.com', 'Engenheiro (teste)', 'engenheiro', 1, '73999990002', 0, 1),
-      ('encarregado@exemplo.com', 'Encarregado (teste)', 'encarregado', 1, '73999990003', 0, 1);
-  `);
-  const d1 = {
-    prepare: (sql: string) => new Preparado(db, sql),
-    batch: async (preparados: Preparado[]) => {
-      const saida = [];
-      for (const p of preparados) saida.push(await p.run());
-      return saida;
-    },
-  };
-  const env = {
-    DB: d1,
-    ASSETS: { fetch: async () => new Response('asset') },
-    ACCESS_TEAM_DOMAIN: 'teste.cloudflareaccess.com',
-    ACCESS_AUD: 'teste',
-    GOOGLE_CLIENT_ID: 'teste',
-    GOOGLE_REDIRECT_URI: 'http://localhost/api/drive/callback',
-    GOOGLE_CLIENT_SECRET: 'teste',
-    ENC_KEY: btoa('01234567890123456789012345678901'),
-    DEV_EMAIL: 'dev@exemplo.com',
-    AMBIENTE_TESTE: '1',
-    ARQUIVOS_SIMULADOS: '1',
-  } as unknown as Env;
-  return { env, db };
-}
-
 describe('E1 de ponta a ponta (Worker + migrações reais)', () => {
-  const { env, db } = bancoDeTeste();
+  const { env, db } = criarBancoDeTeste();
   let fichaId = '';
   let solicitacaoId = '';
   let tokenCliente = '';

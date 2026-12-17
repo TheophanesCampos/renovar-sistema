@@ -1,0 +1,7 @@
+# Backups gerados antes do deploy (app/scripts/deploy.sh)
+backup-pre-deploy/
+
+# Arquivos temporários e de sistema
+.DS_Store
+*.log
+*.bak

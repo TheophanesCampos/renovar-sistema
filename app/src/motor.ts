@@ -70,16 +70,17 @@ motor.post('/motor/tabelas', async (c) => {
   }
   const id = crypto.randomUUID();
   const agora = new Date().toISOString();
-  await c.env.DB.prepare(
-    'INSERT INTO motor_tabelas_preco (id, nome, regiao, ano, versao, status, criado_por, criado_em) VALUES (?, ?, ?, ?, 1, ?, ?, ?)',
-  ).bind(id, nome, regiao, ano, 'ativa', u.email, agora).run();
-  for (const modelo of MODELO_PRECOS) {
-    await c.env.DB.prepare(
+  await executarLote(c.env, [
+    c.env.DB.prepare("UPDATE motor_tabelas_preco SET status = 'arquivada' WHERE status = 'ativa'"),
+    c.env.DB.prepare(
+      'INSERT INTO motor_tabelas_preco (id, nome, regiao, ano, versao, status, criado_por, criado_em) VALUES (?, ?, ?, ?, 1, ?, ?, ?)',
+    ).bind(id, nome, regiao, ano, 'ativa', u.email, agora),
+    ...MODELO_PRECOS.map((modelo) => c.env.DB.prepare(
       `INSERT INTO motor_precos (id, tabela_id, codigo, descricao, secao, unidade,
          preco_min_centavos, preco_max_centavos, preco_padrao_centavos, ordem)
        VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?)`,
-    ).bind(crypto.randomUUID(), id, modelo.codigo, modelo.descricao, modelo.secao, modelo.unidade, modelo.ordem).run();
-  }
+    ).bind(crypto.randomUUID(), id, modelo.codigo, modelo.descricao, modelo.secao, modelo.unidade, modelo.ordem)),
+  ]);
   await registrarAuditoria(c.env.DB, u, 'motor.tabela_criada', 'motor_tabela', id, { nome, regiao, ano });
   return c.json({ id, nome, regiao, ano, versao: 1, precos: await precosDaTabela(c.env, id) }, 201);
 });
@@ -101,22 +102,23 @@ motor.post('/motor/tabelas/:id/restaurar', async (c) => {
   if (origem.status === 'ativa') return c.json({ erro: 'esta já é a tabela padrão atual' }, 409);
   const maior = await c.env.DB.prepare(
     'SELECT MAX(versao) AS versao FROM motor_tabelas_preco WHERE nome = ? AND regiao = ? AND ano = ?',
-  ).bind(origem.nome, origem.regiao, origem.ano).first<{ versao: number }>();
+  ).bind(origem.nome, origem.regiao, origem.ano).first<{ versao: number | null }>();
   const versao = (maior?.versao ?? origem.versao) + 1;
   const id = crypto.randomUUID();
   const agora = new Date().toISOString();
-  await c.env.DB.prepare("UPDATE motor_tabelas_preco SET status = 'arquivada' WHERE status = 'ativa'").run();
-  await c.env.DB.prepare(
-    'INSERT INTO motor_tabelas_preco (id, nome, regiao, ano, versao, status, criado_por, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-  ).bind(id, origem.nome, origem.regiao, origem.ano, versao, 'ativa', u.email, agora).run();
-  for (const preco of await precosDaTabela(c.env, origem.id)) {
-    await c.env.DB.prepare(
+  const precosOrigem = await precosDaTabela(c.env, origem.id);
+  await executarLote(c.env, [
+    c.env.DB.prepare("UPDATE motor_tabelas_preco SET status = 'arquivada' WHERE status = 'ativa'"),
+    c.env.DB.prepare(
+      'INSERT INTO motor_tabelas_preco (id, nome, regiao, ano, versao, status, criado_por, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).bind(id, origem.nome, origem.regiao, origem.ano, versao, 'ativa', u.email, agora),
+    ...precosOrigem.map((preco) => c.env.DB.prepare(
       `INSERT INTO motor_precos (id, tabela_id, codigo, descricao, secao, unidade,
          preco_min_centavos, preco_max_centavos, preco_padrao_centavos, ordem)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(crypto.randomUUID(), id, preco.codigo, preco.descricao, preco.secao, preco.unidade,
-      preco.preco_min_centavos, preco.preco_max_centavos, preco.preco_padrao_centavos, preco.ordem).run();
-  }
+      preco.preco_min_centavos, preco.preco_max_centavos, preco.preco_padrao_centavos, preco.ordem)),
+  ]);
   await registrarAuditoria(c.env.DB, u, 'motor.tabela_restaurada', 'motor_tabela', id,
     { de: origem.id, versao_origem: origem.versao, versao });
   return c.json({ id, versao, restaurada_de: origem.id, versao_origem: origem.versao,
@@ -130,6 +132,9 @@ motor.put('/motor/tabelas/:id/precos', async (c) => {
   const tabela = await c.env.DB.prepare('SELECT * FROM motor_tabelas_preco WHERE id = ?')
     .bind(c.req.param('id')).first<TabelaLinha>();
   if (!tabela) return c.json({ erro: 'tabela não encontrada' }, 404);
+  if (tabela.status !== 'ativa') {
+    return c.json({ erro: 'só a tabela ativa pode ser editada; restaure esta versão antes se quiser usá-la' }, 409);
+  }
   const corpo = (await c.req.json().catch(() => null)) as { precos?: unknown } | null;
   if (!Array.isArray(corpo?.precos)) return c.json({ erro: 'informe os preços' }, 400);
   const atuais = new Map((await precosDaTabela(c.env, tabela.id)).map((p) => [p.codigo, p]));
@@ -137,38 +142,42 @@ motor.put('/motor/tabelas/:id/precos', async (c) => {
     const n = Number(v);
     return Number.isInteger(n) && n >= 0 && n <= 100_000_000 ? n : null;
   };
-  const novos: PrecoTabela[] = [];
+  const mesclados = new Map(atuais);
   for (const bruto of corpo.precos.slice(0, 200)) {
     const b = (bruto ?? {}) as Record<string, unknown>;
-    const base = atuais.get(String(b.codigo ?? ''));
+    const base = mesclados.get(String(b.codigo ?? ''));
     if (!base) continue;
     const min = centavos(b.preco_min_centavos ?? base.preco_min_centavos);
     const max = centavos(b.preco_max_centavos ?? base.preco_max_centavos);
     const padrao = centavos(b.preco_padrao_centavos ?? base.preco_padrao_centavos);
     if (min == null || max == null || padrao == null) return c.json({ erro: `preço inválido em ${base.codigo}` }, 400);
     if (max > 0 && min > max) return c.json({ erro: `faixa invertida em ${base.codigo}` }, 400);
-    novos.push({
+    mesclados.set(base.codigo, {
       ...base,
       descricao: String(b.descricao ?? base.descricao).trim().slice(0, 200) || base.descricao,
       preco_min_centavos: min, preco_max_centavos: max, preco_padrao_centavos: padrao,
     });
   }
+  const maior = await c.env.DB.prepare(
+    'SELECT MAX(versao) AS versao FROM motor_tabelas_preco WHERE nome = ? AND regiao = ? AND ano = ?',
+  ).bind(tabela.nome, tabela.regiao, tabela.ano).first<{ versao: number | null }>();
+  const versao = (maior?.versao ?? tabela.versao) + 1;
   const id = crypto.randomUUID();
   const agora = new Date().toISOString();
-  await c.env.DB.prepare(
-    'INSERT INTO motor_tabelas_preco (id, nome, regiao, ano, versao, status, criado_por, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-  ).bind(id, tabela.nome, tabela.regiao, tabela.ano, tabela.versao + 1, 'ativa', u.email, agora).run();
-  for (const p of novos.length ? novos : [...atuais.values()]) {
-    await c.env.DB.prepare(
+  await executarLote(c.env, [
+    c.env.DB.prepare("UPDATE motor_tabelas_preco SET status = 'arquivada' WHERE status = 'ativa'"),
+    c.env.DB.prepare(
+      'INSERT INTO motor_tabelas_preco (id, nome, regiao, ano, versao, status, criado_por, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).bind(id, tabela.nome, tabela.regiao, tabela.ano, versao, 'ativa', u.email, agora),
+    ...[...mesclados.values()].map((p) => c.env.DB.prepare(
       `INSERT INTO motor_precos (id, tabela_id, codigo, descricao, secao, unidade,
          preco_min_centavos, preco_max_centavos, preco_padrao_centavos, ordem)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(crypto.randomUUID(), id, p.codigo, p.descricao, p.secao, p.unidade,
-      p.preco_min_centavos, p.preco_max_centavos, p.preco_padrao_centavos, p.ordem).run();
-  }
-  await c.env.DB.prepare("UPDATE motor_tabelas_preco SET status = 'arquivada' WHERE id = ?").bind(tabela.id).run();
-  await registrarAuditoria(c.env.DB, u, 'motor.tabela_nova_versao', 'motor_tabela', id, { de: tabela.id, versao: tabela.versao + 1 });
-  return c.json({ id, versao: tabela.versao + 1, precos: await precosDaTabela(c.env, id) }, 201);
+      p.preco_min_centavos, p.preco_max_centavos, p.preco_padrao_centavos, p.ordem)),
+  ]);
+  await registrarAuditoria(c.env.DB, u, 'motor.tabela_nova_versao', 'motor_tabela', id, { de: tabela.id, versao });
+  return c.json({ id, versao, precos: await precosDaTabela(c.env, id) }, 201);
 });
 
 // ---------- Insumos e biblioteca de textos (só engenheiro) ----------

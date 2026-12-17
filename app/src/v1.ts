@@ -1,5 +1,5 @@
 import { Hono, type MiddlewareHandler } from 'hono';
-import { atuarComo } from './autenticacao';
+import { atuarComo, carregarUsuario } from './autenticacao';
 import { registrarAuditoria } from './auditoria';
 import { linkWhatsApp, normalizarTelefone, registrarEvento } from './avisos';
 import { ehFuncao, ehPermissao, FUNCOES, PACOTES, PERMISSOES, type Permissao } from './permissoes';
@@ -80,7 +80,15 @@ v1.post('/desenvolvedor/atuar', async (c) => {
   const u = c.get('usuario');
   const corpo = await c.req.json<{ funcao?: unknown }>().catch(() => null);
   if (!corpo || !ehFuncao(corpo.funcao)) return c.json({ erro: 'função inválida' }, 400);
-  const efetivo = atuarComo({ ...u, perfil: u.perfil_real, atuando_como: null }, corpo.funcao);
+  let base: Usuario | null = u;
+  if (u.atuando_como) {
+    if (u.ator_tipo !== 'usuario') {
+      return c.json({ erro: 'só o desenvolvedor atua como outra função' }, 403);
+    }
+    base = await carregarUsuario(c.env, u.email);
+    if (!base) return c.json({ erro: 'só o desenvolvedor atua como outra função' }, 403);
+  }
+  const efetivo = atuarComo(base, corpo.funcao);
   if (!efetivo) return c.json({ erro: 'só o desenvolvedor atua como outra função' }, 403);
   await registrarAuditoria(c.env.DB, efetivo, 'desenvolvedor.atuar', 'usuario', u.email, {
     funcao: corpo.funcao,

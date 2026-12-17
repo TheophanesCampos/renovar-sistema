@@ -1,5 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import app from '../src/index';
 import {
@@ -13,7 +12,8 @@ import { gerarPlanilhaImpressaHtml, gerarPlanilhaValorPdf, gerarPlanilhaValorXls
 import { LOGO_RENOVAR_CLARA_SVG } from '../src/logo-renovar';
 import { podeUsarMotor } from '../src/motor';
 import { resolverPermissoes } from '../src/permissoes';
-import type { Env, Usuario } from '../src/types';
+import type { Usuario } from '../src/types';
+import { criarBancoDeTeste } from './helpers/d1-mock';
 
 // Motor interno de orçamento: ferramenta do engenheiro. Fronteira dura —
 // diretor/cliente/encarregado/agente nunca veem tabela, faixas, composições
@@ -338,48 +338,17 @@ describe('pacote ficha→planilha + distância (regra pura)', () => {
 });
 
 // ---------- Integração: Worker inteiro + migrações reais ----------
-class Preparado {
-  constructor(private db: DatabaseSync, private sql: string, private params: unknown[] = []) {}
-  bind(...params: unknown[]): Preparado { return new Preparado(this.db, this.sql, params); }
-  async first<T>(): Promise<T | null> {
-    return (this.db.prepare(this.sql).get(...(this.params as never[])) as T) ?? null;
-  }
-  async all<T>(): Promise<{ results: T[] }> {
-    return { results: this.db.prepare(this.sql).all(...(this.params as never[])) as T[] };
-  }
-  async run(): Promise<{ meta: { changes: number; last_row_id: number } }> {
-    const r = this.db.prepare(this.sql).run(...(this.params as never[]));
-    return { meta: { changes: Number(r.changes), last_row_id: 0 } };
-  }
-}
-
-function bancoDeTeste(): { env: Env; db: DatabaseSync } {
-  const db = new DatabaseSync(':memory:');
-  for (const arquivo of readdirSync('migrations').sort()) {
-    db.exec(readFileSync(`migrations/${arquivo}`, 'utf8'));
-  }
-  db.exec(`
-    INSERT INTO usuarios (email, nome, perfil, ativo, telefone, administrador, eh_teste) VALUES
-      ('dev@exemplo.com', 'Dev (teste)', 'desenvolvedor', 1, NULL, 1, 1),
-      ('diretor@exemplo.com', 'Diretor (teste)', 'diretor', 1, NULL, 1, 1),
-      ('engenheiro@exemplo.com', 'Engenheiro (teste)', 'engenheiro', 1, NULL, 0, 1),
-      ('encarregado@exemplo.com', 'Encarregado (teste)', 'encarregado', 1, NULL, 0, 1);
-    INSERT INTO fichas (id, codigo, status, cliente, cidade, dados, versao, criado_por, criado_em, atualizado_em, origem)
-    VALUES ('obra-motor', 'TESTE-MOTOR', 'enviada', 'Cliente Exemplo', 'Eunápolis',
-      '{"cliente":{"nome":"Cliente Exemplo"},"obra":{"cidade":"Eunápolis"},"galpao":{"largura":20,"comprimento":40,"peDireito":6,"telhado":{"aguas":2,"inclinacaoPct":20}},"adicionais":{"piso":{"tem":true},"baldrame":{"tem":true}},"lados":{"frente":{"calha":true}}}',
-      2, 'diretor@exemplo.com', '2026-12-16T12:00:00.000Z', '2026-12-16T12:00:00.000Z', 'solicitacao');
-    INSERT INTO solicitacoes_orcamento (id, ficha_id, cliente, cidade, descricao, status, origem, solicitado_por, criado_em, atualizado_em)
-    VALUES ('sol-motor', 'obra-motor', 'Cliente Exemplo', 'Eunápolis', 'Galpão 20x40', 'em_elaboracao', 'solicitacao', 'diretor@exemplo.com', '2026-12-16T12:00:00.000Z', '2026-12-16T12:00:00.000Z');
-  `);
-  const env = {
-    DB: { prepare: (sql: string) => new Preparado(db, sql) },
-    ASSETS: { fetch: async () => new Response('asset') },
-    ACCESS_TEAM_DOMAIN: 'teste.cloudflareaccess.com', ACCESS_AUD: 'teste',
-    GOOGLE_CLIENT_ID: 'teste', GOOGLE_REDIRECT_URI: 'http://localhost/api/drive/callback',
-    GOOGLE_CLIENT_SECRET: 'teste', ENC_KEY: btoa('01234567890123456789012345678901'),
-    DEV_EMAIL: 'dev@exemplo.com', AMBIENTE_TESTE: '1', ARQUIVOS_SIMULADOS: '1',
-  } as unknown as Env;
-  return { env, db };
+function bancoDeTeste() {
+  return criarBancoDeTeste({
+    seedSql: `
+      INSERT INTO fichas (id, codigo, status, cliente, cidade, dados, versao, criado_por, criado_em, atualizado_em, origem)
+      VALUES ('obra-motor', 'TESTE-MOTOR', 'enviada', 'Cliente Exemplo', 'Eunápolis',
+        '{"cliente":{"nome":"Cliente Exemplo"},"obra":{"cidade":"Eunápolis"},"galpao":{"largura":20,"comprimento":40,"peDireito":6,"telhado":{"aguas":2,"inclinacaoPct":20}},"adicionais":{"piso":{"tem":true},"baldrame":{"tem":true}},"lados":{"frente":{"calha":true}}}',
+        2, 'diretor@exemplo.com', '2026-12-16T12:00:00.000Z', '2026-12-16T12:00:00.000Z', 'solicitacao');
+      INSERT INTO solicitacoes_orcamento (id, ficha_id, cliente, cidade, descricao, status, origem, solicitado_por, criado_em, atualizado_em)
+      VALUES ('sol-motor', 'obra-motor', 'Cliente Exemplo', 'Eunápolis', 'Galpão 20x40', 'em_elaboracao', 'solicitacao', 'diretor@exemplo.com', '2026-12-16T12:00:00.000Z', '2026-12-16T12:00:00.000Z');
+    `,
+  });
 }
 
 describe('motor de ponta a ponta + fronteira no servidor', () => {

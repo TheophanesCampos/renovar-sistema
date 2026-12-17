@@ -248,15 +248,36 @@ arquivos.post('/obras/:fichaId/arquivos/resumivel', exigirPermissao('arquivos.en
 
 /** Confirma o fim do upload em partes, com o id que o Drive devolveu. */
 arquivos.post('/arquivos/:id/confirmar', exigirPermissao('arquivos.enviar'), async (c) => {
+  const u = c.get('usuario');
   const corpo = (await c.req.json().catch(() => null)) as { drive_id?: unknown } | null;
   const driveId = String(corpo?.drive_id ?? '').trim();
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(driveId)) return c.json({ erro: 'drive_id inválido' }, 400);
+  const a = await c.env.DB.prepare(
+    "SELECT * FROM arquivos_obra WHERE id = ? AND status = 'pendente_upload' AND excluido_em IS NULL",
+  )
+    .bind(c.req.param('id'))
+    .first<ArquivoLinha>();
+  if (!a) return c.json({ erro: 'upload não encontrado ou já confirmado' }, 404);
+  if (!podeAcessarArquivo(u, a.pasta, a.tipo_documento)) {
+    return c.json({ erro: 'sem permissão nesta pasta' }, 403);
+  }
+  if (a.enviado_por !== u.email) {
+    return c.json({ erro: 'só quem iniciou o upload pode confirmar' }, 403);
+  }
   const r = await c.env.DB.prepare(
     "UPDATE arquivos_obra SET drive_id = ?, status = 'pronto' WHERE id = ? AND status = 'pendente_upload' AND excluido_em IS NULL",
   )
-    .bind(driveId, c.req.param('id'))
+    .bind(driveId, a.id)
     .run();
   if (r.meta.changes === 0) return c.json({ erro: 'upload não encontrado ou já confirmado' }, 404);
+  const ficha = await carregarFicha(c.env, a.ficha_id);
+  await registrarEvento(c.env.DB, u, {
+    tipo: 'arquivo.enviado', entidade: 'ficha', entidadeId: a.ficha_id,
+    titulo: 'Arquivo enviado',
+    mensagem: `${u.nome} enviou ${a.nome} para a pasta ${a.pasta}${ficha?.codigo ? ` da obra ${ficha.codigo}` : ''}.`,
+    link: `/#obra/${a.ficha_id}/arquivos`,
+    destinatarios: ['diretor', 'engenheiro'],
+  });
   return c.json({ ok: true });
 });
 
@@ -291,6 +312,9 @@ arquivos.get('/arquivos/:id/baixar', exigirPermissao('arquivos.ver'), async (c) 
 /** Exclusão lógica: some do sistema; o arquivo no Drive continua. */
 arquivos.delete('/arquivos/:id', exigirPermissao('arquivos.enviar'), async (c) => {
   const u = c.get('usuario');
+  if (!['diretor', 'engenheiro', 'desenvolvedor'].includes(u.perfil)) {
+    return c.json({ erro: 'apenas diretor e engenheiro podem excluir arquivos' }, 403);
+  }
   const a = await c.env.DB.prepare('SELECT * FROM arquivos_obra WHERE id = ? AND excluido_em IS NULL')
     .bind(c.req.param('id'))
     .first<ArquivoLinha>();
