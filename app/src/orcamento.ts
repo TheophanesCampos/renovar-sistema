@@ -163,12 +163,18 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
     .bind(solicitacao.id)
     .all<{ id: string } & Record<string, unknown>>();
   const saida = [];
+  // Revisão em rascunho é trabalho interno do engenheiro: o diretor só
+  // vê revisão publicada (valor/resumo congelados). Sem isso, rascunho
+  // antigo aparece para o diretor com valor que o engenheiro já mudou
+  // no cálculo (conflito TESTE-001, 17/12/2026).
+  const veRascunho = ehEngenheiro(u);
   for (const v of variantes) {
-    const { results: revisoes } = await c.env.DB.prepare(
+    const { results: revisoesTodas } = await c.env.DB.prepare(
       'SELECT * FROM orcamento_revisoes WHERE variante_id = ? ORDER BY numero',
     )
       .bind(v.id)
       .all<RevisaoLinha>();
+    const revisoes = veRascunho ? revisoesTodas : revisoesTodas.filter((r) => r.status !== 'rascunho');
     const revisoesSaida = [];
     for (const r of revisoes) {
       const { results: descontos } = await c.env.DB.prepare(
@@ -178,7 +184,12 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
         .all();
       revisoesSaida.push({ ...revisaoVisivel(u, r), descontos });
     }
-    saida.push({ ...v, revisoes: revisoesSaida });
+    saida.push({
+      ...v, revisoes: revisoesSaida,
+      // Só a existência do rascunho atravessa (sem valor/resumo): a tela
+      // do diretor mostra "aguardando publicação" em vez de valor velho.
+      tem_rascunho: revisoesTodas.some((r) => r.status === 'rascunho'),
+    });
   }
   return c.json({ solicitacao, variantes: saida });
 });
@@ -226,15 +237,49 @@ orcamento.delete('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.
   if ((publicada?.n ?? 0) > 0 || variante.status === 'aprovada') {
     return c.json({ erro: 'variante com revisão publicada não pode ser excluída' }, 409);
   }
+  // Cálculo legado sem variante da mesma obra: se esta é a última
+  // variante, ele é órfão dela e some junto — senão ressuscita na
+  // próxima variante criada (conflito TESTE-001, 17/12/2026).
+  const outras = await c.env.DB.prepare(
+    'SELECT COUNT(*) AS n FROM orcamento_variantes WHERE ficha_id = ? AND id != ?',
+  ).bind(variante.ficha_id, variante.id).first<{ n: number }>();
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
     c.env.DB.prepare('DELETE FROM orcamento_revisoes WHERE variante_id = ?').bind(variante.id),
     c.env.DB.prepare('DELETE FROM motor_orcamentos WHERE variante_id = ?').bind(variante.id),
+    ...((outras?.n ?? 0) === 0
+      ? [c.env.DB.prepare(
+          'DELETE FROM motor_orcamentos WHERE ficha_id = ? AND variante_id IS NULL AND revisao_id IS NULL',
+        ).bind(variante.ficha_id)]
+      : []),
     c.env.DB.prepare('UPDATE motor_quantitativos SET variante_id = NULL WHERE variante_id = ?').bind(variante.id),
     c.env.DB.prepare('DELETE FROM orcamento_variantes WHERE id = ?').bind(variante.id),
   ]);
   await registrarAuditoria(c.env.DB, u, 'variante.excluir', 'orcamento_variantes', variante.id, { nome: variante.nome, ficha_id: variante.ficha_id });
   return c.json({ ok: true });
+});
+
+/** Renomear variante (pedido dele, 17/12/2026): nome é do engenheiro;
+ * revisão já publicada continua congelada com o resumo da época. */
+orcamento.put('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  if (!ehEngenheiro(u)) return c.json({ erro: 'só o engenheiro renomeia variante' }, 403);
+  const variante = await c.env.DB.prepare('SELECT * FROM orcamento_variantes WHERE id = ?')
+    .bind(c.req.param('varianteId'))
+    .first<{ id: string; ficha_id: string; nome: string; descricao: string }>();
+  if (!variante) return c.json({ erro: 'variante não encontrada' }, 404);
+  const corpo = (await c.req.json().catch(() => null)) as { nome?: unknown; descricao?: unknown } | null;
+  const nome = String(corpo?.nome ?? '').trim().slice(0, 120);
+  if (!nome) return c.json({ erro: 'dê um nome à variante (ex.: com baldrame)' }, 400);
+  const descricao = corpo?.descricao == null
+    ? variante.descricao
+    : String(corpo.descricao).trim().slice(0, 1000);
+  await c.env.DB.prepare(
+    'UPDATE orcamento_variantes SET nome = ?, descricao = ?, atualizado_em = ? WHERE id = ?',
+  ).bind(nome, descricao, new Date().toISOString(), variante.id).run();
+  await registrarAuditoria(c.env.DB, u, 'variante.renomear', 'orcamento_variantes', variante.id,
+    { de: variante.nome, para: nome, ficha_id: variante.ficha_id });
+  return c.json({ ok: true, id: variante.id, nome, descricao });
 });
 
 /** Nova revisão em rascunho (a primeira é a Rev. 00). */

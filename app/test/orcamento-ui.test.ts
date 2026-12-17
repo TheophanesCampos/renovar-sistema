@@ -42,7 +42,10 @@ describe('aba Orçamento igual ao mockup aprovado', () => {
   it('variantes em linhas enxutas com selo, total, Abrir e Excluir', () => {
     for (const trecho of ['orc-linha${ativa?', 'orc-selo ativa">Ativa',
       'Aberta abaixo', 'data-act="abrir-variante"', 'data-act="excluir-variante"',
-      'orc-excluir', '+ Criar variante', 'Nova variante, ex.: Sem baldrame']) {
+      'orc-excluir', '+ Criar variante', 'Nova variante, ex.: Sem baldrame',
+      'data-act="renomear-variante"', "api('PUT','/api/v1/orcamento/variantes/'+a.dataset.id",
+      'Publicar ${esc(rotuloPublicar)} para o diretor',
+      'Aguardando o engenheiro publicar o orçamento']) {
       expect(html).toContain(trecho);
     }
   });

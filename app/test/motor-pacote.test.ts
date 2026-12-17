@@ -379,6 +379,12 @@ describe('pacote de ponta a ponta + 403 do diretor', () => {
     expect(aplicada.status).toBe(200);
     expect(aplicada.corpo.resumo).toContain('ESTRUTURA GERAL');
     expect(aplicada.corpo.resumo).not.toMatch(/CUB|faixa|memoria/i);
+    // Aplicada mas ainda em rascunho: diretor não vê valor/resumo.
+    const antesPublicar = await chamar('GET', '/api/v1/obras/obra-pacote/orcamento', undefined, 'diretor');
+    expect(antesPublicar.corpo.variantes
+      .flatMap((v: any) => v.revisoes).find((r: any) => r.id === revisao.corpo.id)).toBeUndefined();
+    expect((await chamar('POST', `/api/v1/orcamento/revisoes/${revisao.corpo.id}/publicar`,
+      {}, 'engenheiro')).status).toBe(200);
     const orcamento = await chamar('GET', '/api/v1/obras/obra-pacote/orcamento', undefined, 'diretor');
     const rev = orcamento.corpo.variantes
       .flatMap((v: any) => v.revisoes).find((r: any) => r.id === revisao.corpo.id);

@@ -961,9 +961,21 @@ async function orcamentoDaRevisao(env: Env, revisaoId: string): Promise<MotorOrc
   ).bind(revisaoId).first<MotorOrcamentoLinha>();
 }
 
+/** Revisão em rascunho é interna do engenheiro: diretor só baixa
+ * planilha com valor de revisão publicada (17/12/2026). */
+async function revisaoVisivelParaPlanilha(env: Env, revisaoId: string, perfil: string): Promise<boolean> {
+  if (perfil === 'engenheiro' || perfil === 'desenvolvedor') return true;
+  const rev = await env.DB.prepare('SELECT status FROM orcamento_revisoes WHERE id = ?')
+    .bind(revisaoId).first<{ status: string }>();
+  return !!rev && rev.status !== 'rascunho';
+}
+
 planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.xlsx', async (c) => {
   const u = c.get('usuario');
   if (!u.permissoes.includes('ficha.ver')) return c.json({ erro: 'sem permissão' }, 403);
+  if (!(await revisaoVisivelParaPlanilha(c.env, c.req.param('id'), u.perfil))) {
+    return c.json({ erro: 'revisão ainda não publicada para o diretor' }, 403);
+  }
   const orc = await orcamentoDaRevisao(c.env, c.req.param('id'));
   if (!orc) return c.json({ erro: 'esta revisão não tem planilha com valor gerada pelo motor' }, 404);
   const cab = await cabecalhoDaObra(c.env, orc);
@@ -980,6 +992,9 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.xlsx', async (c) => {
 planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.pdf', async (c) => {
   const u = c.get('usuario');
   if (!u.permissoes.includes('ficha.ver')) return c.json({ erro: 'sem permissão' }, 403);
+  if (!(await revisaoVisivelParaPlanilha(c.env, c.req.param('id'), u.perfil))) {
+    return c.json({ erro: 'revisão ainda não publicada para o diretor' }, 403);
+  }
   const orc = await orcamentoDaRevisao(c.env, c.req.param('id'));
   if (!orc) return c.json({ erro: 'esta revisão não tem planilha com valor gerada pelo motor' }, 404);
   const cab = await cabecalhoDaObra(c.env, orc);

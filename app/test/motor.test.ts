@@ -561,6 +561,15 @@ describe('motor de ponta a ponta + fronteira no servidor', () => {
     expect(aplicada.corpo.resumo).toContain('ESTRUTURA GERAL');
     expect(aplicada.corpo.resumo).not.toMatch(/faixa|composi|margem/i);
 
+    // Rascunho aplicado ainda não aparece para o diretor (nem planilha).
+    const antesPublicar = await chamar('GET', '/api/v1/obras/obra-motor/orcamento', undefined, 'diretor');
+    expect(antesPublicar.corpo.variantes[0].revisoes).toHaveLength(0);
+    expect(antesPublicar.corpo.variantes[0].tem_rascunho).toBe(true);
+    expect((await chamar('GET', `/api/v1/orcamento/revisoes/${revisaoId}/planilha-valor.xlsx`,
+      undefined, 'diretor')).status).toBe(403);
+    expect((await chamar('POST', `/api/v1/orcamento/revisoes/${revisaoId}/publicar`,
+      {}, 'engenheiro')).status).toBe(200);
+
     const orcamento = await chamar('GET', '/api/v1/obras/obra-motor/orcamento', undefined, 'diretor');
     const rev = orcamento.corpo.variantes[0].revisoes[0];
     expect(rev.valor_centavos).toBe(aplicada.corpo.total_centavos);

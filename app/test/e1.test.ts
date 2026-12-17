@@ -627,6 +627,27 @@ describe('E1 de ponta a ponta (Worker + migrações reais)', () => {
     expect(orc.corpo.variantes.map((v: any) => v.id)).not.toContain(v3.corpo.id);
   });
 
+  it('diretor não vê revisão em rascunho nem valor antigo; renomear variante é do engenheiro', async () => {
+    // Rev. 02 está em rascunho (mudança de item): diretor vê só até a
+    // Rev. 01 aceita, com tem_rascunho sem valor/resumo do rascunho.
+    const orcDir = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'diretor');
+    const vDir = orcDir.corpo.variantes.find((v: any) => v.id === varianteId);
+    expect(vDir.revisoes.map((r: any) => r.status)).not.toContain('rascunho');
+    expect(vDir.tem_rascunho).toBe(true);
+    const orcEng = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    const vEng = orcEng.corpo.variantes.find((v: any) => v.id === varianteId);
+    expect(vEng.revisoes.map((r: any) => r.status)).toContain('rascunho');
+
+    expect((await chamar('PUT', `/api/v1/orcamento/variantes/${variante2Id}`,
+      { nome: 'Sem baldrame (renomeada)' }, 'diretor')).status).toBe(403);
+    const renomeada = await chamar('PUT', `/api/v1/orcamento/variantes/${variante2Id}`,
+      { nome: 'Sem baldrame (renomeada)' }, 'engenheiro');
+    expect(renomeada.status).toBe(200);
+    expect(renomeada.corpo.nome).toBe('Sem baldrame (renomeada)');
+    expect((await chamar('PUT', `/api/v1/orcamento/variantes/${variante2Id}`,
+      { nome: '  ' }, 'engenheiro')).status).toBe(400);
+  });
+
   it('agente de IA não aprova nem exclui sem confirmação humana', async () => {
     const chave = 'chave-teste-agente-1234567890';
     db.prepare('INSERT INTO chaves_servico (id, nome, hash, permissoes, criado_em) VALUES (?, ?, ?, ?, ?)')

@@ -1629,8 +1629,12 @@ async function abaOrcamento(){
     let orcs=[];
     try{orcs=(await api('GET','/api/v1/obras/'+OBRA+'/motor/orcamentos')).orcamentos||[]}catch(e){}
     const totalVariante=v=>{
-      const calc=orcs.filter(o=>o.variante_id===v.id).find(o=>o.status==='rascunho')
-        ||orcs.find(o=>o.variante_id===v.id);
+      // Cálculo mais novo DA variante (lista vem do mais novo): cálculo
+      // antigo sem variante não vaza para outra variante nem volta
+      // depois de publicar. Sem cálculo da variante, legado sem
+      // variante só entra como último recurso.
+      const calc=orcs.find(o=>o.variante_id===v.id)
+        ||(r.variantes.length===1?orcs.find(o=>!o.variante_id):null);
       if(calc)return calc.total_centavos;
       const ult=v.revisoes[v.revisoes.length-1];
       return ult?ult.valor_centavos:null};
@@ -1650,7 +1654,8 @@ async function abaOrcamento(){
           <span class="meta">${ult?esc(ult.rotulo)+' · '+esc(ROT_REV[ult.status]||ult.status):'sem revisão'}</span>
           <span class="total">${total!=null?brl(total):'—'}</span>
           <button type="button" class="btn sm${ativa?' grafite':''}" data-act="abrir-variante" data-id="${esc(v.id)}">${ativa?'Aberta abaixo':'Abrir'}</button>
-          ${engenheiro&&temPerm('orcamento.elaborar')?`<button type="button" class="btn sm orc-excluir" data-act="excluir-variante" data-id="${esc(v.id)}" data-nome="${esc(v.nome)}">Excluir</button>`:''}
+          ${engenheiro&&temPerm('orcamento.elaborar')?`<button type="button" class="btn sm" data-act="renomear-variante" data-id="${esc(v.id)}" data-nome="${esc(v.nome)}">Renomear</button>
+          <button type="button" class="btn sm orc-excluir" data-act="excluir-variante" data-id="${esc(v.id)}" data-nome="${esc(v.nome)}">Excluir</button>`:''}
         </div>`}).join('')
         :'<div class="orc-vazio">Nenhuma variante. Crie a primeira acima.</div>'}
     </section></div>`;
@@ -1663,7 +1668,11 @@ async function abaOrcamento(){
   if(!r.variantes.length)html+='<div class="note">Nenhuma variante ainda.</div>';
   html+=r.variantes.map(v=>{
     const ultima=v.revisoes[v.revisoes.length-1];
-    return `<details class="linha-revisoes"><summary>${esc(v.nome)} · ${esc(ROT_VAR[v.status]||v.status)}${ultima?' · '+esc(ultima.rotulo)+' '+esc(ROT_REV[ultima.status]||ultima.status)+(ultima.valor_centavos?' · '+brl(ultima.valor_centavos):''):' · sem revisão'} · Abrir</summary>
+    // Diretor só recebe revisão publicada do servidor; rascunho não
+    // mostra valor/resumo antigos, só que aguarda publicação.
+    if(!ultima)return `<div class="orc-linha"><span class="nome">${esc(v.nome)}</span>
+      <span class="meta">Aguardando o engenheiro publicar o orçamento</span></div>`;
+    return `<details class="linha-revisoes"><summary>${esc(v.nome)} · ${esc(ROT_VAR[v.status]||v.status)} · ${esc(ultima.rotulo)} ${esc(ROT_REV[ultima.status]||ultima.status)}${ultima.valor_centavos?' · '+brl(ultima.valor_centavos):''} · Abrir</summary>
       ${v.descricao?'<p class="hint">'+esc(v.descricao)+'</p>':''}
       ${revisaoAcoesHTML(v,engenheiro,diretor)}
     </details>`}).join('');
@@ -1760,9 +1769,14 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   const ladosFicha=(OBRA_DADOS&&OBRA_DADOS.obra&&OBRA_DADOS.obra.dados&&OBRA_DADOS.obra.dados.lados)||{};
   const portoesFicha=['frente','fundo','esquerda','direita'].flatMap(lado=>
     ((ladosFicha[lado]&&ladosFicha[lado].portoes)||[]).map(p=>({lado,qtd:p.qtd||1,largura:p.largura,altura:p.altura})));
-  // Um cálculo atual por variante; anteriores = histórico somente leitura.
-  const orcsVariante=orcs.filter(o=>!o.variante_id||!varianteSel||o.variante_id===varianteSel.id);
-  const calculoAtual=orcsVariante.find(o=>o.status==='rascunho')||orcsVariante[0]||null;
+  // Um cálculo atual por variante: o mais novo dela (rascunho ou já
+  // aplicado/publicado); anteriores = histórico somente leitura.
+  // Cálculo legado sem variante só entra se a variante não tem nenhum
+  // e é a única da obra — senão vazaria para variante nova/excluída.
+  const daVariante=varianteSel?orcs.filter(o=>o.variante_id===varianteSel.id):[];
+  const orcsVariante=daVariante.length?daVariante
+    :((orc.variantes||[]).length===1?orcs.filter(o=>!o.variante_id):[]);
+  const calculoAtual=orcsVariante[0]||null;
   const historicoCalculos=orcsVariante.filter(o=>!calculoAtual||o.id!==calculoAtual.id);
   const o=calculoAtual;
   const editavel=!!o&&o.status==='rascunho';
@@ -1861,7 +1875,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   const somaTransp=o?(o.itens||[]).reduce((s,i)=>s+Math.round(i.quantidade*(i.acrescimo_transporte_unit_centavos||0)),0):0;
   const somaMont=o?(o.itens||[]).reduce((s,i)=>s+Math.round(i.quantidade*(i.acrescimo_montagem_unit_centavos||0)),0):0;
   const totalVarianteLinha=v=>{
-    const calc=orcs.filter(x=>x.variante_id===v.id).find(x=>x.status==='rascunho')||orcs.find(x=>x.variante_id===v.id);
+    const calc=orcs.find(x=>x.variante_id===v.id);
     if(calc)return calc.total_centavos;
     const ult=v.revisoes[v.revisoes.length-1];
     return ult?ult.valor_centavos:null};
@@ -1959,6 +1973,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
     <span class="orc-selo ${seloClasse}">${esc(statusRev)}</span>
     <span class="meta">${areaM2?esc(String(areaM2).replace('.',','))+' m²':''}${prazoDias?' · '+esc(prazoDias)+' dias':''}</span>
     <span class="total res-total-geral">${totalCent!=null?brl(totalCent):'—'}</span>
+    ${o&&(!ultimaRev||ultimaRev.status==='rascunho')?`<button type="button" class="btn sm pri" data-act="motor-previa" data-id="${esc(o.id)}">Publicar ${esc(rotuloPublicar)} para o diretor</button>`:''}
     <button type="button" class="btn sm" data-act="orc-alternar" data-alvo="orc-detalhe-rev">Abrir</button>
     <div class="orc-expansivel" id="orc-detalhe-rev" hidden>
       ${orc.variantes.map(v=>{
@@ -2431,6 +2446,12 @@ app.addEventListener('click',async e=>{
         await api('DELETE','/api/v1/orcamento/variantes/'+a.dataset.id);
         if(ORC_VARIANTE_ID===a.dataset.id)ORC_VARIANTE_ID=null;
         toast('Variante excluída.');recarregarObra()})}
+    else if(act==='renomear-variante'){
+      const nome=prompt('Nome da variante',a.dataset.nome||'');
+      if(nome==null)return;
+      if(!nome.trim()){toast('Dê um nome à variante.');return}
+      const r=await api('PUT','/api/v1/orcamento/variantes/'+a.dataset.id,{nome:nome.trim()});
+      toast('Variante renomeada para “'+r.nome+'”.');recarregarObra()}
     else if(act==='nova-variante'){
       const nome=val('variante-nome');if(!nome){toast('Dê um nome à variante.');return}
       const r=await api('POST','/api/v1/obras/'+OBRA+'/orcamento/variantes',{nome});
