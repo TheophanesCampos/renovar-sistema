@@ -118,73 +118,71 @@ Com a resposta, o plugin passa a ler o contrato 1.0 e os fixtures, e eu ajusto e
 - Passar a usar `secoesPilares`, `fundacao.sapata`, `caliceAltura`, `caimentoUmaAgua` (uma água ainda não é gerada) e a platibanda por lado.
 - Fixtures de teste: `schema/fixtures/*.json` (1.0), `uma-agua-assimetrico-v1.1.json` e os dois de formato plano em `schema/galpao-*.json`.
 
-## 8. Baldrame, tocos e pilar de oitão + ajustes de contrato/ficha (decisão do dono, 16/12/2026) **[D]**
+## 8. Decisões do dono em 16/12/2026 (noite): pedido de aceite ou contra-proposta
+Respostas do Theophanes às pendências das seções 2, 3, 4 e 7, mais a regra nova de baldrame. Cada item: aceitar, aceitar com mudança ou propor outra solução.
 
-Registrado a partir da decisão de Theophanes sobre os caps. 8 e 9
-propostos pelo lado do plugin. **Resposta do sistema: aceito, com
-contrato 2.0 em quebra limpa, sem depreciação** (ninguém usa a 1.x
-ainda). Implementado no renovar-sistema; briefing completo em
-`docs/briefing-agente-plugin.md` e registro datado no início de
-`docs/contrato-solicitacao-plugin.md`.
+### 8.1 Baldrame de frente e fundo, tocos e pilar de oitão (regra nova)
+1. **Vão máximo da viga baldrame: 7,20 m**, de eixo a eixo de apoio. Altura **H = vão/12 arredondada a 10 cm**, largura 15 cm.
+2. **Apoios** de um baldrame de frente ou fundo: pilares de canto, **pilares de oitão** e **tocos**. O pilar de oitão existe por causa da cobertura (ver 8.2); o toco só existe para reduzir o vão do baldrame (pilarzinho do cálice até o fundo do baldrame).
+3. **Posição:** todos os apoios (canto, oitão, toco) ficam com o mesmo espaçamento de eixo a eixo. Número de vãos `k` = o menor inteiro com `largura / k ≤ 7,20` e múltiplo de `n + 1`, onde `n` = pilares de oitão pedidos (com 0, qualquer `k`). Os apoios nas posições múltiplas de `k/(n+1)` são pilares de oitão, os demais são tocos. Exemplo: 20 m com 1 pilar de oitão → `k = 4`, vãos de 5 m, pilar de oitão no centro e 2 tocos.
+4. **Laterais:** o baldrame fica entre os pilares de pórtico, sem toco.
+5. **Topo do baldrame = térreo menos a espessura do piso.** Espessura padronizada pelo tráfego: **leve 10, médio 12, pesado 15 cm**; sem piso, 10 cm. Não precisa de campo novo no contrato: o gerador usa `adicionais.piso.trafego`. Em dúvida para o agente do sistema: `adicionais.baldrame.nivel` (`mesmo_piso` | `acima_piso` | `abaixo_piso`) fica sem desnível numérico; sugerimos que `mesmo_piso` signifique esta regra (topo abaixo do piso pela espessura) e que os outros dois valores sejam removidos ou ganhem um campo `desnivel` em metros.
+6. **Fundação do toco** igual à do pilar de oitão (cálice 150x150 e sapata reta padrão).
+7. **Pilar de oitão com tesoura:** sobe até **15 cm acima do fundo da tesoura** no centro (gaveta onde a tesoura apoia). Com platibanda, morre no nível PLATIBANDA. Com viga inclinada, vai até o topo da viga no ponto do pilar.
+8. **Viga inclinada com vários pilares de oitão:** o plugin **não trava** o número. Duas águas: o pilar do centro é obrigatório, então `pilaresIntermediarios` é ímpar (1, 3, 5...) e os demais dividem o resto em vãos iguais; uma água: qualquer número (1, 2, 3...). Entra uma viga inclinada entre cada par de pilares vizinhos. A ficha só avisa duas águas com número par.
 
-### 8.1 Baldrame/tocos/oitão
-Vão máx. 7,20 m eixo a eixo, H = vão/12 arredondada a 10 cm, largura
-15 cm. Frente/fundo um baldrame por nave, canto + oitão(ões) + tocos
-com espaçamento igual (`k` menor múltiplo de `n+1` com vão ≤ 7,20;
-20 m/1 oitão → k=4, vãos de 5 m). Laterais e divisa sem toco. Topo =
-térreo − espessura do piso (leve 10/médio 12/pesado 15/sem piso 10 cm),
-desnível só no bloco técnico do engenheiro. Fundação do toco = oitão
-(cálice 150×150, sapata reta padrão). Pilar de oitão: tesoura → 15 cm
-acima do fundo da tesoura no centro; platibanda → nível PLATIBANDA;
-viga → topo da viga. Vários oitões valem com viga (par em duas águas
-é barrado na ficha técnica — ver §10). Toco identificado na prévia/planta (T1..Tn únicos na obra).
+### 8.2 Contrato (o que muda na versão 1.2)
+| Item | Decisão |
+|---|---|
+| Seção do pilar | `largura` = lado ao longo do comprimento do galpão (30 no pilar 30x35); `profundidade` = lado que atravessa o galpão, no sentido do console (35). Igual aos parâmetros `PC_Largura` e `PC_Profundidade` da família e ao exemplo atual; corrigir o **texto** do contrato. |
+| Grupos de `secoesPilares` | `lateral` = todos os pilares de pórtico, inclusive os de canto do oitão; `oitao` = pilares de oitão (intermediários); `intermediario` = apoio de mezanino (fora do gerador por enquanto). Hoje só existem os nomes na ficha ("Pilar lateral", "Pilar de oitão", "Pilar intermediário"), sem definição no contrato nem no código. |
+| `apoio: portico` | Nada no código produz esse valor (a exportação usa `tesoura` quando vazio e a ficha aceita texto livre). Remover do enum até haver definição. |
+| Platibanda | O valor **por lado manda**. `tecnico.platibanda` vira só resumo (verdadeiro se esquerda ou direita tem). **Remover `frente` e `fundo` da platibanda** (só faz sentido nas laterais). Pilares de canto seguem a lateral onde estão; o pilar de oitão morre no nível PLATIBANDA quando existe platibanda. |
+| Inclinação | A ficha chega revisada pelo engenheiro: vale `tecnico.cobertura.inclinacaoPct`; o do telhado é só o pedido original. |
+| Alvenaria e telha | `lados.<lado>.alvenaria` = `{tipo: nao\|blocos\|placas, altura}`; `altura` vazia = até o pé-direito. `telha` mantém `{tipo, de, ate}`; `de` vazio = topo da alvenaria; `ate` vazio = pé-direito nas laterais e cumeeira nos oitões. Cobre alvenaria até uma altura completada por telha. |
+| Vão de pórtico | Aviso passa de 7,00 para 7,20 m. |
+| Piso | Sem campo novo; espessura por tráfego (8.1, item 5). |
 
-### 8.2 Contrato 2.0 (sem depreciação)
-Platibanda só nas laterais (frente/fundo removidos da ficha, schema e
-exportação); inclinação técnica manda; seção do pilar com largura ao
-longo do comprimento e profundidade atravessando o galpão, grupos
-lateral (incl. cantos/geminado) / oitão / intermediário (mezanino);
-apoio sem `portico`; 7,20 m para pórtico, baldrame e terça; alvenaria
-estruturada `{tipo, altura}` + telha `{tipo, de, ate}` com alturas e
-faixas do engenheiro no bloco técnico; `baldrame.nivel` removido.
+### 8.3 Ficha
+1. Tirar platibanda de frente e fundo.
+2. Alvenaria com tipo e altura (e a telha de fechamento por cima, como acima).
+3. Aviso quando um pilar (na posição dos vãos) cair dentro de um portão, e aviso para duas águas com número par de pilares de oitão com viga inclinada.
+4. Rótulo do pilar: "Largura (ao longo do comprimento)" e "Profundidade (atravessa o galpão)".
 
-### 8.3 Ficha leve
-Solicitação simples: alvenaria bloco/placa/não e telha sim/não+tipo,
-sem alturas; baldrame só "onde", sem nível; platibanda só nas
-laterais; tráfego do piso leve/medio/pesado. Engenheiro define
-alturas/faixas, apoios, oitões, inclinação técnica e desnível do
-baldrame no bloco técnico da revisão.
+### 8.4 Plugin (a fazer, nesta ordem)
+1. Ler o contrato 1.1/1.2 e o gabarito 0.1, com platibanda por lado (esquerda = eixo 2, direita = eixo 1).
+2. Pilar de oitão com tesoura até 15 cm acima do fundo da tesoura (medir o fundo no centro; para `T 985` a estimativa é ≈ 6770, a confirmar quando o Revit voltar a responder).
+3. Vários pilares de oitão, com vigas entre cada par e altura de cada pilar pelo topo da viga.
+4. Baldrame (frente, fundo e laterais), tocos e as posições da regra 8.1.
+5. Terças (etapa 5 do `docs/revit.md`).
 
-## 9. Galpões geminados (decisão do dono, 16/12/2026) **[D]**
+## 9. Galpões geminados (decisão de 16/12/2026, pedido de aceite ou contra-proposta)
+Caso de partida: terreno de 33 m de frente por 30 m de fundo, cliente quer **3 galpões geminados** (3 naves de 11 m de largura, 30 m de comprimento, lado a lado ao longo da frente). Hoje o contrato e o gerador só descrevem um galpão.
 
-Uma ficha com "quantas naves" e larguras editáveis com soma conferida;
-`galpao.naves {quantidade, larguras[]}`; **uma obra e um orçamento**;
-pilar compartilhado uma vez só no motor/transporte
-(quantitativos/conferência); duas calhas em cada divisa; prévia/PDF
-com n naves já nesta fatia (planta com eixos internos, corte com n
-tesouras/vigas e calhas internas).
+### 9.1 Decisões do dono
+1. **Naves:** iguais por padrão (a frente é dividida em partes iguais) e **editáveis** (largura de cada nave pode ser alterada).
+2. **Divisa entre duas naves: pilar geminado compartilhado** (família `PILAR GEMINADO` 30x35 do template), com as tesouras das duas naves apoiadas nele; não são dois pilares encostados.
+3. **Ficha:** uma ficha e um campo **"quantas naves"**, com a largura de cada uma; a frente total é a soma.
+4. **Calha:** **duas calhas na divisa, uma de cada nave**. Entra com as terças e o telhado, não agora.
 
-## 10. Resposta do sistema (16/12/2026)
+### 9.2 Proposta de contrato (versão 1.2, opcional)
+- `galpao.largura` continua sendo a largura total (soma das naves, ex.: 33). Novo: `galpao.naves` = `{quantidade, larguras: []}`; `quantidade` ausente ou 1 = galpão único, exatamente como hoje; `larguras` em metros, soma igual a `galpao.largura` (tolerância 0,02 m), cada uma até 23 m. Sem `larguras`, divisão igual.
+- Comprimento, pé-direito, inclinação, apoio de frente e de fundo, vãos dos pórticos, seções e fundação valem para todas as naves, salvo campo por nave que vierem a pedir depois (fora desta versão).
+- `lados.esquerda` e `lados.direita` são as laterais **externas** (primeira e última nave); `lados.frente` e `lados.fundo` cobrem a frente e o fundo inteiros (portões e alvenaria por posição `posicao` ao longo da frente total).
+- Platibanda só nas laterais externas; a divisa interna não tem platibanda (tem calha).
+- Baldrame de frente e fundo: um por nave, com os mesmos tocos e pilares de oitão da regra 8.1, e o pilar geminado como apoio nas divisas.
 
-Correções confirmadas por Theophanes e aplicadas no renovar-sistema
-(contrato 2.0, schema, fixtures, prévia e briefing):
+### 9.3 O que o gerador faz (a implementar depois do baldrame)
+1. **Eixos:** mesma letra por pórtico ao longo do comprimento; no sentido da largura passam a ser n + 1 linhas (1, 2, 3, 4 para 3 naves), com as internas nas divisas.
+2. **Pilares:** na divisa, `PILAR GEMINADO` em cada pórtico, com console para os dois lados e rotação 0; nas laterais externas, como hoje. Pilares de oitão por nave.
+3. **Tesouras:** uma por pórtico por nave; vão = largura da nave − 150 (a confirmar para o apoio no geminado).
+4. **Fundação:** um cálice por pilar geminado; precisa conferir se existe tipo de cálice e de sapata para a seção do geminado (a medir no template).
+5. **Nível, vigas de oitão e platibanda:** iguais ao galpão único, por nave.
 
-1. **Main trazida para a branch do motor**: os conflitos com a main
-   (prévia estilo peças + contrato 1.1, merge #11) estão resolvidos
-   no conteúdo da branch — vale a versão da branch nos arquivos em
-   conflito, porque ela já contém a main mais motor/contrato 2.0.
-2. **Terça também é 7,20 m** (confirmado por Theophanes; não 7,00 m).
-   Vão máximo de 7,20 m vale para pórtico, baldrame e terça.
-3. **`cotaTopo` com fonte única**: só `tecnico.baldrame.cotaTopo`
-   (e `desnivel` idem). `adicionais.baldrame` não traz mais
-   desnivel/cotaTopo duplicados.
-4. **Tocos com rótulo único na obra**: T1..Tn sem reiniciar por lado
-   (frente primeiro, fundo continua a sequência), na prévia/planta,
-   no PDF e em `tecnico.baldrame.tocos`.
-5. **Oitões em número par com viga em duas águas: barrado.** A ficha
-   técnica bloqueia o envio (nenhum apoio cai na cumeeira), alinhado
-   com o plugin recusar. Não é mais só aviso.
-6. **Eixo dos apoios frente/fundo**: `apoios[].x`/`tocos[].x` crescem
-   da esquerda para a direita de quem olha da rua (x=0 na esquerda).
-   No Revit, x=0 do JSON é o eixo 2 e x=largura é o eixo 1: o plugin
-   espelha na conversão, sem inverter lados.
+### 9.4 Ficha
+- Tela Galpão: "Quantas naves? (1 = galpão único)"; ao passar de 1, mostra uma largura por nave (valor padrão = frente total dividida) e a soma conferida com a frente do terreno; aviso se uma nave passar de 23 m ou se a soma não fechar.
+- Prévia (planta e corte) desenhar as n naves e o pilar geminado.
+- Portões e alvenaria de frente e fundo passam a ter posição ao longo da frente total.
+
+### 9.5 Em aberto para o agente do sistema
+Nome e formato de `galpao.naves`, como a prévia e o PDF do resumo mostram várias naves, e se o orçamento trata geminado como uma obra ou várias.

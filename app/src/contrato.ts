@@ -1,17 +1,13 @@
 // Contrato solicitação ↔ plugin Revit (docs/contrato-solicitacao-plugin.md,
-// schema/solicitacao.schema.json, versão 2.0). Monta o JSON de exportação a
+// schema/solicitacao.schema.json, versão 1.1). Monta o JSON de exportação a
 // partir da ficha salva, sem redigitação. Valores técnicos que a ficha não
 // traz são derivados/padrão e marcados em tecnico.origemValores.
-// A 2.0 é quebra limpa decidida por Theophanes em 16/12/2026 (caps. 8/9):
-// ninguém usa a 1.x ainda, então nada fica depreciado — platibanda só nas
-// laterais, apoio sem "portico", alvenaria estruturada e naves do geminado.
 import { Hono } from "hono";
 import type { Env, Usuario } from "./types";
 import { carregarFicha, dadosDaFicha, solicitacaoDaFicha } from "./obra-base";
 import { gerarResumoPdf } from "./resumo-pdf";
-import { baldrameFrenteFundo, espessuraPiso, normalizarNaves } from "../public/previa/desenho.js";
 
-export const VERSAO_CONTRATO = "2.0";
+export const VERSAO_CONTRATO = "1.1";
 
 type Obj = Record<string, unknown>;
 const num = (v: unknown): number | null => {
@@ -51,33 +47,19 @@ export function montarExportacao(
   const ladosBrutos = (d.lados ?? {}) as Obj;
   const tecnicoFicha = (d.tecnico ?? {}) as Obj;
 
-  const naves = normalizarNaves(galpao as Record<string, unknown>);
-  const largura = Math.round(naves.soma * 100) / 100;
+  const largura = num(galpao.largura) ?? 0;
   const comprimento = num(galpao.comprimento) ?? 0;
   const peDireito = num(galpao.peDireito) ?? 0;
   const aguas = num(telhado.aguas) === 1 ? 1 : 2;
-  // Inclinação que vale é a técnica (engenheiro); a do telhado é o
-  // pedido original do cliente e vai como veio (null se não pediu).
-  const inclinacaoPedido = num(telhado.inclinacaoPct);
-  const inclinacao = num(tecnicoFicha.inclinacaoPct) ?? inclinacaoPedido ?? 20;
-  const fechamentoTecnico = (tecnicoFicha.fechamentoLados ?? {}) as Obj;
+  const inclinacao = num(telhado.inclinacaoPct) ?? num(tecnicoFicha.inclinacaoPct) ?? 20;
 
   const lado = (nome: string): Obj => {
     const l = (ladosBrutos[nome] ?? {}) as Obj;
     const telha = l.telha && typeof l.telha === "object" ? (l.telha as Obj) : null;
-    const fech = (fechamentoTecnico[nome] ?? {}) as Obj;
-    const tipoAlvenaria = ["nao", "blocos", "placas"].includes(String(l.alvenaria)) ? String(l.alvenaria) : null;
-    const base: Obj = {
+    return {
       divisa: typeof l.divisa === "boolean" ? l.divisa : null,
-      // Solicitação simples (bloco/placa/não) + altura definida pelo
-      // engenheiro no bloco técnico. altura null = até o pé-direito.
-      alvenaria: {
-        tipo: tipoAlvenaria,
-        altura: tipoAlvenaria && tipoAlvenaria !== "nao" ? num(fech.alvenariaAltura) : null,
-      },
-      // Faixa da telha definida pelo engenheiro; de null = topo da
-      // alvenaria, ate null = pé-direito/cumeeira.
-      telha: telha ? { tipo: txt(telha.tipo), de: num(fech.telhaDe), ate: num(fech.telhaAte) } : null,
+      alvenaria: txt(l.alvenaria),
+      telha: telha ? { tipo: txt(telha.tipo), de: num(telha.de), ate: num(telha.ate) } : null,
       portoes: Array.isArray(l.portoes)
         ? (l.portoes as Obj[]).map((p) => ({
             qtd: Math.max(1, Math.round(num(p.qtd) ?? 1)),
@@ -88,11 +70,9 @@ export function montarExportacao(
         : [],
       beiral: num(l.beiral) ?? 0,
       marquise: num(l.marquise) ?? 0,
+      platibanda: l.platibanda === true,
       calha: l.calha === true,
     };
-    // Platibanda só nas laterais: frente/fundo (oitões) não têm o campo.
-    if (nome === "esquerda" || nome === "direita") base.platibanda = l.platibanda === true;
-    return base;
   };
   const lados = { frente: lado("frente"), fundo: lado("fundo"), esquerda: lado("esquerda"), direita: lado("direita") };
 
@@ -125,13 +105,6 @@ export function montarExportacao(
     ? (tecnicoFicha.vaosPorticos as unknown[]).map(num).filter((v): v is number => v !== null && v > 0)
     : [];
   const vaos = vaosFicha.length ? vaosFicha : vaosDerivados(comprimento);
-  const trafegoPiso = ["leve", "medio", "pesado"].includes(String(piso.trafego)) ? String(piso.trafego) : null;
-  const espPiso = espessuraPiso(trafegoPiso, temPiso);
-  const desnivelBaldrame = num(tecnicoFicha.baldrameDesnivel);
-  const cotaTopoBaldrame = Math.round((-espPiso + (desnivelBaldrame ?? 0)) * 1000) / 1000;
-  const pilaresOitao = Math.max(0, Math.round(num(tecnicoFicha.pilaresIntermediarios) ?? 1));
-  const baldrameDerivado = baldrameFrenteFundo(naves.larguras, pilaresOitao);
-  const apoio = (v: unknown): string => (v === "viga" ? "viga" : "tesoura");
 
   return {
     versao: VERSAO_CONTRATO,
@@ -147,16 +120,14 @@ export function montarExportacao(
         ? { ...varianteRevisao.revisao, rotulo: `Rev. ${String(varianteRevisao.revisao.numero).padStart(2, "0")}` }
         : null,
     },
-    // Documento (CPF/CNPJ), e-mail e tipo de pessoa NÃO vão para o plugin:
-    // o anteprojeto não precisa de dado sensível do contratante.
     cliente: {
       nome: txt(cliente.nome) ?? "",
       telefone: txt(cliente.telefone),
+      email: txt(cliente.email),
       contato: txt(cliente.contato),
     },
     obra: {
       cidade: txt(obra.cidade),
-      uf: txt(obra.uf),
       endereco: txt(obra.endereco),
       lat: num(obra.lat),
       lng: num(obra.lng),
@@ -170,10 +141,6 @@ export function montarExportacao(
     galpao: {
       uso: txt(galpao.uso),
       largura,
-      // Geminado: uma obra, n naves; soma das larguras = largura total.
-      // Quantidade 1 = galpão único. Comprimento, pé-direito, inclinação,
-      // apoios, vãos, seções e fundação valem para todas as naves.
-      naves: { quantidade: naves.quantidade, larguras: naves.larguras },
       comprimento,
       peDireito,
       pavimentos: num(galpao.pavimentos) ? Math.round(num(galpao.pavimentos) as number) : 1,
@@ -181,25 +148,17 @@ export function montarExportacao(
       telhado: {
         aguas,
         caimentoUmaAgua,
-        inclinacaoPct: inclinacaoPedido,
+        inclinacaoPct: inclinacao,
         cobertura: typeof telhado.cobertura === "boolean" ? telhado.cobertura : null,
         telha: txt(telhado.telha),
       },
     },
     adicionais: {
-      piso: {
-        tem: temPiso,
-        trafego: temPiso ? trafegoPiso : null,
-        espessura: temPiso ? espPiso : null,
-      },
+      piso: { tem: temPiso, trafego: temPiso ? txt(piso.trafego) : null },
       baldrame: {
         tem: temBaldrame,
         onde: temBaldrame ? txt(baldrame.onde) : null,
-        // desnivel/cotaTopo moram só em tecnico.baldrame (fonte única).
-        espessuraPiso: espPiso,
-        largura: 0.15,
-        vaoMaximo: 7.2,
-        regraAltura: "H = vao/12 arredondado a 0,10 m",
+        nivel: temBaldrame ? txt(baldrame.nivel) : null,
       },
       marquise: {
         tem: temMarquise,
@@ -239,40 +198,11 @@ export function montarExportacao(
         telha: txt(telhado.telha),
         espacamentoMaxTercas: num(tecnicoFicha.espacamentoMaxTercas) ?? 1.85,
       },
-      frente: { apoio: apoio(tecnicoFicha.apoioFrente) },
-      fundo: { apoio: apoio(tecnicoFicha.apoioFundo) },
+      frente: { apoio: txt(tecnicoFicha.apoioFrente) ?? "tesoura" },
+      fundo: { apoio: txt(tecnicoFicha.apoioFundo) ?? "tesoura" },
       oitao: {
-        // Por nave (segmento de oitão), igualmente espaçados na nave.
-        // Vários pilares valem; com viga em duas águas, número par é
-        // barrado na ficha técnica (nenhum apoio na cumeeira) e o
-        // plugin recusa — alinhado dos dois lados (16/12/2026).
-        pilaresIntermediarios: pilaresOitao,
+        pilaresIntermediarios: num(tecnicoFicha.pilaresIntermediarios) ?? 1,
         recuoViga: num(tecnicoFicha.recuoViga) ?? 0.15,
-      },
-      baldrame: {
-        tem: temBaldrame,
-        desnivel: desnivelBaldrame,
-        cotaTopo: cotaTopoBaldrame,
-        espessuraPiso: espPiso,
-        largura: 0.15,
-        vaoMaximo: 7.2,
-        // Fundação do toco igual à do pilar de oitão (cálice 150x150 e
-        // sapata reta padrão). Laterais e divisa não levam toco.
-        fundacaoToco: "igual_oitao",
-        naves: baldrameDerivado.naves.map((nave) => ({
-          nave: nave.nave,
-          largura: nave.larguraNave,
-          k: nave.k,
-          vao: Math.round(nave.vao * 1000) / 1000,
-          altura: nave.altura,
-          apoios: nave.apoios.map((a) => ({ x: a.xGlobal, tipo: a.tipo })),
-        })),
-        tocos: baldrameDerivado.tocos,
-      },
-      // Divisa do geminado: duas calhas (uma por nave), sem platibanda.
-      calhasDivisa: {
-        quantidadePorDivisa: naves.quantidade > 1 ? 2 : 0,
-        divisas: naves.eixos.slice(1, -1),
       },
       secoesPilares: {
         lateral: secao(secoesBrutas.lateral),
@@ -294,9 +224,9 @@ export function montarExportacao(
         },
         caliceAltura: num(fundBruta.caliceAltura),
       },
-      // Resumo só das laterais; o detalhe que manda é
-      // lados.esquerda/direita.platibanda.
-      platibanda: lados.esquerda.platibanda === true || lados.direita.platibanda === true,
+      platibanda: ["frente", "fundo", "esquerda", "direita"].some(
+        (n) => lados[n as keyof typeof lados].platibanda === true,
+      ),
       origemValores: vaosFicha.length ? "ficha" : "derivado",
       observacoes: txt(tecnicoFicha.observacoes),
     },
