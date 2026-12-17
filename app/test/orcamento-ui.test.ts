@@ -65,6 +65,15 @@ describe('aba Orçamento igual ao mockup aprovado', () => {
     expect(html).not.toContain('Escolher arquivo JSON e importar');
   });
 
+  it('JSON da ficha é o contrato do plugin, nunca o formato interno 0.4', () => {
+    expect(html).toContain('Baixar JSON (plugin Revit)');
+    expect(html).toContain('Copiar JSON (plugin Revit)');
+    expect(html).toContain("fetch('/api/v1/obras/'+FICHA.id+'/exportar-json'");
+    expect(html).not.toContain("nome='ficha-'");
+    expect(html).not.toContain('copyText(JSON.stringify(buildJSON()');
+    expect(html).not.toContain('id="jsonout"');
+  });
+
   it('painel Modelo × ficha: sugestões campo a campo e Aceitar tudo', () => {
     for (const trecho of ['Modelo × ficha', 'data-act="motor-sugestao-modelo"',
       'data-act="motor-sugestao-modelo-tudo"', 'Aceitar tudo',

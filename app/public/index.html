@@ -1239,7 +1239,6 @@ function driveBox(){
   if(eng)return `<div class="note">A pasta no Drive ainda não foi criada${FICHA.drive==='desconectado'?' (o Drive não está ligado)':''}. <button type="button" class="link" data-act="drive">Tentar de novo</button></div>`;
   return `<div class="note">A ficha foi enviada. A pasta no Drive será criada pelo engenheiro.</div>`}
 function sentView(){
-  const json=JSON.stringify(buildJSON(),null,2);
   return `<header class="top"><div class="wrap"><div class="top-row"><span class="brand">${esc(FICHA.codigo||'Enviada')}</span><span class="pill">Enviada</span></div></div></header>
   <main class="wrap"><h1>Ficha enviada</h1>
   <div class="note">${FICHA.origem==='cadastro_manual'
@@ -1249,7 +1248,7 @@ function sentView(){
   <div class="note">O resumo da solicitação em PDF, com planta e corte do galpão, está pronto para baixar:</div>
   ${jsonBtns()}
   <aside class="previa-fixa"><details open><summary>Visão do galpão</summary>${previaHTML()}</details></aside>
-  <textarea id="jsonout" class="json" readonly aria-label="JSON da ficha">${esc(json)}</textarea>
+  <div class="note">O JSON para o plugin do Revit sai no contrato 2.x, com <b>tecnico.vaosPorticos</b> derivados da ficha quando o bloco técnico não traz vãos.</div>
   <div class="chs" style="margin-top:12px"><button type="button" class="btn ghost" data-act="reabrir" style="flex:1">Voltar e editar</button><button type="button" class="btn ghost" data-act="lista" style="flex:1">Minhas fichas</button></div></main>`}
 function render(top){
   const y=top?0:window.scrollY;
@@ -1267,12 +1266,23 @@ function ask(msg,okLabel,fn){const m=$('#modal');
   m.onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;m.innerHTML='';if(b.dataset.m==='ok')fn()}}
 function parseNum(s){let t=String(s).trim();if(t==='')return null;if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');const n=parseFloat(t);return isFinite(n)?n:null}
 function after(){save();if(S.step===4){const b=$('#planbox');if(b)b.innerHTML=planSVG()}if(PREVIA)PREVIA()}
-async function copyText(txt){try{await navigator.clipboard.writeText(txt);return true}catch(e){}
-  try{const t=$('#jsonout');if(t){t.focus();t.select();return document.execCommand('copy')}}catch(e){}return false}
+async function copyText(txt){try{await navigator.clipboard.writeText(txt);return true}catch(e){}return false}
+async function buscarJsonContrato(){
+  if(!FICHA||!FICHA.id)throw new Error('Envie a ficha antes de baixar o JSON do plugin.');
+  if(typeof gravar==='function')await gravar();
+  const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();
+  const r=await fetch('/api/v1/obras/'+FICHA.id+'/exportar-json',{headers:h,credentials:'same-origin'});
+  if(!r.ok){let j=null;try{j=await r.json()}catch(e){}throw new Error((j&&j.erro)||'Não foi possível baixar o JSON do plugin.')}
+  return await r.text()}
 async function baixar(){
-  const txt=JSON.stringify(buildJSON(),null,2),nome='ficha-'+((FICHA&&FICHA.codigo)||'obra')+'.json';
-  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=nome;document.body.appendChild(a);a.click();a.remove()}
-  catch(e){toast('Não foi possível baixar. Use “Copiar JSON”.')}}
+  try{const txt=await buscarJsonContrato(),nome='solicitacao-'+((FICHA&&FICHA.codigo)||'obra')+'.json';
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=nome;document.body.appendChild(a);a.click();a.remove();
+    toast('JSON do contrato baixado para o plugin do Revit.')}
+  catch(e){toast(e.message||'Não foi possível baixar o JSON do plugin.')}}
+async function copiarJsonContrato(){
+  try{const ok=await copyText(await buscarJsonContrato());
+    toast(ok?'JSON do contrato copiado para o plugin do Revit.':'Não foi possível copiar. Use “Baixar JSON (plugin Revit)”.')}
+  catch(e){toast(e.message||'Não foi possível copiar o JSON do plugin.')}}
 
 async function baixarPdf(id){
   const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();
@@ -1412,7 +1422,7 @@ app.addEventListener('click',e=>{
   else if(act==='recarregar')abrir(FICHA.id);
   else if(act==='baixar')baixar();
   else if(act==='baixar-pdf'){baixarPdf(FICHA.id).catch(e=>toast(e.message))}
-  else if(act==='copiarjson')copyText(JSON.stringify(buildJSON(),null,2)).then(ok=>toast(ok?'JSON copiado.':'Não foi possível copiar. Selecione o texto e copie.'));
+  else if(act==='copiarjson')copiarJsonContrato();
   else if(act==='reabrir'){SENT=false;S.step=STEPS.length-1;render(true)}
 });
 
@@ -1421,7 +1431,7 @@ app.addEventListener('click',e=>{
 /* ===== Servidor ===== */
 let FICHA=null,USER=null,LAST='',TIMER=null,GRAVANDO=null,ESTADO='salvo',CONFLITO=false,SENT=false;
 const rasc=()=>!FICHA||FICHA.status==='rascunho';
-const jsonBtns=()=>rasc()?'':`<div class="chs" style="margin-bottom:12px"><button type="button" class="btn pri" data-act="baixar-pdf" style="flex:1">Baixar resumo em PDF</button><button type="button" class="btn" data-act="baixar" style="flex:1">Baixar JSON</button><button type="button" class="btn" data-act="copiarjson" style="flex:1">Copiar JSON</button></div>`;
+const jsonBtns=()=>rasc()?'':`<div class="chs" style="margin-bottom:12px"><button type="button" class="btn pri" data-act="baixar-pdf" style="flex:1">Baixar resumo em PDF</button><button type="button" class="btn" data-act="baixar" style="flex:1">Baixar JSON (plugin Revit)</button><button type="button" class="btn" data-act="copiarjson" style="flex:1">Copiar JSON (plugin Revit)</button></div>`;
 const ATUAR=()=>localStorage.getItem('atuarComo')||'';
 async function api(m,u,b){
   const h={};if(b)h['Content-Type']='application/json';if(ATUAR())h['X-Atuar-Como']=ATUAR();

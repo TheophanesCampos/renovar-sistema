@@ -101,6 +101,48 @@ describe('contrato solicitação ↔ plugin Revit', () => {
     expect((saida.tecnico as Record<string, unknown>).platibanda).toBe(true);
   });
 
+  it('ficha interna 0.4 do Ivan exporta contrato 2.x com vaosPorticos derivados', () => {
+    // Regressão 17/12/2026: botão JSON da ficha baixava o formato
+    // interno 0.4 (tecnico.vaosPorticos null) e o plugin recusava.
+    const saida = montarExportacao(
+      {
+        id: 'ficha-ivan', codigo: '2026-001',
+        dados: {
+          versao: '0.4', status: 'enviada', unidades: 'm',
+          cliente: { nome: 'Ivan Moura' },
+          obra: { codigo: '2026-001', cidade: 'Eunápolis', uf: 'BA' },
+          galpao: { largura: 33, naves: { quantidade: 3, larguras: [11, 11, 11] }, comprimento: 30, peDireito: 7.5, telhado: { aguas: 2 } },
+          adicionais: { baldrame: true, mezanino: true },
+          baldrame: { onde: 'perimetro' },
+          mezanino: { tipo: 'total', de: null, ate: null },
+          tecnico: { vaosPorticos: null, inclinacaoPct: 20, pilaresIntermediarios: 1 },
+        },
+      },
+      { id: 'sol-ivan', status: 'em_elaboracao' },
+      { variante: null, revisao: null },
+    );
+    expect(errosDe(saida)).toEqual([]);
+    expect(saida.versao).toBe('2.1');
+    const tecnico = saida.tecnico as Record<string, any>;
+    expect(tecnico.vaosPorticos).toEqual([6, 6, 6, 6, 6]);
+    expect(tecnico.origemValores).toBe('derivado');
+    expect((saida.adicionais as Record<string, any>).mezanino.tipo).toBe('total');
+    // Vãos inválidos do bloco técnico não vazam: deriva do comprimento.
+    const invalida = montarExportacao(
+      {
+        id: 'ficha-ivan-2', codigo: '2026-001',
+        dados: {
+          cliente: { nome: 'Ivan Moura' },
+          galpao: { largura: 33, naves: { quantidade: 3, larguras: [11, 11, 11] }, comprimento: 30, peDireito: 7.5 },
+          tecnico: { vaosPorticos: [15, 15] },
+        },
+      },
+      null, { variante: null, revisao: null },
+    );
+    expect(errosDe(invalida)).toEqual([]);
+    expect((invalida.tecnico as Record<string, any>).vaosPorticos).toEqual([6, 6, 6, 6, 6]);
+  });
+
   it('sem adicionais marcados, blocos vêm tem:false e detalhes null', () => {
     const saida = montarExportacao(
       { id: 'f2', codigo: '2026-021', dados: { cliente: { nome: 'X' }, galpao: { largura: 10, comprimento: 35, peDireito: 6 } } },

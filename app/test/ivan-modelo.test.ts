@@ -19,8 +19,8 @@ const dadosIvan = () => ({
   cliente: { nome: 'Ivan Moura' },
   obra: { cidade: 'Eunápolis', uf: 'BA' },
   galpao: {
-    largura: 30, comprimento: 33, peDireito: 7.5,
-    naves: { quantidade: 1, larguras: [30] },
+    largura: 33, comprimento: 30, peDireito: 7.5,
+    naves: { quantidade: 3, larguras: [11, 11, 11] },
     telhado: { aguas: 2, inclinacaoPct: 20 },
   },
   adicionais: { baldrame: true, mezanino: true },
@@ -38,7 +38,8 @@ const quantIvan = (comModelo = true) => ({
   identificacao: { obraCodigo: '2026-001', variante: 'Mezanino total', revisao: 'Rev. 00' },
   ...(comModelo ? {
     modelo: {
-      largura_m: 30, comprimento_m: 33, pe_direito_m: 7.8,
+      largura_m: 33, comprimento_m: 30, pe_direito_m: 7.8,
+      naves: { quantidade: 3, larguras_m: [11, 11, 11] },
       aguas: 2, inclinacao_pct: 20,
       mezanino: { tem: true, tipo: 'total', altura_m: 4.8, escada: true },
       adicionais: { baldrame: true, mezanino: true },
@@ -327,7 +328,7 @@ describe('Ivan Moura: importação com sugestões e revisão publicada congelada
 
     // Recusar não altera a ficha.
     const divergente = quantIvan(true) as any;
-    divergente.modelo.comprimento_m = 34;
+    divergente.modelo.comprimento_m = 31;
     divergente.modelo.pe_direito_m = 7.8;
     const importado2 = await chamar('POST', '/api/v1/obras/obra-ivan/motor/quantitativos', {
       origem: 'revit', variante_id: variante.corpo.id, quantitativos: divergente,
@@ -339,6 +340,6 @@ describe('Ivan Moura: importação com sugestões e revisão publicada congelada
       { decisao: 'recusar' }, 'engenheiro');
     expect(recusado.status).toBe(200);
     const obraRecusa = await chamar('GET', '/api/v1/obras/obra-ivan', undefined, 'engenheiro');
-    expect(obraRecusa.corpo.obra.dados.galpao.comprimento).toBe(33);
+    expect(obraRecusa.corpo.obra.dados.galpao.comprimento).toBe(30);
   });
 });
