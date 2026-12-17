@@ -376,3 +376,14 @@ describe('publicar sem campo faltante escondido (Ivan 17/12/2026)', () => {
     expect(html).not.toContain('complete preços, área e prazo');
   });
 });
+
+describe('orçamento não recarrega durante a edição (Ivan 17/12/2026)', () => {
+  it('atualiza só a aba preservando campos, foco e rolagem', () => {
+    for (const trecho of ['atualizarAbaObraPreservando', 'capturarEdicaoObra',
+      'restaurarEdicaoObra', 'agendarRecalculoMotor', 'ORC_RECALCULANDO',
+      'await Promise.all([']) {
+      expect(html).toContain(trecho);
+    }
+    expect(html).not.toContain('setInterval');
+  });
+});

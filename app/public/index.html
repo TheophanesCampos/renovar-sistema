@@ -1548,6 +1548,63 @@ window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&JSON.stringify(S)!=
 
 /* ===== E1: página da obra (abas), link do cliente, arquivos e orçamento ===== */
 let OBRA=null,OBRA_ABA='visao',OBRA_DADOS=null,ORC_VARIANTE_ID=null;
+let OBRA_RENDER_TOKEN=0,OBRA_ATUALIZANDO=false;
+function capturarEdicaoObra(){
+  const raiz=document.getElementById('aba-conteudo');if(!raiz)return null;
+  const valores={};raiz.querySelectorAll('input,select,textarea').forEach((el,i)=>{
+    const chave=el.id?('id:'+el.id):('idx:'+i+':'+(el.className||''));
+    valores[chave]=el.type==='checkbox'||el.type==='radio'?el.checked:el.value});
+  const ativo=document.activeElement;
+  const foco=ativo&&raiz.contains(ativo)?{
+    id:ativo.id||'',classe:ativo.className||'',
+    indice:[...raiz.querySelectorAll('input,select,textarea')].indexOf(ativo),
+    inicio:typeof ativo.selectionStart==='number'?ativo.selectionStart:null,
+    fim:typeof ativo.selectionEnd==='number'?ativo.selectionEnd:null}:null;
+  const abertos=[...raiz.querySelectorAll('details')].map(d=>d.open);
+  const previa=document.getElementById('orc-previa');
+  return {valores,foco,abertos,previaAberta:!!(previa&&previa.classList.contains('aberto')),scrollY:window.scrollY};
+}
+function restaurarEdicaoObra(estado){
+  if(!estado)return;const raiz=document.getElementById('aba-conteudo');if(!raiz)return;
+  raiz.querySelectorAll('input,select,textarea').forEach((el,i)=>{
+    const chave=el.id?('id:'+el.id):('idx:'+i+':'+(el.className||''));
+    if(!(chave in estado.valores))return;
+    if(el.type==='checkbox'||el.type==='radio')el.checked=!!estado.valores[chave];
+    else if(el.type!=='file')el.value=estado.valores[chave]});
+  raiz.querySelectorAll('details').forEach((d,i)=>{if(i<estado.abertos.length)d.open=estado.abertos[i]});
+  const previa=document.getElementById('orc-previa');
+  if(previa&&estado.previaAberta)previa.classList.add('aberto');
+  window.scrollTo(0,estado.scrollY||0);
+  if(estado.foco){
+    let alvo=estado.foco.id?document.getElementById(estado.foco.id):null;
+    if(!alvo)alvo=raiz.querySelectorAll('input,select,textarea')[estado.foco.indice]||null;
+    if(alvo){alvo.focus({preventScroll:true});
+      if(estado.foco.inicio!=null&&alvo.setSelectionRange)try{alvo.setSelectionRange(estado.foco.inicio,estado.foco.fim)}catch(e){}}}
+}
+async function htmlAbaObra(){
+  if(OBRA_ABA==='visao')return abaVisao();
+  if(OBRA_ABA==='solicitacao')return abaSolicitacao();
+  if(OBRA_ABA==='orcamento')return abaOrcamento();
+  if(OBRA_ABA==='arquivos')return abaArquivos();
+  if(OBRA_ABA==='historico')return abaHistorico();
+  return `<div class="card"><h2>${esc((ABAS_OBRA.find(a=>a[0]===OBRA_ABA)||[])[1]||'')}</h2><p class="lead">Em breve: esta etapa entra nas próximas entregas (contrato, projetos, fabricação e montagem), sem fingir que já funciona.</p></div>`;
+}
+async function atualizarAbaObraPreservando(){
+  if(!OBRA||OBRA_ATUALIZANDO)return;
+  const alvo=document.getElementById('aba-conteudo');if(!alvo)return;
+  OBRA_ATUALIZANDO=true;const token=++OBRA_RENDER_TOKEN;
+  try{
+    const dados=await api('GET','/api/v1/obras/'+OBRA);
+    if(token!==OBRA_RENDER_TOKEN)return;OBRA_DADOS=dados;
+    const html=await htmlAbaObra();
+    if(token!==OBRA_RENDER_TOKEN)return;
+    // Captura no último instante: o que foi digitado durante as
+    // requisições volta para os campos novos, com foco e rolagem.
+    const estado=capturarEdicaoObra();
+    alvo.innerHTML=html;restaurarEdicaoObra(estado);
+  }catch(e){toast(e.message)}
+  finally{OBRA_ATUALIZANDO=false}
+}
 const ABAS_OBRA=[['visao','Visão geral'],['solicitacao','Solicitação'],['orcamento','Orçamento'],
  ['contrato','Contrato','em breve'],['projetos','Projetos','em breve'],['fabricacao','Fabricação','em breve'],
  ['montagem','Montagem','em breve'],['arquivos','Arquivos'],['historico','Histórico']];
@@ -1600,8 +1657,11 @@ function abasHTML(){
   return `<nav class="abas-obra" aria-label="Abas da obra">${ABAS_OBRA.map(a=>
     `<button type="button" class="${OBRA_ABA===a[0]?'on':''}" data-act="aba-obra" data-aba="${a[0]}">${a[1]}${a[2]?'<span class="soon">'+a[2]+'</span>':''}${a[0]==='visao'&&OBRA_DADOS.sugestoes_pendentes?' <span class="tag">'+OBRA_DADOS.sugestoes_pendentes+' sugestão(ões)</span>':''}</button>`).join('')}</nav>`}
 async function mostrarObra(id,aba){
+  const mesmaObra=OBRA===id&&OBRA_ABA===(aba||'visao')&&!!document.getElementById('aba-conteudo');
+  if(mesmaObra){await atualizarAbaObraPreservando();return}
+  const token=++OBRA_RENDER_TOKEN;
   OBRA=id;OBRA_ABA=aba||'visao';FICHA=null;
-  try{OBRA_DADOS=await api('GET','/api/v1/obras/'+id)}
+  try{OBRA_DADOS=await api('GET','/api/v1/obras/'+id);if(token!==OBRA_RENDER_TOKEN)return}
   catch(e){$('#app').innerHTML=`<main class="wrap"><h1>Obra não encontrada</h1><p class="lead">${esc(e.message)}</p><button type="button" class="btn" data-act="lista">Voltar às obras</button></main>`;return}
   const o=OBRA_DADOS.obra;
   const galO=(o.dados&&o.dados.galpao)||{};
@@ -1624,16 +1684,10 @@ async function mostrarObra(id,aba){
     b.classList.toggle('on',ehOrc?t.startsWith('Orçamentos'):t.startsWith('Obras e solicitações'))})},0);
   window.scrollTo(0,0);
   const alvo=$('#aba-conteudo');
-  try{
-    if(OBRA_ABA==='visao')alvo.innerHTML=await abaVisao();
-    else if(OBRA_ABA==='solicitacao')alvo.innerHTML=abaSolicitacao();
-    else if(OBRA_ABA==='orcamento')alvo.innerHTML=await abaOrcamento();
-    else if(OBRA_ABA==='arquivos')alvo.innerHTML=await abaArquivos();
-    else if(OBRA_ABA==='historico')alvo.innerHTML=await abaHistorico();
-    else alvo.innerHTML=`<div class="card"><h2>${esc((ABAS_OBRA.find(a=>a[0]===OBRA_ABA)||[])[1]||'')}</h2><p class="lead">Em breve: esta etapa entra nas próximas entregas (contrato, projetos, fabricação e montagem), sem fingir que já funciona.</p></div>`;
-  }catch(e){alvo.innerHTML=`<div class="errbox">${esc(e.message)}</div>`}
+  try{const html=await htmlAbaObra();if(token===OBRA_RENDER_TOKEN)alvo.innerHTML=html}
+  catch(e){if(token===OBRA_RENDER_TOKEN)alvo.innerHTML=`<div class="errbox">${esc(e.message)}</div>`}
 }
-const recarregarObra=()=>location.hash==='#orcamentos'?mostrarOrcamentos():mostrarObra(OBRA,OBRA_ABA);
+const recarregarObra=()=>location.hash==='#orcamentos'?mostrarOrcamentos():(document.getElementById('aba-conteudo')?atualizarAbaObraPreservando():mostrarObra(OBRA,OBRA_ABA));
 
 async function abaVisao(){
   const o=OBRA_DADOS.obra,d=o.dados||{},cli=d.cliente||{},gal=d.galpao||{};
@@ -1961,12 +2015,16 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   if(!podeMotor())return '';
   let tabelas=[],quants=[],orcs=orcsPre||null,textos=null,catalogo=[],insumosMotor=null;
   try{
-    tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
-    quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
-    if(!orcs)orcs=(await api('GET','/api/v1/obras/'+OBRA+'/motor/orcamentos')).orcamentos||[];
-    textos=await api('GET','/api/v1/motor/textos');
-    try{catalogo=(await api('GET','/api/v1/motor/itens-especiais')).itens||[]}catch(e){}
-    try{insumosMotor=(await api('GET','/api/v1/motor/insumos')).insumos||null}catch(e){}
+    const [rTabelas,rQuants,rOrcs,rTextos,rCatalogo,rInsumos]=await Promise.all([
+      api('GET','/api/v1/motor/tabelas'),
+      api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos'),
+      orcs?Promise.resolve({orcamentos:orcs}):api('GET','/api/v1/obras/'+OBRA+'/motor/orcamentos'),
+      api('GET','/api/v1/motor/textos'),
+      api('GET','/api/v1/motor/itens-especiais').catch(()=>({itens:[]})),
+      api('GET','/api/v1/motor/insumos').catch(()=>({insumos:null}))]);
+    tabelas=rTabelas.tabelas||[];quants=rQuants.quantitativos||[];
+    orcs=rOrcs.orcamentos||[];textos=rTextos;
+    catalogo=rCatalogo.itens||[];insumosMotor=rInsumos.insumos||null;
   }catch(e){return `<div class="card"><h2>Orçamento</h2><p class="lead">${esc(e.message)}</p></div>`}
   const ativa=tabelas.find(t=>t.status==='ativa');
   const txt=(textos&&textos.textos)||{};
@@ -2272,7 +2330,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
 
 /* Orçamento (mockup aprovado): salvar automático, recalcular pela
    faixa e importar ao escolher o arquivo. */
-let ORC_SALVO_TIMER=null,ORC_SALVANDO=false;
+let ORC_SALVO_TIMER=null,ORC_SALVANDO=false,ORC_RECALC_TIMER=null,ORC_RECALCULANDO=false,ORC_RECALC_PENDENTE=false;
 const valCampo=id=>{const el=document.getElementById(id);return el?el.value.trim():''};
 function marcarSalvoOrc(){
   const el=document.getElementById('orc-salvo');if(!el)return;
@@ -2308,6 +2366,11 @@ async function salvarItensOrc(){
     marcarSalvoOrc();
   }catch(e){toast(e.message)}
   ORC_SALVANDO=false}
+async function aguardarSalvarOrc(){
+  clearTimeout(ORC_SALVO_TIMER);
+  while(ORC_SALVANDO)await new Promise(r=>setTimeout(r,80));
+  await salvarItensOrc();
+}
 function agendarSalvarOrc(){
   clearTimeout(ORC_SALVO_TIMER);
   ORC_SALVO_TIMER=setTimeout(salvarItensOrc,800)}
@@ -2327,10 +2390,27 @@ function linhaItemOrcHTML({codigo,secao,descricao,quantidade,unidade,precoCent,t
     <div class="orc-cel remover-cel"><button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button></div>
   </div>`}
 async function recalcularMotor(){
-  const tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
+  if(ORC_RECALCULANDO){ORC_RECALC_PENDENTE=true;return}
+  ORC_RECALCULANDO=true;
+  try{await recalcularMotorInterno()}
+  finally{ORC_RECALCULANDO=false;
+    if(ORC_RECALC_PENDENTE){ORC_RECALC_PENDENTE=false;
+      clearTimeout(ORC_RECALC_TIMER);
+      ORC_RECALC_TIMER=setTimeout(()=>recalcularMotor().catch(err=>toast(err.message)),250)}}
+}
+function agendarRecalculoMotor(){
+  clearTimeout(ORC_RECALC_TIMER);
+  ORC_RECALC_TIMER=setTimeout(()=>recalcularMotor().catch(err=>toast(err.message)),450);
+}
+async function recalcularMotorInterno(){
+  await aguardarSalvarOrc();
+  const [rTabelas,rQuants]=await Promise.all([
+    api('GET','/api/v1/motor/tabelas'),
+    api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')]);
+  const tabelas=rTabelas.tabelas||[];
   const ativa=tabelas.find(t=>t.status==='ativa');
   const tabelaId=valCampo('motor-tabela')||(ativa&&ativa.id);
-  const quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
+  const quants=rQuants.quantitativos||[];
   const quant=quants.find(q=>!q.variante_id||!ORC_VARIANTE_ID||q.variante_id===ORC_VARIANTE_ID)||quants[0];
   if(!quant){toast('Escolha o arquivo JSON de quantitativos primeiro.');return}
   if(!tabelaId){toast('Crie a tabela de preços na aba Orçamentos primeiro.');return}
@@ -2381,11 +2461,16 @@ async function importarQuantitativosOrc(input){
     {origem:'revit',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
   toast('Quantitativos importados.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));
   try{await recalcularMotor()}catch(e){toast(e.message);recarregarObra()}}
+document.addEventListener('focusin',e=>{
+  const t=e.target;
+  if(t&&['motor-tabela','dist-km','dist-peso','motor-prazo'].includes(t.id))
+    t.dataset.valorRecalc=t.value});
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='motor-quant-arquivo'){importarQuantitativosOrc(t).catch(err=>toast(err.message));return}
   if(['motor-tabela','dist-km','dist-peso','motor-prazo'].includes(t.id)){
-    recalcularMotor().catch(err=>toast(err.message));return}
+    if(t.dataset.valorRecalc!==undefined&&t.dataset.valorRecalc===t.value)return;
+    t.dataset.valorRecalc=t.value;agendarRecalculoMotor();return}
   if(t.closest&&t.closest('.resultado-orcamento')&&t.closest('.resultado-item')){
     const linha=t.closest('.resultado-item');linha.dataset.editado='1';agendarSalvarOrc()}});
 
