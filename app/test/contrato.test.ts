@@ -101,6 +101,24 @@ describe('contrato solicitação ↔ plugin Revit', () => {
     expect((saida.tecnico as Record<string, unknown>).platibanda).toBe(true);
   });
 
+  it('ficha interna 0.4 do Ivan exporta contrato 2.0 com vaosPorticos derivados', () => {
+    const saida = montarExportacao(
+      { id: 'ficha-ivan', codigo: '2026-001', dados: {
+        versao: '0.4', status: 'enviada', unidades: 'm',
+        cliente: { nome: 'Ivan Moura' }, obra: { codigo: '2026-001', cidade: 'Eunápolis', uf: 'BA' },
+        galpao: { largura: 33, naves: { quantidade: 3, larguras: [11, 11, 11] }, comprimento: 30, peDireito: 7.5, telhado: { aguas: 2 } },
+        adicionais: { baldrame: true, mezanino: true }, baldrame: { onde: 'perimetro' },
+        mezanino: { tipo: 'total', de: null, ate: null },
+        tecnico: { vaosPorticos: null, inclinacaoPct: 20, pilaresIntermediarios: 1 },
+      } },
+      { id: 'sol-ivan', status: 'em_elaboracao' }, { variante: null, revisao: null },
+    );
+    expect(errosDe(saida)).toEqual([]);
+    expect(saida.versao).toBe('2.0');
+    expect((saida.tecnico as Record<string, any>).vaosPorticos).toEqual([6, 6, 6, 6, 6]);
+    expect((saida.tecnico as Record<string, any>).origemValores).toBe('derivado');
+  });
+
   it('sem adicionais marcados, blocos vêm tem:false e detalhes null', () => {
     const saida = montarExportacao(
       { id: 'f2', codigo: '2026-021', dados: { cliente: { nome: 'X' }, galpao: { largura: 10, comprimento: 35, peDireito: 6 } } },

@@ -15,6 +15,15 @@ describe('página carrega (regressão tela em branco 16/12/2026)', () => {
 });
 
 describe('aba Orçamento igual ao mockup aprovado', () => {
+  it('JSON da ficha é o contrato do plugin, nunca o formato interno 0.4', () => {
+    expect(html).toContain('Baixar JSON (plugin Revit)');
+    expect(html).toContain('Copiar JSON (plugin Revit)');
+    expect(html).toContain("fetch('/api/v1/obras/'+FICHA.id+'/exportar-json'");
+    expect(html).not.toContain("nome='ficha-'");
+    expect(html).not.toContain('copyText(JSON.stringify(buildJSON()');
+    expect(html).not.toContain('id="jsonout"');
+  });
+
   it('ordem da tela: Variantes, edição, revisão, memorial', () => {
     const ordem = [
       '<h2>Variantes</h2>',
