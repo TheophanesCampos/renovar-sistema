@@ -337,12 +337,13 @@ describe('planilha do diretor/engenheiro (mockup aprovado 17/12/2026)', () => {
   });
 
   it('mobile sem rolagem lateral, seções recolhíveis e resumo acessível', () => {
+    const css = readFileSync('public/css/app.css', 'utf8');
     for (const trecho of ['.pd{box-sizing:border-box;max-width:100%;overflow:hidden',
       '@media (max-width:700px)', '.pd-tab-cab{display:none}',
       '.pd-item{grid-template-columns:minmax(0,1fr) auto',
       '.pd-item .meta-mob{display:block}', '.pd-ind-grid{grid-template-columns:1fr 1fr}',
-      '.pd-resumo{position:sticky;bottom:8px']) expect(html).toContain(trecho);
-    const cssPd = html.slice(html.indexOf('.pd{box-sizing'), html.indexOf('/* Ficha: mapa'));
+      '.pd-resumo{position:sticky;bottom:8px']) expect(css).toContain(trecho);
+    const cssPd = css.slice(css.indexOf('.pd{box-sizing'), css.indexOf('/* Ficha: mapa'));
     expect(cssPd).not.toContain('min-width:980px');
     expect(cssPd).not.toContain('overflow-x:auto');
   });
@@ -359,9 +360,10 @@ describe('grade da planilha do diretor sem sobreposição (17/12/2026)', () => {
     expect(componente).toContain('class="pd-num pd-total"');
     expect(componente).not.toContain('class="num un"');
     expect(componente).not.toContain('class="num qtd"');
-    expect(html).toContain(
+    const css = readFileSync('public/css/app.css', 'utf8');
+    expect(css).toContain(
       '.pd-tab-cab,.pd-item{display:grid;grid-template-columns:minmax(0,1fr) 78px 46px 118px 128px');
-    expect(html).toContain('.pd-item .pd-qtd,.pd-item .pd-unidade,.pd-item .pd-unitario{display:none}');
+    expect(css).toContain('.pd-item .pd-qtd,.pd-item .pd-unidade,.pd-item .pd-unitario{display:none}');
   });
 });
 
