@@ -34,7 +34,7 @@ Galpão padrão por índices R$/m² (fundação, estrutura, cobertura); o que
 foge do padrão por peça/m³, m², m, un ou vb. Tabela interna por
 região/ano com faixa mínima/máxima e preço padrão; editar preço gera
 versão nova da tabela; o histórico de versões fica visível e consultável
-no passo 2 da aba Orçamento (consultar, comparar com a atual e voltar a
+na página Orçamentos (consultar, comparar com a atual e voltar a
 usar uma antiga, sempre criando versão nova), e cada cálculo mostra a
 tabela/região/ano/versão que usou. O multiplicador comercial específico das planilhas
 antigas fica fora, por decisão dele. Frete continua embutido no preço.
@@ -208,17 +208,21 @@ Decisões do Theophanes aplicadas sobre a primeira fatia:
   Para publicar: merge, migrações `0009`–`0011`, rodar o seed oficial uma
   vez e preencher CUB/preço do portão/anexo/marquise/lanternim quando ele
   confirmar os valores.
-- **UX transparente do resultado (16/12/2026):** peso do último JSON é
-  puxado para o passo 3; tabela/insumos na obra ficam fechados e
-  expansíveis (edição completa na página Orçamentos); o passo 5 mostra a
-  planilha pronta editável antes de imprimir — item, quantidade, unidade,
-  preço padrão/base, acréscimo de entrega/montagem separado e total, com
-  item do cadastro adicionável. Edição salva por
-  `PUT /motor/orcamentos/:id/itens` só em rascunho e recalcula no
-  servidor. Base/acréscimo são memória interna e são removidos de
-  `itensPublicos`, sem aparecer para diretor/cliente. Botão renomeado para
-  **“Usar este cálculo na Rev. 00”**: copia para a revisão em rascunho;
-  publicar para o diretor continua sendo o botão da revisão abaixo.
+- **Tela igual ao mockup aprovado (fidelidade, 17/12/2026):** a aba
+  Orçamento é uma tela só, sem passos numerados — Variantes em linhas
+  enxutas (selo Ativa, total, Abrir/Aberta abaixo, Excluir), edição da
+  variante com faixa de quantitativos (só **Escolher arquivo JSON**,
+  importa ao escolher e já calcula), faixa única de tabela de preços,
+  distância, peso e prazo com Excel/PDF (mudar a faixa recalcula,
+  preservando item manual/do cadastro e ajuste manual), planilha única
+  tipo Excel com preço base, transporte e montagem **unitários**, preço
+  final e total, item do cadastro e item novo no rodapé da planilha,
+  total grafite com R$/m² e **salvamento automático** (✓ Salvo). Abaixo,
+  uma linha enxuta da revisão e uma do memorial, cada uma com Abrir;
+  publicar passa pela **prévia do diretor**. Ajustes do cálculo
+  (equipe, interruptores, textos, histórico) ficam recolhidos dentro do
+  memorial; edição de preços/insumos é na página Orçamentos. Base e
+  acréscimos são memória interna e não aparecem para diretor/cliente.
 - **Pacote simplificado (decisões de Theophanes, 16/12/2026):** variantes
   explícitas no início da aba Orçamento; abrir a variante abre a edição
   dela. Um cálculo atual por variante; anteriores são histórico recolhido

@@ -291,13 +291,6 @@ body.view-mobile footer.nav{bottom:calc(64px + env(safe-area-inset-bottom))}
 .devbar-warn{color:#8a6d1c;font-weight:600}
 @media (max-width:520px){.devbar select{max-width:100%;flex:1 1 180px}}
 
-/* Orçamento em passos (motor interno) */
-.passo{border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px;background:#fbfcfd}
-.passo-h{display:flex;align-items:center;gap:10px;margin:0 0 6px}
-.passo-num{flex:0 0 auto;width:28px;height:28px;border-radius:99px;background:var(--grafite);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
-.passo-num.ok{background:#1c7c43}
-.passo-h h3{margin:0;font-size:16px}
-.passo .st{margin-left:auto;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
 .grid2{display:grid;gap:10px}
 @media(min-width:640px){.grid2{grid-template-columns:1fr 1fr}}
 .check-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-weight:600}
@@ -334,6 +327,117 @@ body.view-mobile .variantes-grid{grid-template-columns:1fr}
 .form-rev .mini input,.form-rev .mini textarea,.form-rev .mini select{margin-top:4px}
 .card .mini{display:block;margin:0 0 10px}
 .card .mini input,.card .mini select{margin-top:4px}
+
+
+/* ===== Orçamento: fidelidade ao mockup aprovado (16/12/2026) =====
+   Uma tela só: Variantes, edição (quantitativos + faixa + planilha),
+   linha da revisão e linha do memorial. Sem passos numerados. */
+.wrap-orc{max-width:1120px}
+body.view-mobile .wrap-orc{max-width:430px}
+.orc-mock{font-size:15px;color:#1c2129}
+.orc-sec{background:#fff;border:1px solid #dde1e8;border-radius:14px;padding:18px 20px;margin-bottom:16px}
+.orc-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.orc-cab h2{font-size:17px;margin:0}
+.orc-salvo{font-size:12.5px;color:#177245;font-weight:600;opacity:0;transition:opacity .25s}
+.orc-salvo.on{opacity:1}
+.orc-mock .btn{border:1px solid #c9cfda;background:#fff;color:#1c2129;border-radius:10px;padding:8px 16px;font-weight:700;min-height:40px;font-size:15px;box-shadow:none}
+.orc-mock .btn:hover{border-color:#9aa3b3}
+.orc-mock .btn.sm{min-height:36px;padding:6px 13px;font-size:13.5px}
+.orc-mock .btn.pri{background:#c8102e;border-color:#c8102e;color:#fff}
+.orc-mock .btn.pri:hover{background:#a80d26}
+.orc-mock .btn.grafite{background:#20242c;border-color:#20242c;color:#fff}
+.orc-nova{display:flex;gap:8px;flex-wrap:wrap}
+.orc-nova input{width:210px;min-height:40px;padding:8px 12px;border:1px solid #c9cfda;border-radius:10px;font-size:15px;background:#fff}
+.orc-linha{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid #dde1e8;border-radius:12px;padding:10px 14px;margin-bottom:8px;background:#fff}
+.orc-linha:last-child{margin-bottom:0}
+.orc-linha.ativa{border-color:#20242c;box-shadow:inset 3px 0 0 #c8102e}
+.orc-linha .nome{font-weight:700;font-size:15.5px}
+.orc-linha .meta{color:#68707e;font-size:13.5px}
+.orc-linha .total{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.orc-selo{font-size:11px;font-weight:800;border-radius:999px;padding:2px 9px;letter-spacing:.02em}
+.orc-selo.ativa{background:#20242c;color:#fff}
+.orc-selo.rascunho{background:#fdf3d7;color:#9a6700}
+.orc-selo.publicada{background:#e2f2e8;color:#177245}
+.orc-excluir{color:#c8102e!important;border-color:transparent!important;background:transparent!important}
+.orc-excluir:hover{border-color:#f0c3cb!important;background:#fdf1f3!important}
+.orc-vazio{color:#68707e;padding:6px 2px}
+.orc-faixa{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid #dde1e8;border-radius:12px;padding:10px 14px;margin-bottom:10px;background:#fafbfc}
+.orc-faixa .rotulo{font-weight:700}
+.orc-faixa .meta{color:#68707e;font-size:13.5px}
+.orc-faixa .direita{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.orc-campo{display:flex;align-items:center;gap:7px;font-size:13.5px;color:#68707e;font-weight:600}
+.orc-campo input,.orc-campo select{min-height:38px;padding:6px 10px;color:#1c2129;border:1px solid #c9cfda;border-radius:10px;background:#fff;font-size:15px;width:auto}
+.orc-campo input{width:84px;text-align:right;font-variant-numeric:tabular-nums}
+.orc-planilha{border:1px solid #c9cfda;border-radius:12px;overflow-x:auto;background:#fff}
+.orc-grade{display:grid;grid-template-columns:minmax(190px,1fr) 92px 62px 118px 118px 118px 126px 132px 40px;min-width:980px}
+.orc-grade.cab{background:#20242c;color:#fff;font-size:12px;font-weight:700}
+.orc-grade.cab>div{padding:9px 10px;text-align:right}
+.orc-grade.cab>div:first-child{text-align:left}
+.orc-grade.orc-item{border-top:1px solid #dde1e8;align-items:stretch;background:#fff}
+.orc-grade.orc-item:nth-child(even){background:#fafbfc}
+.orc-cel{border-left:1px solid #dde1e8;display:flex;align-items:center}
+.orc-cel:first-child{border-left:0}
+.orc-cel input{width:100%;border:0;background:transparent;padding:10px;min-height:42px;text-align:right;font-variant-numeric:tabular-nums;border-radius:0;font-size:15px;box-shadow:none}
+.orc-cel input.nome-item{text-align:left;font-weight:600}
+.orc-cel input:focus,.orc-cel select:focus{outline:none;background:#fff8e6;box-shadow:inset 0 0 0 2px #e8c766;border-color:transparent}
+.orc-cel select{width:100%;border:0;background:transparent;min-height:42px;padding:6px 4px;border-radius:0;text-align:center;font-size:15px;box-shadow:none}
+.orc-cel.valor{justify-content:flex-end;padding:10px;font-variant-numeric:tabular-nums;background:#f3f5f8}
+.orc-cel.valor.final{font-weight:700}
+.orc-cel.valor.total-item{font-weight:800}
+.orc-remover{border:0;background:transparent;color:#b6bdc9;font-size:17px;width:100%;min-height:42px;cursor:pointer}
+.orc-remover:hover{color:#c8102e}
+.orc-rodape{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid #c9cfda;padding:12px 14px;background:#fafbfc;min-width:980px}
+.orc-rodape select{min-width:230px;min-height:40px;padding:8px 12px;border:1px solid #c9cfda;border-radius:10px;background:#fff;font-size:15px;width:auto}
+.orc-rodape select.alerta{border-color:#c8102e;box-shadow:0 0 0 3px #fbe3e8}
+.orc-total-geral{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;background:#20242c;color:#fff;font-size:16px;min-width:980px}
+.orc-total-geral b{font-size:21px;font-variant-numeric:tabular-nums}
+.orc-total-geral .m2{color:#aeb6c4;font-size:13.5px;font-weight:600}
+.orc-expansivel{flex-basis:100%;border-top:1px solid #dde1e8;margin-top:12px;padding-top:12px}
+.orc-rev-linha{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 4px;border-bottom:1px solid #dde1e8}
+.orc-rev-linha .meta{color:#68707e;font-size:13.5px}
+.orc-rev-linha .total{margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums}
+.orc-acoes{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.orc-acoes .btn{flex:1;min-width:170px;min-height:46px}
+.orc-memorial-linhas{font-variant-numeric:tabular-nums}
+.orc-memorial-linhas div{display:flex;justify-content:space-between;gap:14px;padding:7px 4px;border-bottom:1px solid #dde1e8}
+.orc-memorial-linhas div:last-child{border-bottom:0;font-weight:800}
+.orc-ajustes{margin-top:14px;border:1px dashed #c9cfda;border-radius:12px;padding:10px 12px;background:#fff}
+.orc-ajustes summary{font-weight:700;cursor:pointer;padding:4px 0}
+.orc-overlay{display:none;position:fixed;inset:0;background:rgba(24,27,34,.55);z-index:40;align-items:flex-start;justify-content:center;padding:26px 14px;overflow:auto}
+.orc-overlay.aberto{display:flex}
+.orc-folha{background:#fff;border-radius:16px;max-width:720px;width:100%;padding:26px 28px;box-shadow:0 24px 60px rgba(0,0,0,.3)}
+.orc-folha .marca{color:#c8102e;font-weight:800;letter-spacing:.14em;font-size:18px}
+.orc-folha h3{margin:14px 0 2px;font-size:20px}
+.orc-folha .meta{color:#68707e;font-size:13.5px;margin-bottom:16px}
+.orc-folha table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.orc-folha th{text-align:right;font-size:12px;color:#68707e;padding:7px 8px;border-bottom:2px solid #20242c}
+.orc-folha th:first-child{text-align:left}
+.orc-folha td{padding:8px;text-align:right;border-bottom:1px solid #dde1e8}
+.orc-folha td:first-child{text-align:left}
+.orc-folha .soma{display:flex;justify-content:space-between;font-size:17px;font-weight:800;padding:14px 8px 4px}
+.orc-folha .obs{color:#68707e;font-size:13px;margin-top:10px}
+@media (max-width:900px){
+ .orc-sec{padding:15px 14px}
+ .orc-nova{width:100%}.orc-nova input{flex:1;width:auto}
+ .orc-linha .total{margin-left:0;width:100%}
+ .orc-faixa .direita{margin-left:0}
+ .orc-grade.cab{display:none}
+ .orc-grade.orc-item{grid-template-columns:1fr 1fr;padding:8px 10px 12px;gap:8px 12px;min-width:0}
+ .orc-cel{border-left:0;flex-direction:column;align-items:stretch}
+ .orc-cel::before{content:attr(data-rotulo);font-size:11px;font-weight:700;color:#68707e;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+ .orc-cel input,.orc-cel select{border:1px solid #dde1e8;border-radius:9px;background:#fff;min-height:40px}
+ .orc-cel.valor{border-radius:9px;justify-content:flex-end}
+ .orc-cel.nome-cel{grid-column:1/-1}
+ .orc-cel.remover-cel{grid-column:1/-1}
+ .orc-cel.remover-cel::before{display:none}
+ .orc-remover{border:1px solid #dde1e8;border-radius:9px;color:#c8102e;font-size:13.5px;font-weight:700}
+ .orc-remover::after{content:" Remover item"}
+ .orc-rodape,.orc-total-geral{min-width:0}
+ .orc-rodape select{flex:1 1 100%;min-width:0}
+ .orc-rodape .btn{flex:1}
+ .orc-folha{padding:20px 16px}
+ .orc-folha td,.orc-folha th{padding:7px 4px;font-size:13.5px}
+}
 
 /* Ficha: mapa, adicionais e prévia geométrica */
 .ficha-grid{display:block}
@@ -1077,7 +1181,7 @@ let tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='bl
 function ask(msg,okLabel,fn){const m=$('#modal');
   m.innerHTML=`<div class="modal" role="dialog" aria-modal="true"><div class="box"><p style="margin:0;font-weight:600">${esc(msg)}</p><div class="row"><button type="button" class="btn" data-m="no">Cancelar</button><button type="button" class="btn pri" data-m="ok">${esc(okLabel)}</button></div></div></div>`;
   m.onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;m.innerHTML='';if(b.dataset.m==='ok')fn()}}
-function parseNum(s){const t=String(s).replace(',','.').trim();if(t==='')return null;const n=parseFloat(t);return isFinite(n)?n:null}
+function parseNum(s){let t=String(s).trim();if(t==='')return null;if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');const n=parseFloat(t);return isFinite(n)?n:null}
 function after(){save();if(S.step===4){const b=$('#planbox');if(b)b.innerHTML=planSVG()}if(PREVIA)PREVIA()}
 async function copyText(txt){try{await navigator.clipboard.writeText(txt);return true}catch(e){}
   try{const t=$('#jsonout');if(t){t.focus();t.select();return document.execCommand('copy')}}catch(e){}return false}
@@ -1405,14 +1509,24 @@ async function mostrarObra(id,aba){
   try{OBRA_DADOS=await api('GET','/api/v1/obras/'+id)}
   catch(e){$('#app').innerHTML=`<main class="wrap"><h1>Obra não encontrada</h1><p class="lead">${esc(e.message)}</p><button type="button" class="btn" data-act="lista">Voltar às obras</button></main>`;return}
   const o=OBRA_DADOS.obra;
-  $('#app').innerHTML=`${obraHeader()}<main class="wrap">${devBar()}
-    <button type="button" class="link" data-act="lista">← Obras e solicitações</button>
+  const galO=(o.dados&&o.dados.galpao)||{};
+  const fmtM=v=>String(v).replace('.',',');
+  const subOrc=[o.cidade||'sem cidade',
+    galO.largura&&galO.comprimento?'Galpão '+fmtM(galO.largura)+' × '+fmtM(galO.comprimento)+' m':null,
+    galO.peDireito?'pé-direito '+fmtM(galO.peDireito)+' m':null,
+    galO.largura&&galO.comprimento?fmtM(Math.round(galO.largura*galO.comprimento))+' m²':null].filter(Boolean).join(' · ');
+  const ehOrc=OBRA_ABA==='orcamento';
+  $('#app').innerHTML=`${obraHeader()}<main class="wrap${ehOrc?' wrap-orc':''}">${devBar()}
+    ${ehOrc?'':'<button type="button" class="link" data-act="lista">← Obras e solicitações</button>'}
     <h1>${esc(o.codigo||'Sem número')} · ${esc(o.cliente||'Sem nome')}</h1>
-    <p class="lead">${esc(o.cidade||'sem cidade')}${OBRA_DADOS.solicitacao?' · '+esc(ROT_SOL[OBRA_DADOS.solicitacao.status]||OBRA_DADOS.solicitacao.status):''}</p>
-    <div class="note"><b>Próxima ação:</b> ${esc(OBRA_DADOS.proxima_acao)}</div>
+    <p class="lead">${ehOrc?esc(subOrc):esc(o.cidade||'sem cidade')+(OBRA_DADOS.solicitacao?' · '+esc(ROT_SOL[OBRA_DADOS.solicitacao.status]||OBRA_DADOS.solicitacao.status):'')}</p>
+    ${ehOrc?'':`<div class="note"><b>Próxima ação:</b> ${esc(OBRA_DADOS.proxima_acao)}</div>
     ${temPerm('ficha.editar')?'<div style="margin:0 0 14px"><button type="button" class="btn pri" data-act="editar-solicitacao">Editar solicitação</button></div>':''}
-    ${(OBRA_DADOS.lado_a_lado_pendente&&OBRA_DADOS.lado_a_lado_pendente.length)?`<div class="note" style="border-color:var(--accent)"><b>Pendência:</b> completar o Lado a lado da ficha (${OBRA_DADOS.lado_a_lado_pendente.map(l=>LN[l].toLowerCase()).join(', ')}). <button type="button" class="link" data-act="abrir-ficha">Abrir a ficha</button></div>`:''}
+    ${(OBRA_DADOS.lado_a_lado_pendente&&OBRA_DADOS.lado_a_lado_pendente.length)?`<div class="note" style="border-color:var(--accent)"><b>Pendência:</b> completar o Lado a lado da ficha (${OBRA_DADOS.lado_a_lado_pendente.map(l=>LN[l].toLowerCase()).join(', ')}). <button type="button" class="link" data-act="abrir-ficha">Abrir a ficha</button></div>`:''}`}
     ${abasHTML()}<div id="aba-conteudo"><p class="lead">Carregando…</p></div></main>`;
+  setTimeout(()=>{document.querySelectorAll('.mainnav button').forEach(b=>{
+    const t=b.textContent.trim();
+    b.classList.toggle('on',ehOrc?t.startsWith('Orçamentos'):t.startsWith('Obras e solicitações'))})},0);
   window.scrollTo(0,0);
   const alvo=$('#aba-conteudo');
   try{
@@ -1498,358 +1612,482 @@ async function abaOrcamento(){
   if(!r.solicitacao)return `<div class="card"><h2>Orçamento</h2><p class="lead">Envie a ficha primeiro: as variantes vivem dentro da solicitação de orçamento.</p></div>`;
   const engenheiro=USER.perfil==='engenheiro'||USER.perfil==='desenvolvedor';
   const diretor=USER.perfil==='diretor'||USER.perfil==='desenvolvedor';
-  let html='';
-  let varianteSel=null;
   if(podeMotor()){
     if(!r.variantes.some(v=>v.id===ORC_VARIANTE_ID))ORC_VARIANTE_ID=r.variantes.length?r.variantes[0].id:null;
-    varianteSel=r.variantes.find(v=>v.id===ORC_VARIANTE_ID)||null;
-    html+=`<div class="card"><h2>Variantes</h2>
-    ${r.variantes.length?r.variantes.map(v=>{
+    const varianteSel=r.variantes.find(v=>v.id===ORC_VARIANTE_ID)||null;
+    let orcs=[];
+    try{orcs=(await api('GET','/api/v1/obras/'+OBRA+'/motor/orcamentos')).orcamentos||[]}catch(e){}
+    const totalVariante=v=>{
+      const calc=orcs.filter(o=>o.variante_id===v.id).find(o=>o.status==='rascunho')
+        ||orcs.find(o=>o.variante_id===v.id);
+      if(calc)return calc.total_centavos;
       const ult=v.revisoes[v.revisoes.length-1];
-      return `<div class="linha-enxuta"><span class="info"><b>${esc(v.nome)}</b> · ${esc(ROT_VAR[v.status]||v.status)}${ult?' · '+esc(ult.rotulo)+' '+esc(ROT_REV[ult.status]||ult.status)+(ult.valor_centavos?' · '+brl(ult.valor_centavos):''):' · sem revisão'}</span>
-      <span><button type="button" class="btn sm ${v.id===ORC_VARIANTE_ID?'pri':''}" data-act="abrir-variante" data-id="${esc(v.id)}">${v.id===ORC_VARIANTE_ID?'Aberta abaixo':'Abrir'}</button>
-      ${engenheiro&&temPerm('orcamento.elaborar')?`<button type="button" class="link" data-act="excluir-variante" data-id="${esc(v.id)}" data-nome="${esc(v.nome)}">Excluir</button>`:''}</span></div>`}).join('')
-      :'<p class="hint"><b>Nenhuma variante ainda.</b> Crie a primeira (ex.: “Com baldrame”).</p>'}
-    ${engenheiro&&temPerm('orcamento.elaborar')?`<div class="sol-row" style="margin-top:10px"><input type="text" id="variante-nome" placeholder="Nova variante, ex.: Sem baldrame" aria-label="Nome da nova variante">
-    <button type="button" class="btn sm" data-act="nova-variante">Criar variante</button></div>`:''}
-    </div>`;
-    if(varianteSel)html+=await motorCardHTML(r,varianteSel);
+      return ult?ult.valor_centavos:null};
+    let html=`<div class="orc-mock"><section class="orc-sec" aria-label="Variantes">
+      <div class="orc-cab"><h2>Variantes</h2>
+      ${engenheiro&&temPerm('orcamento.elaborar')?`<span class="orc-nova">
+        <input type="text" id="variante-nome" placeholder="Nova variante, ex.: Sem baldrame" aria-label="Nome da nova variante">
+        <button type="button" class="btn" data-act="nova-variante">+ Criar variante</button></span>`:''}
+      </div>
+      ${r.variantes.length?r.variantes.map(v=>{
+        const ult=v.revisoes[v.revisoes.length-1];
+        const ativa=v.id===ORC_VARIANTE_ID;
+        const total=totalVariante(v);
+        return `<div class="orc-linha${ativa?' ativa':''}">
+          <span class="nome">${esc(v.nome)}</span>
+          ${ativa?'<span class="orc-selo ativa">Ativa</span>':''}
+          <span class="meta">${ult?esc(ult.rotulo)+' · '+esc(ROT_REV[ult.status]||ult.status):'sem revisão'}</span>
+          <span class="total">${total!=null?brl(total):'—'}</span>
+          <button type="button" class="btn sm${ativa?' grafite':''}" data-act="abrir-variante" data-id="${esc(v.id)}">${ativa?'Aberta abaixo':'Abrir'}</button>
+          ${engenheiro&&temPerm('orcamento.elaborar')?`<button type="button" class="btn sm orc-excluir" data-act="excluir-variante" data-id="${esc(v.id)}" data-nome="${esc(v.nome)}">Excluir</button>`:''}
+        </div>`}).join('')
+        :'<div class="orc-vazio">Nenhuma variante. Crie a primeira acima.</div>'}
+    </section></div>`;
+    if(varianteSel)html+=await motorCardHTML(r,varianteSel,orcs);
     else html+='<div class="note">Crie uma variante acima para começar a elaborar o orçamento.</div>';
+    return html;
   }
-  html+=`<h2 style="margin:18px 0 8px">Revisões</h2>`;
+  // Diretor e demais funções: uma linha por variante, ações dentro.
+  let html='<div class="orc-mock">';
   if(!r.variantes.length)html+='<div class="note">Nenhuma variante ainda.</div>';
   html+=r.variantes.map(v=>{
     const ultima=v.revisoes[v.revisoes.length-1];
-    let corpo=`<details class="linha-revisoes"><summary>${esc(v.nome)} · ${esc(ROT_VAR[v.status]||v.status)}${ultima?' · '+esc(ultima.rotulo)+' '+esc(ROT_REV[ultima.status]||ultima.status)+(ultima.valor_centavos?' · '+brl(ultima.valor_centavos):''):' · sem revisão'} · Abrir</summary>
-      ${v.descricao?'<p class="hint">'+esc(v.descricao)+'</p>':''}`;
-    if(!v.revisoes.length)corpo+='<p class="lead">Sem revisões ainda.</p>';
-    corpo+=v.revisoes.map(rev=>{
-      let b=`<div class="revisao"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
-        <b>${esc(rev.rotulo)}</b><span class="tag">${esc(ROT_REV[rev.status]||rev.status)}</span></div>
-        ${rev.publicada_em?`<div class="hint">Publicada em ${esc(dataBR(rev.publicada_em))} (congelada)</div>`:''}
-        ${rev.motivo_revisao?`<div class="hint">Motivo do pedido de revisão: ${esc(rev.motivo_revisao)}</div>`:''}
-        ${rev.mudanca_item?`<div class="hint">Mudança de item: ${esc(rev.mudanca_item)}</div>`:''}
-        <div class="kv"><span>Valor</span><span>${brl(rev.valor_centavos)}</span></div>
-        <div class="kv"><span>Área</span><span>${rev.area_m2?esc(String(rev.area_m2).replace('.',','))+' m²':'—'}</span></div>
-        <div class="kv"><span>Prazo</span><span>${rev.prazo_dias?esc(rev.prazo_dias)+' dias':'—'}</span></div>
-        ${rev.condicoes?`<div class="kv"><span>Condições</span><span>${esc(rev.condicoes)}</span></div>`:''}
-        ${rev.resumo?`<p style="margin:8px 0">${esc(rev.resumo)}</p>`:''}
-        <div class="hint">${rev.tem_planilha?'Planilha completa enviada (só o engenheiro vê).':'Sem planilha ainda.'}
-        ${rev.anteprojeto_arquivo_id?' Anteprojeto enviado.':' Sem anteprojeto ainda.'}</div>
-        ${rev.aprovada_interna_em?`<div class="hint">Aprovação interna em ${esc(dataBR(rev.aprovada_interna_em))}.</div>`:''}
-        ${rev.valor_centavos?`<div class="sol-row" style="margin:6px 0"><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="xlsx">Planilha com valor (XLSX)</button><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="pdf">Planilha com valor (PDF)</button></div>`:''}
-        ${rev.aceite_cliente_em?`<div class="hint">Aceite do cliente registrado em ${esc(dataBR(rev.aceite_cliente_em))}${rev.aceite_cliente_obs?': '+esc(rev.aceite_cliente_obs):''}.</div>`:''}
-        ${(rev.descontos||[]).map(d=>`<div class="hint">Desconto registrado: ${brl(d.valor_desconto_centavos)}${d.percentual?' ('+esc(String(d.percentual).replace('.',','))+'%)':''} → final <b>${brl(d.valor_final_centavos)}</b>${d.motivo?' · '+esc(d.motivo):''}</div>`).join('')}`;
-      if(rev.status==='rascunho'&&engenheiro){
-        b+=`<div class="form-rev" data-rev="${esc(rev.id)}">
-          <p class="hint" style="margin:0">${rev.valor_centavos?'Valor, área e prazo acima vieram do cálculo do motor. Para mudar, recalcule no passo 4 e aplique de novo.':'Valor, área e prazo ainda vazios: eles nascem do cálculo do motor (passos 1 a 5 acima), não se digita aqui.'}</p>
-          <label class="mini">Condições<input type="text" id="rev-cond-${esc(rev.id)}" value="${esc(rev.condicoes||'')}"></label>
-          <label class="mini">Resumo para o diretor<textarea id="rev-resumo-${esc(rev.id)}" rows="3">${esc(rev.resumo||'')}</textarea></label>
-          <label class="mini">Planilha completa (privada, só você vê)<input type="file" id="rev-planilha-${esc(rev.id)}"></label>
-          <label class="mini">Anteprojeto<input type="file" id="rev-ante-${esc(rev.id)}"></label>
-          <input type="hidden" id="rev-planilha-id-${esc(rev.id)}" value="${esc(rev.planilha_arquivo_id||'')}">
-          <input type="hidden" id="rev-ante-id-${esc(rev.id)}" value="${esc(rev.anteprojeto_arquivo_id||'')}">
-          <div class="sol-row"><button type="button" class="btn" data-act="salvar-revisao" data-id="${esc(rev.id)}">Salvar rascunho</button>
-          <button type="button" class="btn pri" data-act="publicar-revisao" data-id="${esc(rev.id)}">Publicar ${esc(rev.rotulo)}</button></div></div>`;
-      }
-      if(rev.status==='publicada'&&diretor){
-        b+=`<div class="sol-row"><input type="text" id="motivo-${esc(rev.id)}" placeholder="Motivo do pedido de revisão" aria-label="Motivo do pedido de revisão">
-          <button type="button" class="btn" data-act="pedir-revisao" data-id="${esc(rev.id)}">Pedir revisão</button></div>
-          <button type="button" class="btn pri full" style="margin-top:8px" data-act="aprovar-revisao" data-id="${esc(rev.id)}">Aprovar internamente esta variante</button>`;
-      }
-      if(rev.status==='aprovada_interna'){
-        b+=`<div class="sol-row"><input type="text" id="aceite-obs-${esc(rev.id)}" placeholder="Como o cliente aceitou (opcional)" aria-label="Observação do aceite">
-          <button type="button" class="btn pri" data-act="aceite-revisao" data-id="${esc(rev.id)}">Registrar aceite do cliente</button></div>`;
-      }
-      if(rev.status==='aprovada_interna'||rev.status==='aceita_cliente'){
-        b+=`<div class="sol-row"><input type="text" inputmode="decimal" id="desconto-${esc(rev.id)}" placeholder="Desconto %" aria-label="Desconto em percentual">
-          <button type="button" class="btn" data-act="desconto-revisao" data-id="${esc(rev.id)}">Registrar desconto</button></div>
-          <p class="hint">Desconto é registro comercial sobre a revisão aprovada; não gera revisão nova.</p>`;
-      }
-      if(engenheiro&&rev.status!=='rascunho'&&rev===ultima){
-        b+=`<div class="sol-row"><input type="text" id="mudanca-${esc(rev.id)}" placeholder="Mudança de item (gera revisão nova)" aria-label="Mudança de item">
-          <button type="button" class="btn" data-act="nova-revisao-item" data-id="${esc(rev.id)}">Gerar revisão nova</button></div>`;
-      }
-      return b+'</div>';
-    }).join('');
-    if(engenheiro&&(!ultima||ultima.status==='revisao_pedida')){
-      corpo+=`<button type="button" class="btn pri full" data-act="nova-revisao" data-id="${esc(v.id)}">${ultima?'Criar Rev. '+String(ultima.numero+1).padStart(2,'0'):'Criar Rev. 00'}</button>`;
-    }
-    return corpo+'</details>';
-  }).join('');
-  if(!podeMotor()&&engenheiro&&temPerm('orcamento.elaborar'))html+=`<details class="motor-extra"><summary>Nova variante (opcional)</summary>
+    return `<details class="linha-revisoes"><summary>${esc(v.nome)} · ${esc(ROT_VAR[v.status]||v.status)}${ultima?' · '+esc(ultima.rotulo)+' '+esc(ROT_REV[ultima.status]||ultima.status)+(ultima.valor_centavos?' · '+brl(ultima.valor_centavos):''):' · sem revisão'} · Abrir</summary>
+      ${v.descricao?'<p class="hint">'+esc(v.descricao)+'</p>':''}
+      ${revisaoAcoesHTML(v,engenheiro,diretor)}
+    </details>`}).join('');
+  if(engenheiro&&temPerm('orcamento.elaborar'))html+=`<details class="motor-extra"><summary>Nova variante (opcional)</summary>
     <p class="hint">Só quando o cliente quer comparar opções lado a lado (ex.: com/sem baldrame). Aprova-se uma; as demais ficam registradas.</p>
     <div class="sol-row"><input type="text" id="variante-nome" placeholder="Ex.: Sem baldrame" aria-label="Nome da variante">
     <button type="button" class="btn xs" data-act="nova-variante">Criar variante</button></div></details>`;
-  return html;
+  return html+'</div>';
 }
 
+// Cartões de revisão com as ações de cada estado (publicar, pedir
+// revisão, aprovar, aceite, desconto, mudança de item, anexos).
+function revisaoAcoesHTML(v,engenheiro,diretor){
+  const ultima=v.revisoes[v.revisoes.length-1];
+  if(!v.revisoes.length)return '<p class="lead">Sem revisões ainda.</p>'
+    +(engenheiro?`<button type="button" class="btn pri full" data-act="nova-revisao" data-id="${esc(v.id)}">Criar Rev. 00</button>`:'');
+  let corpo=v.revisoes.map(rev=>{
+    let b=`<div class="revisao"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+      <b>${esc(rev.rotulo)}</b><span class="tag">${esc(ROT_REV[rev.status]||rev.status)}</span></div>
+      ${rev.publicada_em?`<div class="hint">Publicada em ${esc(dataBR(rev.publicada_em))} (congelada)</div>`:''}
+      ${rev.motivo_revisao?`<div class="hint">Motivo do pedido de revisão: ${esc(rev.motivo_revisao)}</div>`:''}
+      ${rev.mudanca_item?`<div class="hint">Mudança de item: ${esc(rev.mudanca_item)}</div>`:''}
+      <div class="kv"><span>Valor</span><span>${brl(rev.valor_centavos)}</span></div>
+      <div class="kv"><span>Área</span><span>${rev.area_m2?esc(String(rev.area_m2).replace('.',','))+' m²':'—'}</span></div>
+      <div class="kv"><span>Prazo</span><span>${rev.prazo_dias?esc(rev.prazo_dias)+' dias':'—'}</span></div>
+      ${rev.condicoes?`<div class="kv"><span>Condições</span><span>${esc(rev.condicoes)}</span></div>`:''}
+      ${rev.resumo?`<p style="margin:8px 0">${esc(rev.resumo)}</p>`:''}
+      <div class="hint">${rev.tem_planilha?'Planilha completa enviada (só o engenheiro vê).':'Sem planilha ainda.'}
+      ${rev.anteprojeto_arquivo_id?' Anteprojeto enviado.':' Sem anteprojeto ainda.'}</div>
+      ${rev.aprovada_interna_em?`<div class="hint">Aprovação interna em ${esc(dataBR(rev.aprovada_interna_em))}.</div>`:''}
+      ${rev.valor_centavos?`<div class="sol-row" style="margin:6px 0"><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="xlsx">Planilha com valor (XLSX)</button><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="pdf">Planilha com valor (PDF)</button></div>`:''}
+      ${rev.aceite_cliente_em?`<div class="hint">Aceite do cliente registrado em ${esc(dataBR(rev.aceite_cliente_em))}${rev.aceite_cliente_obs?': '+esc(rev.aceite_cliente_obs):''}.</div>`:''}
+      ${(rev.descontos||[]).map(d=>`<div class="hint">Desconto registrado: ${brl(d.valor_desconto_centavos)}${d.percentual?' ('+esc(String(d.percentual).replace('.',','))+'%)':''} → final <b>${brl(d.valor_final_centavos)}</b>${d.motivo?' · '+esc(d.motivo):''}</div>`).join('')}`;
+    if(rev.status==='rascunho'&&engenheiro){
+      b+=`<div class="form-rev" data-rev="${esc(rev.id)}">
+        <p class="hint" style="margin:0">${rev.valor_centavos?'Valor, área e prazo acima vieram do cálculo. Para mudar, ajuste a planilha da variante e publique de novo.':'Valor, área e prazo ainda vazios: eles nascem do cálculo, não se digita aqui.'}</p>
+        <label class="mini">Condições<input type="text" id="rev-cond-${esc(rev.id)}" value="${esc(rev.condicoes||'')}"></label>
+        <label class="mini">Resumo para o diretor<textarea id="rev-resumo-${esc(rev.id)}" rows="3">${esc(rev.resumo||'')}</textarea></label>
+        <label class="mini">Planilha completa (privada, só você vê)<input type="file" id="rev-planilha-${esc(rev.id)}"></label>
+        <label class="mini">Anteprojeto<input type="file" id="rev-ante-${esc(rev.id)}"></label>
+        <input type="hidden" id="rev-planilha-id-${esc(rev.id)}" value="${esc(rev.planilha_arquivo_id||'')}">
+        <input type="hidden" id="rev-ante-id-${esc(rev.id)}" value="${esc(rev.anteprojeto_arquivo_id||'')}">
+        <div class="sol-row"><button type="button" class="btn" data-act="salvar-revisao" data-id="${esc(rev.id)}">Salvar rascunho</button>
+        <button type="button" class="btn pri" data-act="publicar-revisao" data-id="${esc(rev.id)}">Publicar ${esc(rev.rotulo)}</button></div></div>`;
+    }
+    if(rev.status==='publicada'&&diretor){
+      b+=`<div class="sol-row"><input type="text" id="motivo-${esc(rev.id)}" placeholder="Motivo do pedido de revisão" aria-label="Motivo do pedido de revisão">
+        <button type="button" class="btn" data-act="pedir-revisao" data-id="${esc(rev.id)}">Pedir revisão</button></div>
+        <button type="button" class="btn pri full" style="margin-top:8px" data-act="aprovar-revisao" data-id="${esc(rev.id)}">Aprovar internamente esta variante</button>`;
+    }
+    if(rev.status==='aprovada_interna'){
+      b+=`<div class="sol-row"><input type="text" id="aceite-obs-${esc(rev.id)}" placeholder="Como o cliente aceitou (opcional)" aria-label="Observação do aceite">
+        <button type="button" class="btn pri" data-act="aceite-revisao" data-id="${esc(rev.id)}">Registrar aceite do cliente</button></div>`;
+    }
+    if(rev.status==='aprovada_interna'||rev.status==='aceita_cliente'){
+      b+=`<div class="sol-row"><input type="text" inputmode="decimal" id="desconto-${esc(rev.id)}" placeholder="Desconto %" aria-label="Desconto em percentual">
+        <button type="button" class="btn" data-act="desconto-revisao" data-id="${esc(rev.id)}">Registrar desconto</button></div>
+        <p class="hint">Desconto é registro comercial sobre a revisão aprovada; não gera revisão nova.</p>`;
+    }
+    if(engenheiro&&rev.status!=='rascunho'&&rev===ultima){
+      b+=`<div class="sol-row"><input type="text" id="mudanca-${esc(rev.id)}" placeholder="Mudança de item (gera revisão nova)" aria-label="Mudança de item">
+        <button type="button" class="btn" data-act="nova-revisao-item" data-id="${esc(rev.id)}">Gerar revisão nova</button></div>`;
+    }
+    return b+'</div>';
+  }).join('');
+  if(engenheiro&&ultima&&ultima.status==='revisao_pedida'){
+    corpo+=`<button type="button" class="btn pri full" data-act="nova-revisao" data-id="${esc(v.id)}">Criar Rev. ${String(ultima.numero+1).padStart(2,'0')}</button>`;
+  }
+  return corpo;
+}
 
-// Motor interno de orçamento (só engenheiro): tabela, quantitativos e
-// cálculo. Diretor/cliente/encarregado não veem este cartão nem a API.
+// Motor interno de orçamento (só engenheiro): edição da variante na
+// estrutura do mockup aprovado — quantitativos, faixa de tabela/
+// distância/peso/prazo, planilha única editável, linha da revisão e
+// linha do memorial. Diretor/cliente/encarregado não veem este cartão
+// nem a API (403 no servidor).
 const podeMotor=()=>USER&&(USER.perfil==='engenheiro'||USER.perfil==='desenvolvedor')&&temPerm('orcamento.motor');
 const reaisParaCentavos=v=>{const n=parseNum(v);return n==null?0:Math.round(n*100)};
-async function motorCardHTML(orc,varianteSel){
+async function motorCardHTML(orc,varianteSel,orcsPre){
   if(!podeMotor())return '';
-  let tabelas=[],quants=[],orcs=[],insumos=null,textos=null,histInsumos=[],histTextos=[],catalogo=[];
+  let tabelas=[],quants=[],orcs=orcsPre||null,textos=null,catalogo=[];
   try{
     tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
     quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
-    orcs=(await api('GET','/api/v1/obras/'+OBRA+'/motor/orcamentos')).orcamentos||[];
-    insumos=await api('GET','/api/v1/motor/insumos');
+    if(!orcs)orcs=(await api('GET','/api/v1/obras/'+OBRA+'/motor/orcamentos')).orcamentos||[];
     textos=await api('GET','/api/v1/motor/textos');
-    try{histInsumos=(await api('GET','/api/v1/motor/insumos/historico')).versoes||[]}catch(e){}
-    try{histTextos=(await api('GET','/api/v1/motor/textos/historico')).versoes||[]}catch(e){}
     try{catalogo=(await api('GET','/api/v1/motor/itens-especiais')).itens||[]}catch(e){}
-  }catch(e){return `<div class="card"><h2>Elaborar orçamento</h2><p class="lead">${esc(e.message)}</p></div>`}
+  }catch(e){return `<div class="card"><h2>Orçamento</h2><p class="lead">${esc(e.message)}</p></div>`}
   const ativa=tabelas.find(t=>t.status==='ativa');
-  let precos=[];
-  if(ativa){try{precos=(await api('GET','/api/v1/motor/tabelas/'+ativa.id)).precos||[]}catch(e){}}
-  const ins=(insumos&&insumos.insumos)||{};
   const txt=(textos&&textos.textos)||{};
   const dadosObra=(OBRA_DADOS&&OBRA_DADOS.obra&&OBRA_DADOS.obra.dados&&OBRA_DADOS.obra.dados.obra)||{};
+  const galpao=(OBRA_DADOS&&OBRA_DADOS.obra&&OBRA_DADOS.obra.dados&&OBRA_DADOS.obra.dados.galpao)||{};
   const ladosFicha=(OBRA_DADOS&&OBRA_DADOS.obra&&OBRA_DADOS.obra.dados&&OBRA_DADOS.obra.dados.lados)||{};
   const portoesFicha=['frente','fundo','esquerda','direita'].flatMap(lado=>
     ((ladosFicha[lado]&&ladosFicha[lado].portoes)||[]).map(p=>({lado,qtd:p.qtd||1,largura:p.largura,altura:p.altura})));
-  const linhaEspecial=(prefill)=>`<tr class="item-especial">
-      <td><select class="ie-catalogo" aria-label="Item especial cadastrado ou novo">
-        <option value="">Novo item…</option>
-        ${catalogo.map(i=>`<option value="${esc(i.id)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_centavos)}">${esc(i.descricao)}</option>`).join('')}
-      </select>
-      <input type="text" class="ie-descricao" placeholder="Descrição do item" value="${esc((prefill&&prefill.descricao)||'')}" aria-label="Descrição do item especial"></td>
-      <td><input type="text" inputmode="decimal" class="ie-qtd" value="${esc((prefill&&prefill.quantidade)||1)}" aria-label="Quantidade"></td>
-      <td><select class="ie-unidade" aria-label="Unidade">${['vb','un','m2','m3','m'].map(u=>`<option value="${u}"${prefill&&prefill.unidade===u?' selected':''}>${u}</option>`).join('')}</select></td>
-      <td><input type="text" inputmode="decimal" class="ie-preco" placeholder="0,00" aria-label="Preço unitário em reais"></td>
-      <td class="tot ie-total">R$ 0,00</td>
-      <td><label class="hint" style="display:flex;gap:4px;align-items:center"><input type="checkbox" class="ie-cadastrar"> adicionar ao cadastro</label>
-      <button type="button" class="link" data-act="motor-item-remover">remover</button></td></tr>`;
   // Um cálculo atual por variante; anteriores = histórico somente leitura.
   const orcsVariante=orcs.filter(o=>!o.variante_id||!varianteSel||o.variante_id===varianteSel.id);
   const calculoAtual=orcsVariante.find(o=>o.status==='rascunho')||orcsVariante[0]||null;
   const historicoCalculos=orcsVariante.filter(o=>!calculoAtual||o.id!==calculoAtual.id);
-  const pesoQuant=quants[0]&&quants[0].itens?(quants[0].itens.peso_total_t??quants[0].itens.pesoTotalT):null;
-  const temQuant=quants.length>0;
-  const temPrecos=!!ativa&&precos.some(p=>p.preco_padrao_centavos>0);
-  const temCalculo=!!calculoAtual;
-  const tabelaFicticia=ativa&&/fict|exemplo|teste/i.test(ativa.nome||'');
+  const o=calculoAtual;
+  const editavel=!!o&&o.status==='rascunho';
+  const quant=quants.find(q=>!q.variante_id||!varianteSel||q.variante_id===varianteSel.id)||quants[0]||null;
+  const pesoQuant=quant&&quant.itens?(quant.itens.peso_total_t??quant.itens.pesoTotalT):null;
+  const entrada=(o&&o.distancia&&o.distancia.entrada)||{};
+  const distRes=(o&&o.distancia&&o.distancia.resultado)||null;
+  const interruptores=(o&&o.interruptores)||{};
   let rascunho=null;
-  if(varianteSel)for(const rev of varianteSel.revisoes||[])if(rev.status==='rascunho')rascunho={id:rev.id,variante:varianteSel.nome,rotulo:rev.rotulo,numero:rev.numero};
+  if(varianteSel)for(const rev of varianteSel.revisoes||[])if(rev.status==='rascunho')rascunho={id:rev.id,rotulo:rev.rotulo,numero:rev.numero};
+  const ultimaRev=varianteSel&&varianteSel.revisoes.length?varianteSel.revisoes[varianteSel.revisoes.length-1]:null;
   const proximaRevNum=varianteSel&&varianteSel.revisoes.length?Math.max(...varianteSel.revisoes.map(r=>r.numero))+1:0;
   const rotuloPublicar=rascunho?rascunho.rotulo:'Rev. '+String(proximaRevNum).padStart(2,'0');
-  const passo=(n,titulo,ok,estado,corpo)=>`<section class="passo">
-    <div class="passo-h"><span class="passo-num${ok?' ok':''}">${ok?'✓':n}</span><h3>${titulo}</h3><span class="st">${estado}</span></div>${corpo}</section>`;
   const numBR=v=>v==null||v===''?'':esc(String(v).replace('.',','));
-  const reais=v=>v?esc(String(v/100).replace('.',',')):'';
-  let h=`<div class="card"><h2>Orçamento · ${esc(varianteSel?varianteSel.nome:'')}</h2>`;
+  const reais=v=>v?esc((v/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})):'';
+  const num2=v=>(v==null?0:v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const tabelaSelId=(o&&o.tabela_id)||(ativa&&ativa.id)||'';
+  const areaM2=(o&&o.area_m2)||(galpao.largura&&galpao.comprimento?galpao.largura*galpao.comprimento:null);
+  const prazoDias=(o&&o.prazo_dias)||null;
+  const totalCent=o?o.total_centavos:null;
 
-  h+=passo(1,'Quantitativos do Revit',temQuant,temQuant?'pronto':'comece aqui',`
-    <label class="mini">Arquivo JSON de quantitativos<input type="file" id="motor-quant-arquivo" accept=".json,application/json"></label>
-    <button type="button" class="btn pri full" data-act="motor-importar-arquivo" style="margin:8px 0">Escolher arquivo JSON e importar</button>
-    ${temQuant?`<p class="hint">Quantitativo ${esc(quants[0].origem==='revit'?'do Revit':'manual')} · ${esc(dataBR(quants[0].criado_em))}${pesoQuant?' · peso '+esc(String(pesoQuant).replace('.',','))+' t':' · <b>sem peso</b>'}${quants[0].avisos&&quants[0].avisos.length?'<br>'+esc(quants[0].avisos.join(' ')):''}</p>`
-      :'<p class="hint">Importe o JSON que volta do Revit para calcular.</p>'}`);
-
-  let corpo2='';
-  if(!ativa){
-    corpo2=`<p class="hint" style="margin:0 0 10px">Ainda não há tabela de preços. Crie a sua (preço padrão de Eunápolis) e preencha os valores.</p>
-    <div class="grid2">
-      <label class="mini">Nome da tabela<input type="text" id="motor-tab-nome" placeholder="Ex.: Padrão Eunápolis"></label>
-      <label class="mini">Região<input type="text" id="motor-tab-regiao" placeholder="Ex.: Eunápolis"></label>
-    </div>
-    <button type="button" class="btn pri" data-act="motor-criar-tabela" style="margin-top:8px">Criar tabela</button>`;
-  }else{
-    corpo2=`<p class="hint" style="margin:0 0 8px"><b>${esc(ativa.nome)}</b> · ${esc(ativa.regiao||'sem região')} · ${esc(ativa.ano)} · versão ${esc(ativa.versao)}. Preço padrão é o que entra no cálculo; mínimo e máximo são sua faixa de negociação. Salvar gera versão nova.</p>
-    ${tabelaFicticia?'<div class="note" style="margin:0 0 10px"><b>Valor de teste:</b> esta tabela é fictícia, só para testar o fluxo. O total que sair daqui <b>não é preço real</b> — troque pelos seus preços antes de usar de verdade.</div>':''}
-    <div class="note" style="margin:0 0 10px"><b>Conferir (provisório):</b> tabela oficial inicial = Eunápolis RENOVAR-2025 da planilha modelo. Padrão = máximo da planilha e faixas mínimo/máximo da planilha mantidas; +25%/−15% só onde a planilha traz valor único (porta automática e banheiro). Confirmar: 2025 continua vigente em 2026? O +25%/−15% vale para todas as linhas? Anexo, marquise e lanternim só têm preço INCOLAJES, sem Eunápolis — estão zerados, sem inventar.</div>
-    <div style="overflow-x:auto"><table class="preco-tab">
-    <tr><th>Item</th><th>Un</th><th>Padrão R$</th><th>Mínimo R$</th><th>Máximo R$</th></tr>
-    ${precos.map(p=>`<tr><td>${esc(p.descricao)}</td><td>${esc(p.unidade)}</td>
-      <td><input type="text" inputmode="decimal" id="mp-padrao-${esc(p.codigo)}" value="${reais(p.preco_padrao_centavos)}" aria-label="Preço padrão de ${esc(p.descricao)}"></td>
-      <td><input type="text" inputmode="decimal" id="mp-min-${esc(p.codigo)}" value="${reais(p.preco_min_centavos)}" aria-label="Preço mínimo de ${esc(p.descricao)}"></td>
-      <td><input type="text" inputmode="decimal" id="mp-max-${esc(p.codigo)}" value="${reais(p.preco_max_centavos)}" aria-label="Preço máximo de ${esc(p.descricao)}"></td></tr>`).join('')}
-    </table></div>
-    <button type="button" class="btn pri" data-act="motor-salvar-precos" data-id="${esc(ativa.id)}" style="margin-top:8px">Salvar preços</button>
-    <details class="motor-extra"><summary>Criar outra tabela</summary>
-      <div class="grid2">
-        <label class="mini">Nome<input type="text" id="motor-tab-nome" placeholder="Ex.: Padrão Eunápolis 2027"></label>
-        <label class="mini">Região<input type="text" id="motor-tab-regiao" placeholder="Ex.: Eunápolis"></label>
-      </div>
-      <button type="button" class="btn xs" data-act="motor-criar-tabela" style="margin-top:8px">Criar tabela</button>
-    </details>
-    <details class="motor-extra"><summary>Histórico das tabelas padrão (${tabelas.length} ${tabelas.length===1?'versão':'versões'})</summary>
-      <p class="hint">Toda vez que você salva preços, nasce uma versão nova e a antiga fica guardada aqui para consulta. Voltar a usar uma versão antiga cria uma versão nova com aqueles preços — nada é apagado.</p>
-      ${[...tabelas].sort((a,b)=>String(b.criado_em).localeCompare(String(a.criado_em))).map(t=>`
-      <div class="revisao"><b>${esc(t.nome)}</b> <span class="tag">${t.status==='ativa'?'padrão atual':'versão antiga'}</span>
-        <div class="hint" style="margin:4px 0">${esc(t.regiao||'sem região')} · ${esc(t.ano)} · versão ${esc(t.versao)} · salva em ${esc(dataBR(t.criado_em))}</div>
-        <div class="sol-row">
-          <button type="button" class="btn xs" data-act="motor-tabela-consultar" data-id="${esc(t.id)}">Consultar</button>
-          ${t.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-tabela-comparar" data-id="${esc(t.id)}" data-atual="${esc(ativa.id)}">Comparar com a atual</button>
-          <button type="button" class="btn xs pri" data-act="motor-tabela-restaurar" data-id="${esc(t.id)}" data-versao="${esc(t.versao)}">Voltar a usar esta</button>`:''}
-        </div>
-      </div>`).join('')}
-      <div id="motor-tabela-consulta"></div>
-    </details>`;
+  let identQuant='';
+  if(quant){
+    let ident=quant.identificacao;
+    if(typeof ident==='string'){try{ident=JSON.parse(ident)}catch(e){ident=null}}
+    identQuant=(ident&&(ident.arquivo||ident.nome_arquivo||ident.origem))||'';
   }
-  const campoIns=(id,rotulo,valor)=>`<label class="mini">${rotulo}<input type="text" inputmode="decimal" id="ins-${id}" value="${numBR(valor)}"></label>`;
-  const campoInsR=(id,rotulo,cent)=>`<label class="mini">${rotulo} (R$)<input type="text" inputmode="decimal" id="ins-${id}" value="${reais(cent)}"></label>`;
-  corpo2+=`<details class="motor-extra"><summary>Insumos de distância e equipe (versão ${esc(insumos?insumos.versao:0)})</summary>
-    <p class="hint">Seus números internos: caminhão, combustível, equipe e segurança. Salvar gera versão nova; cálculo antigo guarda a foto dos insumos que usou.</p>
-    <div class="grid2">
-      ${campoIns('capacidadeCaminhaoT','Caminhão leva (toneladas)',ins.capacidadeCaminhaoT)}
-      ${campoIns('aproveitamentoCargaPct','Aproveitamento da carga (%)',ins.aproveitamentoCargaPct)}
-      ${campoInsR('motoristaPorViagemCentavos','Motorista por viagem',ins.motoristaPorViagemCentavos)}
-      ${campoInsR('dieselCentavosLitro','Diesel por litro',ins.dieselCentavosLitro)}
-      ${campoIns('consumoIdaCarregadoKmL','Consumo ida carregado (km/l)',ins.consumoIdaCarregadoKmL)}
-      ${campoIns('consumoVoltaVazioKmL','Consumo volta vazio (km/l)',ins.consumoVoltaVazioKmL)}
-      ${campoInsR('desgasteCentavosKm','Desgaste por km',ins.desgasteCentavosKm)}
-      ${campoInsR('pedagioPorViagemCentavos','Pedágio por viagem',ins.pedagioPorViagemCentavos)}
-      ${campoInsR('marmitaCentavos','Marmita por refeição',ins.marmitaCentavos)}
-      ${campoIns('refeicoesPorDia','Refeições por dia',ins.refeicoesPorDia)}
-      ${campoInsR('hospedagemCentavosPessoaNoite','Hospedagem pessoa/noite',ins.hospedagemCentavosPessoaNoite)}
-      ${campoIns('carroConsumoKmL','Carro da equipe (km/l)',ins.carroConsumoKmL)}
-      ${campoInsR('carroCombustivelCentavosLitro','Combustível do carro por litro',ins.carroCombustivelCentavosLitro)}
-      ${campoInsR('carroAluguelCentavosDia','Aluguel de carro por dia',ins.carroAluguelCentavosDia)}
-      ${campoInsR('tecnicoSegurancaCentavosDia','Técnico de segurança por dia',ins.tecnicoSegurancaCentavosDia)}
-      ${campoInsR('certificadosCentavos','Certificados (empresa exigente)',ins.certificadosCentavos)}
-      ${campoInsR('epiCentavosPessoa','EPI reforçado por pessoa',ins.epiCentavosPessoa)}
-      ${campoInsR('examesCentavosPessoa','Exames por pessoa',ins.examesCentavosPessoa)}
-      ${campoInsR('cubCentavosM2','CUB do banheiro por m² (vazio = usar banheiro padrão)',ins.cubCentavosM2)}
-      ${campoInsR('portaoCentavosM2','Portão por m² (vazio = usar porta da tabela)',ins.portaoCentavosM2)}
-      ${campoIns('pesoTelhaKgM2','Peso estimado da telha (kg/m²)',ins.pesoTelhaKgM2==null?8:ins.pesoTelhaKgM2)}
-      <label class="mini">Responsável técnico (sai na planilha)<input type="text" id="ins-responsavelTecnico" value="${esc(ins.responsavelTecnico||'')}"></label>
-      <label class="mini">CREA do responsável<input type="text" id="ins-creaResponsavel" value="${esc(ins.creaResponsavel||'')}"></label>
-    </div>
-    <button type="button" class="btn sm pri" data-act="motor-salvar-insumos" style="margin-top:8px">Salvar insumos</button>
-    ${histInsumos.length?`<p class="hint" style="margin-top:12px"><b>Histórico dos insumos:</b> salvar cria versão nova; voltar a usar uma antiga também cria versão nova, sem apagar nada.</p>
-    ${histInsumos.map(v=>`<div class="kv"><span>Versão ${esc(v.versao)} · ${esc(dataBR(v.criado_em))}${v.status==='ativa'?' · atual':''}</span>
-      <span>${v.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-insumos-restaurar" data-id="${esc(v.id)}" data-versao="${esc(v.versao)}">Voltar a usar</button>`:''}</span></div>`).join('')}`:''}
-  </details>
-  <details class="motor-extra"><summary>Textos da planilha (versão ${esc(textos?textos.versao:1)})</summary>
-    <p class="hint">Condições, obrigações e considerações que saem na planilha com valor. Corrigir aqui vale para as próximas propostas; as antigas guardam a versão delas.</p>
-    <label class="mini">Condição de prazo<textarea id="txt-prazo" rows="2">${esc(txt.condicaoPrazo||'')}</textarea></label>
-    <label class="mini">Condição de pagamento<textarea id="txt-pagamento" rows="2">${esc(txt.condicaoPagamento||'')}</textarea></label>
-    <label class="mini">Condição de validade<textarea id="txt-validade" rows="2">${esc(txt.condicaoValidade||'')}</textarea></label>
-    <label class="mini">Garantia<textarea id="txt-garantia" rows="2">${esc(txt.garantia||'')}</textarea></label>
-    <label class="mini">Obrigações do contratante (uma por linha)<textarea id="txt-contratante" rows="6">${esc((txt.obrigacoesContratante||[]).join('\n'))}</textarea></label>
-    <label class="mini">Obrigações do contratado (uma por linha)<textarea id="txt-contratado" rows="6">${esc((txt.obrigacoesContratado||[]).join('\n'))}</textarea></label>
-    <label class="mini">Considerações importantes (uma por linha)<textarea id="txt-consideracoes" rows="6">${esc((txt.consideracoes||[]).join('\n'))}</textarea></label>
-    <button type="button" class="btn sm pri" data-act="motor-salvar-textos" style="margin-top:8px">Salvar textos</button>
-    ${histTextos.length?`<p class="hint" style="margin-top:12px"><b>Histórico dos textos:</b> propostas antigas guardam a versão delas; voltar a usar uma antiga cria versão nova.</p>
-    ${histTextos.map(v=>`<div class="kv"><span>Versão ${esc(v.versao)} · ${esc(dataBR(v.criado_em))}${v.status==='ativa'?' · atual':''}</span>
-      <span>${v.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-textos-restaurar" data-id="${esc(v.id)}" data-versao="${esc(v.versao)}">Voltar a usar</button>`:''}</span></div>`).join('')}`:''}
-  </details>`;
-  h+=passo(2,'Tabela de preços e insumos',temPrecos,temPrecos?'pronto':'falta preço',
-    `<p class="hint" style="margin:0 0 8px">${ativa?'<b>'+esc(ativa.nome)+'</b> · versão '+esc(ativa.versao):'Nenhuma tabela ativa ainda.'}</p>
-    <div class="sol-row" style="margin-bottom:8px"><button type="button" class="btn sm" data-act="orcamentos-pagina">Abrir aba Orçamentos</button></div>
-    <details class="motor-extra"><summary>▸ Conferir ou ajustar preços e insumos nesta obra</summary>${corpo2}</details>`);
+  const metaQuant=quant
+    ? esc(identQuant||(quant.origem==='revit'?'quantitativos do Revit':'quantitativo manual'))
+      +(pesoQuant?' · peso '+esc(String(pesoQuant).replace('.',','))+' t':' · sem peso')
+    : 'nenhum arquivo ainda';
 
-  h+=passo(3,'Distância e equipe',false,'desta obra',`
-    <div class="grid2">
-      <label class="mini">Distância até a obra (km)<input type="text" inputmode="decimal" id="dist-km" value="${numBR(dadosObra.distanciaKm||'')}" placeholder="Ex.: 62"></label>
-      <label class="mini">Peso das peças (toneladas, puxado do JSON do Revit)<input type="text" inputmode="decimal" id="dist-peso" value="${numBR(pesoQuant||'')}" placeholder="Obrigatório com distância"></label>
-      <label class="mini">Entrega local já embutida no preço (R$)<input type="text" inputmode="decimal" id="dist-ja-incluso" placeholder="Ex.: 2.000"></label>
-      <label class="mini">Pessoas na equipe<input type="text" inputmode="numeric" id="dist-pessoas" placeholder="Ex.: 6"></label>
-      <label class="mini">Dias de montagem<input type="text" inputmode="numeric" id="dist-dias" placeholder="Ex.: 10"></label>
-      <label class="mini">Noites dormindo fora (0 = volta todo dia)<input type="text" inputmode="numeric" id="dist-noites" value="0"></label>
-      <label class="mini">Viagens de carro da equipe<input type="text" inputmode="numeric" id="dist-carro" placeholder="Ex.: 10"></label>
-      <label class="mini">Dias de técnico de segurança<input type="text" inputmode="numeric" id="dist-tecnico" placeholder="Só empresa exigente"></label>
+  const UN_ROT={m2:'m²',m3:'m³',m:'m',un:'un',vb:'vb'};
+  const linhas=o?(o.itens||[]).map(i=>{
+    const precoBase=i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos;
+    const unitT=i.acrescimo_transporte_unit_centavos||0;
+    const unitM=i.acrescimo_montagem_unit_centavos||0;
+    const dis=editavel?'':' disabled';
+    const unidades=[...new Set(['m2','m3','m','un','vb',i.unidade])];
+    return `<div class="orc-grade orc-item resultado-item" data-codigo="${esc(i.codigo||'')}" data-secao="${esc(i.secao||'')}" data-ajuste="${i.ajuste_manual?'1':''}">
+      <div class="orc-cel nome-cel" data-rotulo="Item"><input type="text" class="res-descricao nome-item" value="${esc(i.descricao)}" aria-label="Item"${dis}></div>
+      <div class="orc-cel" data-rotulo="Qtd"><input type="text" inputmode="decimal" class="res-qtd" value="${num2(i.quantidade)}" aria-label="Qtd"${dis}></div>
+      <div class="orc-cel" data-rotulo="Un"><select class="res-unidade" aria-label="Unidade"${dis}>${unidades.map(u=>`<option value="${esc(u)}"${u===i.unidade?' selected':''}>${esc(UN_ROT[u]||u)}</option>`).join('')}</select></div>
+      <div class="orc-cel" data-rotulo="Preço base R$"><input type="text" inputmode="decimal" class="res-preco" value="${reais(precoBase)}" aria-label="Preço base R$"${dis}></div>
+      <div class="orc-cel" data-rotulo="Transporte un. R$"><input type="text" inputmode="decimal" class="res-transporte" value="${reais(unitT)}" aria-label="Transporte un. R$"${dis}></div>
+      <div class="orc-cel" data-rotulo="Montagem un. R$"><input type="text" inputmode="decimal" class="res-montagem" value="${reais(unitM)}" aria-label="Montagem un. R$"${dis}></div>
+      <div class="orc-cel valor final res-final" data-rotulo="Preço final un. R$">${num2((i.preco_unit_centavos||0)/100)}</div>
+      <div class="orc-cel valor total-item res-total" data-rotulo="Total R$">${num2((i.total_centavos||0)/100)}</div>
+      <div class="orc-cel remover-cel">${editavel?'<button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button>':''}</div>
+    </div>`}).join('')
+    :'<div class="orc-vazio" style="padding:14px">Escolha o arquivo JSON de quantitativos para montar a planilha.</div>';
+
+  const ajustesHTML=`<details class="orc-ajustes"><summary>Ajustes do cálculo</summary>
+    <div class="grid2" style="margin-top:10px">
+      <label class="mini">Entrega local já embutida no preço (R$)<input type="text" inputmode="decimal" id="dist-ja-incluso" value="${reais(entrada.jaInclusoCentavos)}" placeholder="Ex.: 2.000"></label>
+      <label class="mini">Pessoas na equipe<input type="text" inputmode="numeric" id="dist-pessoas" value="${numBR(entrada.pessoasEquipe||'')}" placeholder="Ex.: 6"></label>
+      <label class="mini">Dias de montagem<input type="text" inputmode="numeric" id="dist-dias" value="${numBR(entrada.diasMontagem||'')}" placeholder="Ex.: 10"></label>
+      <label class="mini">Noites dormindo fora (0 = volta todo dia)<input type="text" inputmode="numeric" id="dist-noites" value="${numBR(entrada.noitesFora||0)}"></label>
+      <label class="mini">Viagens de carro da equipe<input type="text" inputmode="numeric" id="dist-carro" value="${numBR(entrada.viagensCarro||'')}" placeholder="Ex.: 10"></label>
+      <label class="mini">Dias de técnico de segurança<input type="text" inputmode="numeric" id="dist-tecnico" value="${numBR(entrada.diasTecnicoSeguranca||'')}" placeholder="Só empresa exigente"></label>
+      <label class="mini">Pagamento<input type="text" id="motor-pagamento" value="${esc((o&&o.pagamento)||'')}" placeholder="Ex.: a combinar"></label>
+      <label class="mini">Validade da proposta (dias)<input type="text" inputmode="numeric" id="motor-validade" value="${esc((o&&o.validade_dias)||15)}"></label>
     </div>
-    <label class="check-row"><input type="checkbox" id="dist-exigente"><span>Empresa exigente em segurança (técnico, certificados, EPI reforçado e exames entram no custo)</span></label>
+    <label class="check-row"><input type="checkbox" id="dist-exigente"${entrada.empresaExigente?' checked':''}><span>Empresa exigente em segurança (técnico, certificados, EPI reforçado e exames entram no custo)</span></label>
     <p class="hint" style="margin:10px 0 4px"><b>Na planilha, o cliente fornece:</b></p>
-    <label class="check-row"><input type="checkbox" id="int-hospedagem" checked><span>Hospedagem e alimentação dos montadores</span></label>
-    <label class="check-row"><input type="checkbox" id="int-materiais" checked><span>Materiais de fundação (areia, cimento e brita)</span></label>
-    <label class="check-row"><input type="checkbox" id="int-canteiro" checked><span>Canteiro de obras (água, energia, banheiro...)</span></label>
-    <label class="check-row"><input type="checkbox" id="int-placa" checked><span>Placa de publicidade da Renovar na obra</span></label>
-    ${portoesFicha.length?`<div class="note" style="margin:10px 0"><b>Portões da ficha (vão):</b> ${portoesFicha.map(p=>esc(p.qtd)+'× '+esc(p.lado)+' '+esc(p.largura||'?')+'×'+esc(p.altura||'?')+' m').join(' · ')}. Execução não entra automática: adicione no fim da planilha (passo 5).</div>`:''}
-    <label class="mini">“Não inclui” extra (separado por vírgula, opcional)<input type="text" id="motor-nao-inclui" placeholder="Deixe vazio para gerar do escopo"></label>`);
-
-  const falta=[];
-  if(!temQuant)falta.push('quantitativos (passo 1)');
-  if(!temPrecos)falta.push('preços na tabela (passo 2)');
-  h+=passo(4,'Calcular',temCalculo,temCalculo?'já calculado':'',`
-    <div class="grid2">
-      <label class="mini">Prazo de entrega (dias corridos)<input type="text" inputmode="numeric" id="motor-prazo" placeholder="Ex.: 90"></label>
-      <label class="mini">Pagamento<input type="text" id="motor-pagamento" placeholder="Ex.: a combinar"></label>
-      <label class="mini">Validade da proposta (dias)<input type="text" inputmode="numeric" id="motor-validade" value="15"></label>
+    <label class="check-row"><input type="checkbox" id="int-hospedagem"${interruptores.hospedagem===false?'':' checked'}><span>Hospedagem e alimentação dos montadores</span></label>
+    <label class="check-row"><input type="checkbox" id="int-materiais"${interruptores.materiaisFundacao===false?'':' checked'}><span>Materiais de fundação (areia, cimento e brita)</span></label>
+    <label class="check-row"><input type="checkbox" id="int-canteiro"${interruptores.canteiro===false?'':' checked'}><span>Canteiro de obras (água, energia, banheiro...)</span></label>
+    <label class="check-row"><input type="checkbox" id="int-placa"${interruptores.placa===false?'':' checked'}><span>Placa de publicidade da Renovar na obra</span></label>
+    ${portoesFicha.length?`<div class="note" style="margin:10px 0"><b>Portões da ficha (vão):</b> ${portoesFicha.map(p=>esc(p.qtd)+'× '+esc(p.lado)+' '+esc(p.largura||'?')+'×'+esc(p.altura||'?')+' m').join(' · ')}. Execução não entra automática: adicione no fim da planilha.</div>`:''}
+    <label class="mini">“Não inclui” extra (separado por vírgula, opcional)<input type="text" id="motor-nao-inclui" value="${esc(((o&&o.nao_inclui)||[]).join(', '))}" placeholder="Deixe vazio para gerar do escopo"></label>
+    ${o&&o.avisos&&o.avisos.length?`<div class="hint"><b>Avisos:</b> ${esc(o.avisos.join(' '))}</div>`:''}
+    ${distRes&&distRes.acrescimoCentavos?`<div class="hint">${esc(distRes.viagensCaminhao)} viagens · transporte ${brl(distRes.transporteCentavos)} · equipe ${brl(distRes.equipeCentavos)}${distRes.segurancaCentavos?' · segurança '+brl(distRes.segurancaCentavos):''} · acréscimo <b>${brl(distRes.acrescimoCentavos)}</b>${distRes.pesoTelhaEstimadoT?' · telha estimada '+esc(String(distRes.pesoTelhaEstimadoT).replace('.',','))+' t':''}</div>`:''}
+    <div class="sol-row" style="margin-top:10px">
+      <button type="button" class="btn sm" data-act="orcamentos-pagina">Abrir aba Orçamentos</button>
+      <button type="button" class="btn sm grafite" data-act="motor-calcular">Calcular orçamento</button>
     </div>
-    <button type="button" class="btn pri full" data-act="motor-calcular" ${falta.length?'disabled':''} style="margin-top:8px">Calcular orçamento</button>
-    ${falta.length?`<p class="hint"><b>Para calcular falta:</b> ${esc(falta.join(' e '))}.</p>`:''}`);
-
-  let corpo5='';
-  if(!calculoAtual){
-    corpo5='<p class="hint" style="margin:0">Nenhum cálculo ainda nesta variante. Depois de calcular, a planilha pronta aparece aqui para conferir e editar antes de publicar.</p>';
-  }else{
-    const o=calculoAtual;
-    const dist=o.distancia&&o.distancia.resultado?o.distancia.resultado:null;
-    const editavel=o.status==='rascunho';
-    const linhas=(o.itens||[]).map(i=>{
-      const precoBase=i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos;
-      const unitT=i.acrescimo_transporte_unit_centavos||0;
-      const unitM=i.acrescimo_montagem_unit_centavos||0;
-      const dis=editavel?'':' disabled';
-      const unidades=[...new Set(['vb','un','m2','m3','m',i.unidade])];
-      return `<tr class="resultado-item" data-codigo="${esc(i.codigo||'')}" data-secao="${esc(i.secao||'')}">
-        <td><input type="text" class="res-descricao" value="${esc(i.descricao)}" aria-label="Descrição do item"${dis}>
-          ${i.ajuste_manual?'<div class="hint">ajustado por você</div>':''}
-          ${i.memoria?'<div class="hint">'+esc(i.memoria)+'</div>':''}</td>
-        <td><input type="text" inputmode="decimal" class="res-qtd" value="${numBR(i.quantidade)}" aria-label="Quantidade"${dis}></td>
-        <td><select class="res-unidade" aria-label="Unidade"${dis}>${unidades.map(u=>`<option value="${esc(u)}"${u===i.unidade?' selected':''}>${esc(u)}</option>`).join('')}</select></td>
-        <td><input type="text" inputmode="decimal" class="res-preco" value="${reais(precoBase)}" aria-label="Preço base unitário em reais"${dis}></td>
-        <td><input type="text" inputmode="decimal" class="res-transporte" value="${reais(unitT)}" aria-label="Acréscimo de transporte unitário em reais"${dis}></td>
-        <td><input type="text" inputmode="decimal" class="res-montagem" value="${reais(unitM)}" aria-label="Acréscimo de montagem unitário em reais"${dis}></td>
-        <td class="tot res-final">${brl(i.preco_unit_centavos)}</td>
-        <td class="tot res-total">${brl(i.total_centavos)}</td>
-        <td>${editavel?'<button type="button" class="link" data-act="motor-resultado-remover">remover</button>':''}</td></tr>`;
-    }).join('');
-    corpo5=`<div class="revisao resultado-orcamento" data-orcamento="${esc(o.id)}">
-    <b>Cálculo atual da variante “${esc(varianteSel?varianteSel.nome:'')}” · ${esc(dataBR(o.criado_em))}</b>
-    <span class="tag">${esc(editavel?'rascunho interno editável':'já publicado/usado — somente consulta')}</span>
-    <div class="kv"><span>Total</span><span class="res-total-geral">${brl(o.total_centavos)}</span></div>
-    ${o.area_m2?`<div class="kv"><span>Área</span><span>${esc(String(o.area_m2).replace('.',','))} m²</span></div>`:''}
-    ${o.prazo_dias?`<div class="kv"><span>Prazo</span><span>${esc(o.prazo_dias)} dias</span></div>`:''}
-    ${o.tabela_nome?`<div class="kv"><span>Tabela de preços usada</span><span>${esc(o.tabela_nome)} · ${esc(o.tabela_regiao||'sem região')} · ${esc(o.tabela_ano)} · versão ${esc(o.tabela_versao)}</span></div>`:''}
-    <p class="hint" style="margin:10px 0 4px">Acréscimos unitários, só nos itens de estrutura/montagem.</p>
-    <div style="overflow-x:auto"><table class="preco-tab resultado-tab">
-      <tr><th>Item</th><th>Qtd</th><th>Un</th><th>Preço base unit. R$</th><th>+ Transporte unit. R$</th><th>+ Montagem unit. R$</th><th>Preço final unit.</th><th>Total</th><th></th></tr>
-      <tbody class="res-corpo">${linhas}</tbody>
-      <tr><th colspan="7">Total do orçamento</th><th class="tot res-total-geral">${brl(o.total_centavos)}</th><th></th></tr>
-    </table></div>
-    ${editavel?`<div class="sol-row" style="margin-top:8px;align-items:end">
-        <label class="mini" style="flex:1">+ Item do cadastro (item especial)
-          <select class="res-catalogo" aria-label="Item especial cadastrado">
-            <option value="">${catalogo.length?'Escolha no cadastro…':'Cadastro vazio — use + Item novo'}</option>
-            ${catalogo.map(i=>`<option value="${esc(i.id)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_centavos)}" data-secao="${esc(i.secao||'')}">${esc(i.descricao)} · ${brl(i.preco_centavos)}/${esc(i.unidade)}</option>`).join('')}
-          </select></label>
-        <button type="button" class="btn sm" data-act="motor-resultado-adicionar">Adicionar item do cadastro</button>
-        <button type="button" class="btn sm" data-act="motor-resultado-novo">+ Item novo</button>
-        <button type="button" class="btn sm pri" data-act="motor-resultado-salvar" data-id="${esc(o.id)}">Salvar edições</button>
-      </div>
-      <p class="hint">Salve as edições antes de baixar ou publicar.</p>`
-      :'<p class="hint">Cálculo já usado numa revisão: somente consulta. Recalcule no passo 4 para gerar um rascunho editável novo.</p>'}
-    ${dist&&dist.acrescimoCentavos?`<div class="hint">${esc(dist.viagensCaminhao)} viagens · transporte ${brl(dist.transporteCentavos)} · equipe ${brl(dist.equipeCentavos)}${dist.segurancaCentavos?' · segurança '+brl(dist.segurancaCentavos):''} · acréscimo <b>${brl(dist.acrescimoCentavos)}</b>${dist.pesoTelhaEstimadoT?' · telha estimada '+esc(String(dist.pesoTelhaEstimadoT).replace('.',','))+' t':''}</div>`:''}
-    ${(o.nao_inclui||[]).length?`<div class="hint">Não inclui: ${esc(o.nao_inclui.join(', '))}</div>`:''}
-    ${(o.avisos||[]).length?`<div class="hint"><b>Avisos:</b> ${esc(o.avisos.join(' '))}</div>`:''}
-    <details class="motor-extra"><summary>Memorial de cálculo · Abrir</summary>
-      <div class="sol-row" style="margin:8px 0">
-        <button type="button" class="btn sm" data-act="motor-memorial" data-id="${esc(o.id)}">Mostrar memorial</button>
-        <button type="button" class="btn sm" data-act="motor-memorial-baixar" data-id="${esc(o.id)}">Baixar memorial (.txt)</button>
-      </div>
-      <pre class="memorial" id="memorial-${esc(o.id)}" style="white-space:pre-wrap;font-size:13px;margin:0"></pre>
+    <details class="motor-extra"><summary>Textos da planilha (versão ${esc(textos?textos.versao:1)})</summary>
+      <p class="hint">Condições, obrigações e considerações que saem na planilha com valor. Corrigir aqui vale para as próximas propostas; as antigas guardam a versão delas.</p>
+      <label class="mini">Condição de prazo<textarea id="txt-prazo" rows="2">${esc(txt.condicaoPrazo||'')}</textarea></label>
+      <label class="mini">Condição de pagamento<textarea id="txt-pagamento" rows="2">${esc(txt.condicaoPagamento||'')}</textarea></label>
+      <label class="mini">Condição de validade<textarea id="txt-validade" rows="2">${esc(txt.condicaoValidade||'')}</textarea></label>
+      <label class="mini">Garantia<textarea id="txt-garantia" rows="2">${esc(txt.garantia||'')}</textarea></label>
+      <label class="mini">Obrigações do contratante (uma por linha)<textarea id="txt-contratante" rows="6">${esc((txt.obrigacoesContratante||[]).join('\n'))}</textarea></label>
+      <label class="mini">Obrigações do contratado (uma por linha)<textarea id="txt-contratado" rows="6">${esc((txt.obrigacoesContratado||[]).join('\n'))}</textarea></label>
+      <label class="mini">Considerações importantes (uma por linha)<textarea id="txt-consideracoes" rows="6">${esc((txt.consideracoes||[]).join('\n'))}</textarea></label>
+      <button type="button" class="btn sm pri" data-act="motor-salvar-textos" style="margin-top:8px">Salvar textos</button>
     </details>
-    <div class="note" style="margin:10px 0"><b>Diretor vê:</b> ${esc(varianteSel?varianteSel.nome:'')} · ${esc(rotuloPublicar)} · <b>${brl(o.total_centavos)}</b>${o.area_m2?' · '+esc(String(o.area_m2).replace('.',','))+' m²':''}${o.prazo_dias?' · '+esc(o.prazo_dias)+' dias':''} · resumo e planilha com valor.</div>
-    <div class="sol-row" style="margin-top:8px">
-      <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="xlsx">Planilha com valor (Excel)</button>
-      <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="pdf">Planilha com valor (PDF)</button>
-      ${editavel?`<button type="button" class="btn sm pri" data-act="motor-publicar" data-id="${esc(o.id)}">Publicar como ${esc(rotuloPublicar)} para o diretor</button>`:''}
-    </div>
-    </div>
     ${historicoCalculos.length?`<details class="motor-extra"><summary>Cálculos anteriores desta variante (${historicoCalculos.length}) — histórico, somente consulta</summary>
       ${historicoCalculos.map(hc=>`<div class="kv"><span>${esc(dataBR(hc.criado_em))} · ${brl(hc.total_centavos)}${hc.tabela_nome?' · '+esc(hc.tabela_nome)+' v'+esc(hc.tabela_versao):''} · ${esc(hc.status)}</span>
       <span><button type="button" class="btn xs" data-act="motor-restaurar-calculo" data-id="${esc(hc.id)}">Restaurar como atual</button></span></div>`).join('')}
-    </details>`:''}`;
-  }
-  h+=passo(5,'Resultado e planilha',temCalculo,temCalculo?'pronto':'aguardando cálculo',corpo5);
-  return h+'</div>';
+    </details>`:''}
+  </details>`;
+
+  const somaBase=o?(o.itens||[]).reduce((s,i)=>s+Math.round(i.quantidade*(i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos)),0):0;
+  const somaTransp=o?(o.itens||[]).reduce((s,i)=>s+Math.round(i.quantidade*(i.acrescimo_transporte_unit_centavos||0)),0):0;
+  const somaMont=o?(o.itens||[]).reduce((s,i)=>s+Math.round(i.quantidade*(i.acrescimo_montagem_unit_centavos||0)),0):0;
+  const totalVarianteLinha=v=>{
+    const calc=orcs.filter(x=>x.variante_id===v.id).find(x=>x.status==='rascunho')||orcs.find(x=>x.variante_id===v.id);
+    if(calc)return calc.total_centavos;
+    const ult=v.revisoes[v.revisoes.length-1];
+    return ult?ult.valor_centavos:null};
+  const statusRev=ultimaRev?ROT_REV[ultimaRev.status]||ultimaRev.status:'Rascunho';
+  const seloClasse=ultimaRev&&ultimaRev.status!=='rascunho'?'publicada':'rascunho';
+
+  return `<div class="orc-mock">
+  <section class="orc-sec resultado-orcamento" aria-label="Edição do orçamento" data-orcamento="${esc(o?o.id:'')}">
+    <div class="orc-cab"><h2>Orçamento — ${esc(varianteSel?varianteSel.nome:'')}</h2>
+      <span class="orc-salvo" id="orc-salvo">✓ Salvo</span></div>
+    <div class="orc-faixa">
+      <span class="rotulo">Quantitativos do Revit</span>
+      <span class="meta">${metaQuant}</span>
+      <span class="direita">
+        <input type="file" id="motor-quant-arquivo" accept=".json,application/json" hidden>
+        <button type="button" class="btn sm" data-act="motor-escolher-json">Escolher arquivo JSON</button>
+      </span>
+    </div>
+    <div class="orc-faixa">
+      <label class="orc-campo">Tabela de preços
+        <select id="motor-tabela" aria-label="Tabela de preços">
+          ${tabelas.length?tabelas.map(t=>`<option value="${esc(t.id)}"${t.id===tabelaSelId?' selected':''}>${esc(t.nome)} · v${esc(t.versao)}${t.status==='ativa'?' (atual)':''}</option>`).join('')
+            :'<option value="">Nenhuma tabela ainda</option>'}
+        </select></label>
+      <label class="orc-campo">Distância (km)
+        <input type="text" inputmode="decimal" id="dist-km" value="${numBR(entrada.distanciaKm??dadosObra.distanciaKm??'')}" placeholder="62"></label>
+      <label class="orc-campo">Peso (t)
+        <input type="text" inputmode="decimal" id="dist-peso" value="${numBR(entrada.pesoPecasT??pesoQuant??'')}" placeholder="103,9"></label>
+      <label class="orc-campo">Prazo (dias)
+        <input type="text" inputmode="numeric" id="motor-prazo" value="${prazoDias?esc(prazoDias):''}" placeholder="90"></label>
+      <span class="direita">
+        <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o?o.id:'')}" data-tipo="xlsx">Excel</button>
+        <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o?o.id:'')}" data-tipo="pdf">PDF</button>
+      </span>
+    </div>
+    <div class="orc-planilha">
+      <div class="orc-grade cab">
+        <div>Item</div><div>Qtd</div><div>Un</div><div>Preço base R$</div>
+        <div>Transporte un. R$</div><div>Montagem un. R$</div>
+        <div>Preço final un. R$</div><div>Total R$</div><div></div>
+      </div>
+      <div class="res-corpo">${linhas}</div>
+      <div class="orc-rodape">
+        <select class="res-catalogo" aria-label="Item do cadastro">
+          <option value="">${catalogo.length?'Item do cadastro…':'Cadastro vazio — use + Item novo'}</option>
+          ${catalogo.map(i=>`<option value="${esc(i.id)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_centavos)}" data-secao="${esc(i.secao||'')}">${esc(i.descricao)} · ${brl(i.preco_centavos)}/${esc(UN_ROT[i.unidade]||i.unidade)}</option>`).join('')}
+        </select>
+        <button type="button" class="btn sm" data-act="motor-resultado-adicionar">+ Adicionar</button>
+        <button type="button" class="btn sm" data-act="motor-resultado-novo">+ Item novo</button>
+      </div>
+      <div class="orc-total-geral">
+        <span>Total do orçamento${areaM2&&totalCent?' <span class="m2">· '+brl(Math.round(totalCent/areaM2))+'/m²</span>':''}</span>
+        <b class="res-total-geral">${totalCent!=null?brl(totalCent):'R$ 0,00'}</b>
+      </div>
+    </div>
+    ${o?'':ajustesHTML}
+  </section>
+
+  <div class="orc-linha" style="margin-bottom:10px">
+    <span class="nome">${esc(ultimaRev?ultimaRev.rotulo:rotuloPublicar)} · ${esc(varianteSel?varianteSel.nome:'')}</span>
+    <span class="orc-selo ${seloClasse}">${esc(statusRev)}</span>
+    <span class="meta">${areaM2?esc(String(areaM2).replace('.',','))+' m²':''}${prazoDias?' · '+esc(prazoDias)+' dias':''}</span>
+    <span class="total res-total-geral">${totalCent!=null?brl(totalCent):'—'}</span>
+    <button type="button" class="btn sm" data-act="orc-alternar" data-alvo="orc-detalhe-rev">Abrir</button>
+    <div class="orc-expansivel" id="orc-detalhe-rev" hidden>
+      ${orc.variantes.map(v=>{
+        const ult=v.revisoes[v.revisoes.length-1];
+        const tot=totalVarianteLinha(v);
+        return `<div class="orc-rev-linha"><b>${esc(ult?ult.rotulo:'Rev. 00')}</b><span>${esc(v.nome)}</span>
+          <span class="orc-selo ${ult&&ult.status!=='rascunho'?'publicada':'rascunho'}">${esc(ult?ROT_REV[ult.status]||ult.status:'Rascunho')}</span>
+          <span class="meta">${ult&&ult.area_m2?esc(String(ult.area_m2).replace('.',','))+' m²':(areaM2?esc(String(areaM2).replace('.',','))+' m²':'')}${ult&&ult.prazo_dias?' · '+esc(ult.prazo_dias)+' dias':(prazoDias?' · '+esc(prazoDias)+' dias':'')}</span>
+          <span class="total">${tot!=null?brl(tot):'—'}</span></div>`}).join('')}
+      <div class="orc-acoes">
+        <button type="button" class="btn grafite" data-act="motor-previa" data-id="${esc(o?o.id:'')}">Prévia do diretor</button>
+        <button type="button" class="btn pri" data-act="motor-previa" data-id="${esc(o?o.id:'')}">Publicar ${esc(rotuloPublicar)} para o diretor</button>
+      </div>
+      <details class="orc-ajustes"><summary>Ações e anexos da revisão</summary>
+        ${varianteSel?revisaoAcoesHTML(varianteSel,true,true):''}
+      </details>
+    </div>
+  </div>
+
+  <div class="orc-linha">
+    <span class="nome">Memorial de cálculo</span>
+    <span class="meta">só você vê</span>
+    <span class="total res-total-geral">${totalCent!=null?brl(totalCent):'—'}</span>
+    <button type="button" class="btn sm" data-act="orc-alternar" data-alvo="orc-detalhe-memorial">Abrir</button>
+    <div class="orc-expansivel" id="orc-detalhe-memorial" hidden>
+      ${o?`<div class="orc-memorial-linhas">
+        <div><span>Preços base (${esc(o.tabela_nome||'tabela')})</span><span>${brl(somaBase)}</span></div>
+        <div><span>Transporte rateado nos itens transportados${entrada.distanciaKm?' ('+esc(String(entrada.distanciaKm).replace('.',','))+' km'+(entrada.pesoPecasT?' · '+esc(String(entrada.pesoPecasT).replace('.',','))+' t':'')+')':''}</span><span>${brl(somaTransp)}</span></div>
+        <div><span>Montagem rateada proporcionalmente</span><span>${brl(somaMont)}</span></div>
+        <div><span>Total</span><span>${brl(totalCent)}</span></div>
+      </div>
+      <div class="sol-row" style="margin:10px 0">
+        <button type="button" class="btn sm" data-act="motor-memorial" data-id="${esc(o.id)}">Mostrar memorial completo</button>
+        <button type="button" class="btn sm" data-act="motor-memorial-baixar" data-id="${esc(o.id)}">Baixar memorial (.txt)</button>
+      </div>
+      <pre class="memorial" id="memorial-${esc(o.id)}" style="white-space:pre-wrap;font-size:13px;margin:0"></pre>
+      ${ajustesHTML}`
+      :'<div class="orc-vazio">Calcule o orçamento para ver o memorial.</div>'}
+    </div>
+  </div>
+
+  <div class="orc-overlay" id="orc-previa" data-act-overlay="1">
+    <div class="orc-folha" role="dialog" aria-label="Prévia do diretor">
+      <div class="marca">RENOVAR</div>
+      <h3>Orçamento — ${esc(rotuloPublicar)} · ${esc(varianteSel?varianteSel.nome:'')}</h3>
+      <div class="meta">${esc((OBRA_DADOS&&OBRA_DADOS.obra&&OBRA_DADOS.obra.cliente)||'')} · ${esc((OBRA_DADOS&&OBRA_DADOS.obra&&OBRA_DADOS.obra.cidade)||'')}${galpao.largura&&galpao.comprimento?' · Galpão '+esc(String(galpao.largura).replace('.',','))+' × '+esc(String(galpao.comprimento).replace('.',','))+' m':''}${areaM2?' · '+esc(String(areaM2).replace('.',','))+' m²':''}${prazoDias?' · prazo '+esc(prazoDias)+' dias':''}</div>
+      <table>
+        <thead><tr><th>Item</th><th>Qtd</th><th>Un</th><th>Preço un. R$</th><th>Total R$</th></tr></thead>
+        <tbody>${o?(o.itens||[]).map(i=>`<tr><td>${esc(i.descricao)}</td><td>${num2(i.quantidade)}</td><td>${esc(UN_ROT[i.unidade]||i.unidade)}</td><td>${num2((i.preco_unit_centavos||0)/100)}</td><td>${num2((i.total_centavos||0)/100)}</td></tr>`).join(''):''}</tbody>
+      </table>
+      <div class="soma"><span>Total</span><span>${totalCent!=null?brl(totalCent):'—'}</span></div>
+      ${o&&o.nao_inclui&&o.nao_inclui.length?`<p class="obs">Não inclui: ${esc(o.nao_inclui.join(', '))}.</p>`:''}
+      <div class="orc-acoes">
+        <button type="button" class="btn" data-act="motor-previa-fechar">Voltar</button>
+        <button type="button" class="btn pri" data-act="motor-publicar-confirmar" data-id="${esc(o?o.id:'')}">Publicar ${esc(rotuloPublicar)}</button>
+      </div>
+    </div>
+  </div>
+  </div>`;
 }
+
+/* Orçamento (mockup aprovado): salvar automático, recalcular pela
+   faixa e importar ao escolher o arquivo. */
+let ORC_SALVO_TIMER=null,ORC_SALVANDO=false;
+function marcarSalvoOrc(){
+  const el=document.getElementById('orc-salvo');if(!el)return;
+  el.classList.add('on');clearTimeout(el._t);
+  el._t=setTimeout(()=>el.classList.remove('on'),1800)}
+function itensDaPlanilhaDOM(){
+  const caixa=document.querySelector('.resultado-orcamento');
+  if(!caixa)return null;
+  const itens=[];
+  for(const linha of caixa.querySelectorAll('.resultado-item')){
+    const descricao=linha.querySelector('.res-descricao').value.trim();
+    const quantidade=parseNum(linha.querySelector('.res-qtd').value);
+    if(!descricao||!quantidade)return null;
+    itens.push({codigo:linha.dataset.codigo||'',secao:linha.dataset.secao||'',descricao,quantidade,
+      unidade:linha.querySelector('.res-unidade').value,
+      preco_base_unit_centavos:reaisParaCentavos(linha.querySelector('.res-preco').value),
+      acrescimo_transporte_unit_centavos:reaisParaCentavos(linha.querySelector('.res-transporte').value),
+      acrescimo_montagem_unit_centavos:reaisParaCentavos(linha.querySelector('.res-montagem').value),
+      ajuste_manual:linha.dataset.ajuste==='1'||linha.dataset.editado==='1',
+      adicionar_ao_catalogo:!!(linha.querySelector('.res-cadastrar')||{}).checked});}
+  return itens.length?itens:null}
+async function salvarItensOrc(){
+  const caixa=document.querySelector('.resultado-orcamento');
+  const id=caixa&&caixa.dataset.orcamento;
+  if(!id||ORC_SALVANDO)return;
+  const itens=itensDaPlanilhaDOM();
+  if(!itens)return;
+  ORC_SALVANDO=true;
+  try{
+    await api('PUT','/api/v1/motor/orcamentos/'+id+'/itens',{itens});
+    marcarSalvoOrc();
+  }catch(e){toast(e.message)}
+  ORC_SALVANDO=false}
+function agendarSalvarOrc(){
+  clearTimeout(ORC_SALVO_TIMER);
+  ORC_SALVO_TIMER=setTimeout(salvarItensOrc,800)}
+function linhaItemOrcHTML({codigo,secao,descricao,quantidade,unidade,precoCent,transpCent,montCent,cadastrar}){
+  const UN_ROT={m2:'m²',m3:'m³',m:'m',un:'un',vb:'vb'};
+  const fmt=c=>(c/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const finalCent=(precoCent||0)+(transpCent||0)+(montCent||0);
+  return `<div class="orc-grade orc-item resultado-item" data-codigo="${esc(codigo)}" data-secao="${esc(secao||'SERVIÇOS ADICIONAIS/OBRAS CIVIS')}" data-ajuste="1" data-editado="1">
+    <div class="orc-cel nome-cel" data-rotulo="Item"><input type="text" class="res-descricao nome-item" value="${esc(descricao||'')}" placeholder="Descrição do item" aria-label="Item">${cadastrar?'<label class="hint" style="display:flex;gap:4px;align-items:center;padding:0 10px 8px"><input type="checkbox" class="res-cadastrar" style="width:auto;min-height:auto"> adicionar ao cadastro</label>':''}</div>
+    <div class="orc-cel" data-rotulo="Qtd"><input type="text" inputmode="decimal" class="res-qtd" value="${fmt((quantidade||1)*100)}" aria-label="Qtd"></div>
+    <div class="orc-cel" data-rotulo="Un"><select class="res-unidade" aria-label="Unidade">${['m2','m3','m','un','vb'].map(u=>`<option value="${u}"${u===unidade?' selected':''}>${UN_ROT[u]}</option>`).join('')}</select></div>
+    <div class="orc-cel" data-rotulo="Preço base R$"><input type="text" inputmode="decimal" class="res-preco" value="${precoCent?fmt(precoCent):''}" aria-label="Preço base R$"></div>
+    <div class="orc-cel" data-rotulo="Transporte un. R$"><input type="text" inputmode="decimal" class="res-transporte" value="${transpCent?fmt(transpCent):''}" aria-label="Transporte un. R$"></div>
+    <div class="orc-cel" data-rotulo="Montagem un. R$"><input type="text" inputmode="decimal" class="res-montagem" value="${montCent?fmt(montCent):''}" aria-label="Montagem un. R$"></div>
+    <div class="orc-cel valor final res-final" data-rotulo="Preço final un. R$">${fmt(finalCent)}</div>
+    <div class="orc-cel valor total-item res-total" data-rotulo="Total R$">${fmt(Math.round((quantidade||1)*finalCent))}</div>
+    <div class="orc-cel remover-cel"><button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button></div>
+  </div>`}
+async function recalcularMotor(){
+  const tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
+  const ativa=tabelas.find(t=>t.status==='ativa');
+  const tabelaId=val('motor-tabela')||(ativa&&ativa.id);
+  const quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
+  const quant=quants.find(q=>!q.variante_id||!ORC_VARIANTE_ID||q.variante_id===ORC_VARIANTE_ID)||quants[0];
+  if(!quant){toast('Escolha o arquivo JSON de quantitativos primeiro.');return}
+  if(!tabelaId){toast('Crie a tabela de preços na aba Orçamentos primeiro.');return}
+  // Preserva item manual/do cadastro e ajuste manual ao recalcular.
+  const atuais=itensDaPlanilhaDOM()||[];
+  const manuais=atuais.filter(i=>i.codigo.startsWith('manual')||i.codigo.startsWith('catalogo:'))
+    .map(i=>({codigo:i.codigo.startsWith('catalogo:')?'manual':i.codigo,
+      descricao:i.descricao,secao:i.secao,unidade:i.unidade,quantidade:i.quantidade,
+      preco_centavos:i.preco_base_unit_centavos,
+      catalogo_id:i.codigo.startsWith('catalogo:')?i.codigo.slice(9):null,
+      adicionar_ao_catalogo:false}));
+  const ajustes=atuais.filter(i=>i.ajuste_manual&&!i.codigo.startsWith('manual')&&!i.codigo.startsWith('catalogo:'));
+  const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/calcular',{
+    variante_id:ORC_VARIANTE_ID||undefined,
+    tabela_id:tabelaId,quantitativo_id:quant.id,
+    prazo_dias:parseNum(val('motor-prazo')),pagamento:val('motor-pagamento'),
+    validade_dias:parseNum(val('motor-validade'))||15,itens_manuais:manuais,
+    distancia:{distanciaKm:parseNum(val('dist-km')),pesoPecasT:parseNum(val('dist-peso')),
+      jaInclusoCentavos:reaisParaCentavos(val('dist-ja-incluso')),pessoasEquipe:parseNum(val('dist-pessoas')),
+      diasMontagem:parseNum(val('dist-dias')),noitesFora:parseNum(val('dist-noites')),
+      viagensCarro:parseNum(val('dist-carro')),empresaExigente:!!(document.getElementById('dist-exigente')||{}).checked,
+      diasTecnicoSeguranca:parseNum(val('dist-tecnico'))},
+    interruptores:{hospedagem:!!(document.getElementById('int-hospedagem')||{}).checked,
+      materiaisFundacao:!!(document.getElementById('int-materiais')||{}).checked,
+      canteiro:!!(document.getElementById('int-canteiro')||{}).checked,placa:!!(document.getElementById('int-placa')||{}).checked},
+    nao_inclui:val('motor-nao-inclui')?val('motor-nao-inclui').split(',').map(x=>x.trim()).filter(Boolean):undefined});
+  if(ajustes.length&&r.id&&Array.isArray(r.itens)){
+    const porCodigo=new Map(ajustes.map(i=>[i.codigo,i]));
+    const itens=r.itens.map(i=>{
+      const a=porCodigo.get(i.codigo);
+      return a?{...a}: {codigo:i.codigo,secao:i.secao,descricao:i.descricao,quantidade:i.quantidade,
+        unidade:i.unidade,
+        preco_base_unit_centavos:i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos,
+        acrescimo_transporte_unit_centavos:i.acrescimo_transporte_unit_centavos||0,
+        acrescimo_montagem_unit_centavos:i.acrescimo_montagem_unit_centavos||0,
+        ajuste_manual:!!i.ajuste_manual,adicionar_ao_catalogo:false}});
+    await api('PUT','/api/v1/motor/orcamentos/'+r.id+'/itens',{itens}).catch(()=>null);
+  }
+  toast('Orçamento calculado: '+brl(r.total_centavos)+(r.completo?'':' (faltam preços — veja os avisos)'));
+  recarregarObra()}
+async function importarQuantitativosOrc(input){
+  if(!input||!input.files[0])return;
+  let q=null;try{q=JSON.parse(await input.files[0].text())}
+  catch(e){toast('Esse arquivo não é um JSON válido de quantitativos.');return}
+  const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',
+    {origem:'revit',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
+  toast('Quantitativos importados.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));
+  try{await recalcularMotor()}catch(e){toast(e.message);recarregarObra()}}
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='motor-quant-arquivo'){importarQuantitativosOrc(t).catch(err=>toast(err.message));return}
+  if(['motor-tabela','dist-km','dist-peso','motor-prazo'].includes(t.id)){
+    recalcularMotor().catch(err=>{toast(err.message);recarregarObra()});return}
+  if(t.closest&&t.closest('.resultado-orcamento')&&t.closest('.resultado-item')){
+    const linha=t.closest('.resultado-item');linha.dataset.editado='1';agendarSalvarOrc()}});
+
 async function baixarMotor(url,nome){
   const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();
   const r=await fetch(url,{headers:h,credentials:'same-origin'});
@@ -1953,7 +2191,7 @@ app.addEventListener('click',async e=>{
         const r=await api('POST','/api/v1/sugestoes/'+a.dataset.id+'/aceitar-tudo',{});
         toast((r.aceitos?r.aceitos.length:0)+' campo(s) aceito(s) e aplicado(s) à ficha.');recarregarObra()})}
     else if(act==='planilha-valor'){await baixarMotor('/api/v1/orcamento/revisoes/'+a.dataset.id+'/planilha-valor.'+a.dataset.tipo,'planilha-valor.'+a.dataset.tipo)}
-    else if(act==='motor-baixar'){await baixarMotor('/api/v1/motor/orcamentos/'+a.dataset.id+'/planilha.'+a.dataset.tipo,'planilha-valor.'+a.dataset.tipo)}
+    else if(act==='motor-baixar'){if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}await baixarMotor('/api/v1/motor/orcamentos/'+a.dataset.id+'/planilha.'+a.dataset.tipo,'planilha-valor.'+a.dataset.tipo)}
     else if(act==='motor-criar-tabela'){
       const nome=val('motor-tab-nome');if(!nome){toast('Dê um nome à tabela.');return}
       await api('POST','/api/v1/motor/tabelas',{nome,regiao:val('motor-tab-regiao')});
@@ -1966,111 +2204,49 @@ app.addEventListener('click',async e=>{
         preco_padrao_centavos:reaisParaCentavos(val('mp-padrao-'+codigo))}));
       const r=await api('PUT','/api/v1/motor/tabelas/'+a.dataset.id+'/precos',{precos});
       toast('Preços salvos na versão '+r.versao+' da tabela.');recarregarObra()}
-    else if(act==='motor-importar-arquivo'){
+    else if(act==='motor-escolher-json'){
       const input=document.getElementById('motor-quant-arquivo');
-      if(!input||!input.files[0]){toast('Escolha o arquivo JSON de quantitativos do Revit.');return}
-      let q=null;try{q=JSON.parse(await input.files[0].text())}catch(e){toast('Esse arquivo não é um JSON válido de quantitativos.');return}
-      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'revit',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
-      toast('Quantitativos importados do arquivo.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
-    else if(act==='motor-item-adicionar'){
-      const corpo=document.getElementById('motor-itens-corpo');
-      const primeira=corpo.querySelector('.item-especial');
-      if(primeira){const nova=primeira.cloneNode(true);
-        nova.querySelector('.ie-catalogo').value='';nova.querySelector('.ie-descricao').value='';
-        nova.querySelector('.ie-qtd').value='1';nova.querySelector('.ie-preco').value='';
-        nova.querySelector('.ie-cadastrar').checked=false;nova.querySelector('.ie-total').textContent='R$ 0,00';
-        corpo.appendChild(nova)}}
-    else if(act==='motor-item-remover'){
-      const linha=a.closest('.item-especial');const corpo=document.getElementById('motor-itens-corpo');
-      if(linha&&corpo.querySelectorAll('.item-especial').length>1)linha.remove();
-      else if(linha){linha.querySelector('.ie-descricao').value='';linha.querySelector('.ie-preco').value='';
-        linha.querySelector('.ie-catalogo').value='';linha.querySelector('.ie-total').textContent='R$ 0,00'}}
-    else if(act==='motor-calcular'){
-      const tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
-      const ativa=tabelas.find(t=>t.status==='ativa');
-      const quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
-      const manuais=[];
-      for(const linha of document.querySelectorAll('#motor-itens-corpo .item-especial')){
-        const descricao=linha.querySelector('.ie-descricao').value.trim();
-        const catalogoId=linha.querySelector('.ie-catalogo').value||null;
-        if(!descricao&&!catalogoId)continue;
-        const qtd=parseNum(linha.querySelector('.ie-qtd').value);
-        const preco=parseNum(linha.querySelector('.ie-preco').value);
-        if(!qtd){toast('Item especial "'+(descricao||'do cadastro')+'": informe a quantidade.');return}
-        if(preco==null&&!catalogoId){toast('Item especial "'+descricao+'": informe o preço.');return}
-        manuais.push({descricao:descricao||'Item especial',unidade:linha.querySelector('.ie-unidade').value,
-          quantidade:qtd,preco:preco,catalogo_id:catalogoId,
-          adicionar_ao_catalogo:!!linha.querySelector('.ie-cadastrar').checked});}
-      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/calcular',{
-        variante_id:ORC_VARIANTE_ID||undefined,
-        tabela_id:ativa&&ativa.id,quantitativo_id:quants[0]&&quants[0].id,
-        prazo_dias:parseNum(val('motor-prazo')),pagamento:val('motor-pagamento'),
-        validade_dias:parseNum(val('motor-validade'))||15,itens_manuais:manuais,
-        distancia:{distanciaKm:parseNum(val('dist-km')),pesoPecasT:parseNum(val('dist-peso')),
-          jaInclusoCentavos:reaisParaCentavos(val('dist-ja-incluso')),pessoasEquipe:parseNum(val('dist-pessoas')),
-          diasMontagem:parseNum(val('dist-dias')),noitesFora:parseNum(val('dist-noites')),
-          viagensCarro:parseNum(val('dist-carro')),empresaExigente:!!(document.getElementById('dist-exigente')||{}).checked,
-          diasTecnicoSeguranca:parseNum(val('dist-tecnico'))},
-        interruptores:{hospedagem:!!(document.getElementById('int-hospedagem')||{}).checked,
-          materiaisFundacao:!!(document.getElementById('int-materiais')||{}).checked,
-          canteiro:!!(document.getElementById('int-canteiro')||{}).checked,placa:!!(document.getElementById('int-placa')||{}).checked},
-        nao_inclui:val('motor-nao-inclui')?val('motor-nao-inclui').split(',').map(x=>x.trim()).filter(Boolean):undefined});
-      toast('Orçamento calculado: '+brl(r.total_centavos)+(r.completo?'':' (faltam preços — veja os avisos)'));recarregarObra()}
+      if(input)input.click()}
+    else if(act==='orc-alternar'){
+      const alvo=document.getElementById(a.dataset.alvo);
+      if(alvo){alvo.hidden=!alvo.hidden;a.textContent=alvo.hidden?'Abrir':'Fechar'}}
+    else if(act==='motor-previa'){
+      if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}
+      const ov=document.getElementById('orc-previa');if(ov)ov.classList.add('aberto')}
+    else if(act==='motor-previa-fechar'){
+      const ov=document.getElementById('orc-previa');if(ov)ov.classList.remove('aberto')}
+    else if(act==='motor-calcular'){await recalcularMotor()}
     else if(act==='motor-resultado-adicionar'){
       const caixa=a.closest('.resultado-orcamento');const sel=caixa.querySelector('.res-catalogo');
       const opt=sel.options[sel.selectedIndex];
-      if(!sel.value){sel.focus();sel.style.outline='2px solid var(--red,#B8121B)';setTimeout(()=>sel.style.outline='',1600);return}
+      if(!sel.value){sel.classList.add('alerta');sel.focus();setTimeout(()=>sel.classList.remove('alerta'),1600);return}
       const preco=Number(opt.dataset.preco||0);
-      const tr=document.createElement('tr');tr.className='resultado-item';
-      tr.dataset.codigo='catalogo:'+sel.value;tr.dataset.secao=opt.dataset.secao||'SERVIÇOS ADICIONAIS/OBRAS CIVIS';
-      tr.innerHTML=`<td><input type="text" class="res-descricao" value="${esc(opt.dataset.descricao||'')}" aria-label="Descrição do item"></td>
-        <td><input type="text" inputmode="decimal" class="res-qtd" value="1" aria-label="Quantidade"></td>
-        <td><select class="res-unidade" aria-label="Unidade">${['vb','un','m2','m3','m'].map(u=>`<option value="${u}"${u===opt.dataset.unidade?' selected':''}>${u}</option>`).join('')}</select></td>
-        <td><input type="text" inputmode="decimal" class="res-preco" value="${preco?String(preco/100).replace('.',','):''}" aria-label="Preço base unitário em reais"></td>
-        <td><input type="text" inputmode="decimal" class="res-transporte" value="" aria-label="Acréscimo de transporte unitário em reais"></td>
-        <td><input type="text" inputmode="decimal" class="res-montagem" value="" aria-label="Acréscimo de montagem unitário em reais"></td>
-        <td class="tot res-final">${brl(preco)}</td>
-        <td class="tot res-total">${brl(preco)}</td>
-        <td><button type="button" class="link" data-act="motor-resultado-remover">remover</button></td>`;
-      caixa.querySelector('.res-corpo').appendChild(tr);sel.value='';
-      tr.querySelector('.res-qtd').dispatchEvent(new Event('input',{bubbles:true}));
-      toast('Item do cadastro adicionado. Confira e salve as edições.')}
+      caixa.querySelector('.res-corpo').insertAdjacentHTML('beforeend',linhaItemOrcHTML({
+        codigo:'catalogo:'+sel.value,secao:opt.dataset.secao||'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
+        descricao:opt.dataset.descricao||'',quantidade:1,unidade:opt.dataset.unidade||'un',
+        precoCent:preco,transpCent:0,montCent:0}));
+      sel.value='';
+      const campo=caixa.querySelector('.resultado-item:last-child .res-qtd');
+      if(campo)campo.dispatchEvent(new Event('input',{bubbles:true}));
+      agendarSalvarOrc();
+      toast('Item do cadastro adicionado no fim da tabela.')}
     else if(act==='motor-resultado-novo'){
       const caixa=a.closest('.resultado-orcamento');
-      const tr=document.createElement('tr');tr.className='resultado-item';
-      tr.dataset.codigo='manual-'+Date.now();tr.dataset.secao='SERVIÇOS ADICIONAIS/OBRAS CIVIS';
-      tr.innerHTML=`<td><input type="text" class="res-descricao" value="" placeholder="Descrição do item novo" aria-label="Descrição do item novo"><label class="hint" style="display:flex;gap:4px;align-items:center"><input type="checkbox" class="res-cadastrar"> adicionar ao cadastro</label></td>
-        <td><input type="text" inputmode="decimal" class="res-qtd" value="1" aria-label="Quantidade"></td>
-        <td><select class="res-unidade" aria-label="Unidade">${['vb','un','m2','m3','m'].map(u=>`<option value="${u}">${u}</option>`).join('')}</select></td>
-        <td><input type="text" inputmode="decimal" class="res-preco" value="" aria-label="Preço base unitário em reais"></td>
-        <td><input type="text" inputmode="decimal" class="res-transporte" value="" aria-label="Acréscimo de transporte unitário em reais"></td>
-        <td><input type="text" inputmode="decimal" class="res-montagem" value="" aria-label="Acréscimo de montagem unitário em reais"></td>
-        <td class="tot res-final">R$ 0,00</td><td class="tot res-total">R$ 0,00</td>
-        <td><button type="button" class="link" data-act="motor-resultado-remover">remover</button></td>`;
-      caixa.querySelector('.res-corpo').appendChild(tr);
-      tr.querySelector('.res-descricao').focus();
-      toast('Item novo adicionado no fim da planilha. Preencha e salve as edições.')}
+      caixa.querySelector('.res-corpo').insertAdjacentHTML('beforeend',linhaItemOrcHTML({
+        codigo:'manual-'+Date.now(),secao:'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
+        descricao:'',quantidade:1,unidade:'un',precoCent:0,transpCent:0,montCent:0,cadastrar:true}));
+      const desc=caixa.querySelector('.resultado-item:last-child .res-descricao');
+      if(desc)desc.focus();
+      toast('Item novo no fim da tabela. Preencha a descrição.')}
     else if(act==='motor-resultado-remover'){
       const caixa=a.closest('.resultado-orcamento');const linha=a.closest('.resultado-item');
       if(caixa.querySelectorAll('.resultado-item').length<=1){toast('O orçamento precisa de ao menos um item.');return}
       linha.remove();
-      const campo=caixa.querySelector('.res-qtd');if(campo)campo.dispatchEvent(new Event('input',{bubbles:true}))}
-    else if(act==='motor-resultado-salvar'){
-      const caixa=a.closest('.resultado-orcamento');const itens=[];
-      for(const linha of caixa.querySelectorAll('.resultado-item')){
-        const descricao=linha.querySelector('.res-descricao').value.trim();
-        const quantidade=parseNum(linha.querySelector('.res-qtd').value);
-        if(!descricao||!quantidade){toast('Confira descrição e quantidade de todas as linhas.');return}
-        itens.push({codigo:linha.dataset.codigo||'',secao:linha.dataset.secao||'',descricao,quantidade,
-          unidade:linha.querySelector('.res-unidade').value,
-          preco_base_unit_centavos:reaisParaCentavos(linha.querySelector('.res-preco').value),
-          acrescimo_transporte_unit_centavos:reaisParaCentavos(linha.querySelector('.res-transporte').value),
-          acrescimo_montagem_unit_centavos:reaisParaCentavos(linha.querySelector('.res-montagem').value),
-          ajuste_manual:true,
-          adicionar_ao_catalogo:!!(linha.querySelector('.res-cadastrar')||{}).checked});}
-      const r=await api('PUT','/api/v1/motor/orcamentos/'+a.dataset.id+'/itens',{itens});
-      toast('Edições salvas. Novo total: '+brl(r.total_centavos)+'.');recarregarObra()}
-    else if(act==='motor-publicar'){
+      const campo=caixa.querySelector('.res-qtd');if(campo)campo.dispatchEvent(new Event('input',{bubbles:true}));
+      agendarSalvarOrc()}
+    else if(act==='motor-publicar-confirmar'){
+      if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}
+      await salvarItensOrc();
       const orc=await api('GET','/api/v1/obras/'+OBRA+'/orcamento');
       const variante=(orc.variantes||[]).find(v=>v.id===ORC_VARIANTE_ID)||(orc.variantes||[])[0];
       if(!variante){toast('Crie uma variante antes de publicar.');return}
@@ -2078,10 +2254,11 @@ app.addEventListener('click',async e=>{
       if(!rascunho){
         const nova=await api('POST','/api/v1/orcamento/variantes/'+variante.id+'/revisoes',{});
         rascunho={id:nova.id,rotulo:nova.rotulo};}
-      const aplicado=await api('POST','/api/v1/motor/orcamentos/'+a.dataset.id+'/aplicar-revisao',{revisao_id:rascunho.id});
-      ask('Publicar a '+aplicado.rotulo+' da variante "'+variante.nome+'" para o diretor, no valor de '+brl(aplicado.total_centavos)+'? O anteprojeto pode ser anexado depois.','Publicar',async()=>{
-        const r=await api('POST','/api/v1/orcamento/revisoes/'+rascunho.id+'/publicar',{});
-        toast(r.rotulo+' publicada para o diretor e congelada. Anteprojeto pode ser anexado depois.');recarregarObra()})}
+      await api('POST','/api/v1/motor/orcamentos/'+a.dataset.id+'/aplicar-revisao',{revisao_id:rascunho.id});
+      const r=await api('POST','/api/v1/orcamento/revisoes/'+rascunho.id+'/publicar',{});
+      const ov=document.getElementById('orc-previa');if(ov)ov.classList.remove('aberto');
+      toast(r.rotulo+' publicada para o diretor e congelada. Anteprojeto pode ser anexado depois.');
+      recarregarObra()}
     else if(act==='motor-restaurar-calculo'){
       ask('Restaurar este cálculo como atual? Cria uma cópia editável nova; o histórico continua guardado, somente consulta.','Restaurar',async()=>{
         await api('POST','/api/v1/motor/orcamentos/'+a.dataset.id+'/restaurar',{});
@@ -2263,7 +2440,13 @@ document.addEventListener('change',e=>{
   const preco=Number(opt.dataset.preco||0);
   linha.querySelector('.ie-preco').value=preco?String(preco/100).replace('.',','):'';
   linha.querySelector('.ie-preco').dispatchEvent(new Event('input',{bubbles:true}));});
+document.addEventListener('click',e=>{
+  if(e.target.id==='orc-previa')e.target.classList.remove('aberto')});
 document.addEventListener('input',e=>{
+  if(e.target.closest&&e.target.closest('.res-descricao')){
+    const linha=e.target.closest('.resultado-item');
+    if(linha)linha.dataset.editado='1';
+    agendarSalvarOrc();return}
   const campoRes=e.target.closest&&e.target.closest('.res-qtd,.res-preco,.res-transporte,.res-montagem');
   if(campoRes){
     const caixa=campoRes.closest('.resultado-orcamento');let total=0;
@@ -2274,9 +2457,13 @@ document.addEventListener('input',e=>{
       const unitM=parseNum(linha.querySelector('.res-montagem').value)||0;
       const finalUnit=Math.round((preco+unitT+unitM)*100);
       const totalLinha=Math.round(qtd*finalUnit);
-      const elFinal=linha.querySelector('.res-final');if(elFinal)elFinal.textContent=brl(finalUnit);
-      linha.querySelector('.res-total').textContent=brl(totalLinha);total+=totalLinha;}
-    caixa.querySelectorAll('.res-total-geral').forEach(el=>el.textContent=brl(total));
+      const fmt=c=>(c/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+      const elFinal=linha.querySelector('.res-final');if(elFinal)elFinal.textContent=fmt(finalUnit);
+      linha.querySelector('.res-total').textContent=fmt(totalLinha);total+=totalLinha;}
+    document.querySelectorAll('.res-total-geral').forEach(el=>el.textContent=brl(total));
+    const linhaEdit=campoRes.closest('.resultado-item');
+    if(linhaEdit)linhaEdit.dataset.editado='1';
+    agendarSalvarOrc();
     return}
   const campo=e.target.closest&&e.target.closest('.ie-qtd,.ie-preco');if(!campo)return;
   const linha=campo.closest('.item-especial');if(!linha)return;
