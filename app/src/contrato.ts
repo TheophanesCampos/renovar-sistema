@@ -121,9 +121,17 @@ export function montarExportacao(
   const fundBruta = (tecnicoFicha.fundacao ?? {}) as Obj;
   const soloBruto = (fundBruta.solo ?? {}) as Obj;
   const sapataBruta = (fundBruta.sapata ?? {}) as Obj;
-  const vaosFicha = Array.isArray(tecnicoFicha.vaosPorticos)
+  const vaosBrutos = Array.isArray(tecnicoFicha.vaosPorticos)
     ? (tecnicoFicha.vaosPorticos as unknown[]).map(num).filter((v): v is number => v !== null && v > 0)
     : [];
+  // Vãos do bloco técnico só mandam se fecham o comprimento e respeitam
+  // o máximo de 7,20 m; ficha antiga/sem vãos (null) deriva do
+  // comprimento. Exportação nunca sai sem tecnico.vaosPorticos.
+  const somaVaos = vaosBrutos.reduce((a, b) => a + b, 0);
+  const vaosFicha = vaosBrutos.length && comprimento > 0
+    && Math.abs(somaVaos - comprimento) <= 0.02
+    && vaosBrutos.every((v) => v <= 7.2 + 0.001)
+    ? vaosBrutos : [];
   const vaos = vaosFicha.length ? vaosFicha : vaosDerivados(comprimento);
   const trafegoPiso = ["leve", "medio", "pesado"].includes(String(piso.trafego)) ? String(piso.trafego) : null;
   const espPiso = espessuraPiso(trafegoPiso, temPiso);
