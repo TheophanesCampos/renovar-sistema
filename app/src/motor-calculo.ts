@@ -515,6 +515,11 @@ export interface ItemCalculado {
   faixa_min_centavos?: number;
   faixa_max_centavos?: number;
   memoria?: string; // origem interna da conversão (m³, CUB, m² do portão)
+  // Transparência interna do resultado editável: preço-base adotado e
+  // parcela de entrega/montagem embutida neste item. Nunca vão para a
+  // planilha/resumo do cliente; lá só o preço final aparece.
+  preco_base_unit_centavos?: number;
+  acrescimo_entrega_montagem_centavos?: number;
 }
 
 export interface ResultadoMotor {
@@ -764,8 +769,13 @@ export function calcularOrcamentoMotor(
 }
 
 /** Itens públicos da planilha com valor: sem faixa, sem origem, sem memória. */
-export function itensPublicos(itens: ItemCalculado[]): Omit<ItemCalculado, 'faixa_min_centavos' | 'faixa_max_centavos' | 'origem' | 'codigo' | 'memoria'>[] {
-  return itens.map(({ faixa_min_centavos: _a, faixa_max_centavos: _b, origem: _c, codigo: _d, memoria: _e, ...resto }) => resto);
+export function itensPublicos(itens: ItemCalculado[]): Omit<ItemCalculado,
+  'faixa_min_centavos' | 'faixa_max_centavos' | 'origem' | 'codigo' | 'memoria'
+  | 'preco_base_unit_centavos' | 'acrescimo_entrega_montagem_centavos'>[] {
+  return itens.map(({
+    faixa_min_centavos: _a, faixa_max_centavos: _b, origem: _c, codigo: _d, memoria: _e,
+    preco_base_unit_centavos: _f, acrescimo_entrega_montagem_centavos: _g, ...resto
+  }) => resto);
 }
 
 export const brl = (centavos: number): string =>
@@ -998,7 +1008,13 @@ export function calcularDistancia(
  * A planilha soma o total final sem mostrar a memória.
  */
 export function embutirAcrescimo(itens: ItemCalculado[], acrescimoCentavos: number): ItemCalculado[] {
-  if (!acrescimoCentavos || !itens.length) return itens;
+  if (!acrescimoCentavos || !itens.length) {
+    return itens.map((item) => ({
+      ...item,
+      preco_base_unit_centavos: item.preco_base_unit_centavos ?? item.preco_unit_centavos,
+      acrescimo_entrega_montagem_centavos: item.acrescimo_entrega_montagem_centavos ?? 0,
+    }));
+  }
   const total = itens.reduce((s, i) => s + i.total_centavos, 0);
   if (total <= 0) return itens;
   let distribuido = 0;
@@ -1010,6 +1026,8 @@ export function embutirAcrescimo(itens: ItemCalculado[], acrescimoCentavos: numb
     const novoTotal = item.total_centavos + parte;
     return {
       ...item,
+      preco_base_unit_centavos: item.preco_unit_centavos,
+      acrescimo_entrega_montagem_centavos: parte,
       total_centavos: novoTotal,
       preco_unit_centavos: item.quantidade > 0 ? Math.round(novoTotal / item.quantidade) : item.preco_unit_centavos,
     };

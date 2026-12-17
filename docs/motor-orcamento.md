@@ -208,3 +208,14 @@ Decisões do Theophanes aplicadas sobre a primeira fatia:
   Para publicar: merge, migrações `0009`–`0011`, rodar o seed oficial uma
   vez e preencher CUB/preço do portão/anexo/marquise/lanternim quando ele
   confirmar os valores.
+- **UX transparente do resultado (16/12/2026):** peso do último JSON é
+  puxado para o passo 3; tabela/insumos na obra ficam fechados e
+  expansíveis (edição completa na página Orçamentos); o passo 5 mostra a
+  planilha pronta editável antes de imprimir — item, quantidade, unidade,
+  preço padrão/base, acréscimo de entrega/montagem separado e total, com
+  item do cadastro adicionável. Edição salva por
+  `PUT /motor/orcamentos/:id/itens` só em rascunho e recalcula no
+  servidor. Base/acréscimo são memória interna e são removidos de
+  `itensPublicos`, sem aparecer para diretor/cliente. Botão renomeado para
+  **“Usar este cálculo na Rev. 00”**: copia para a revisão em rascunho;
+  publicar para o diretor continua sendo o botão da revisão abaixo.

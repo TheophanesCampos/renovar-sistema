@@ -261,6 +261,9 @@ describe('pacote ficha→planilha + distância (regra pura)', () => {
     ];
     const novos = embutirAcrescimo(itens, 100_001);
     expect(novos.reduce((s, i) => s + i.total_centavos, 0)).toBe(2_100_001);
+    // Transparência interna: base e acréscimo separados por item.
+    expect(novos[0]).toMatchObject({ preco_base_unit_centavos: 10_000, acrescimo_entrega_montagem_centavos: 50_001 });
+    expect(novos[1]).toMatchObject({ preco_base_unit_centavos: 10_000, acrescimo_entrega_montagem_centavos: 50_000 });
   });
 
   it('não inclui automático; item especial manual sai da lista', () => {

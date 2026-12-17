@@ -101,3 +101,37 @@ describe('pacote orçamento: página, tabelinha e conversões', () => {
     expect(html).toContain('portaoCentavosM2');
   });
 });
+
+describe('ajustes UX orçamento: transparência e navegação', () => {
+  it('ortografia versões e peso puxado do JSON para o passo 3', () => {
+    expect(html).not.toContain('versãoões');
+    expect(html).toContain("${tabelas.length===1?'versão':'versões'}");
+    expect(html).toContain('quants[0].itens.peso_total_t');
+    expect(html).toContain('id="dist-peso" value="${numBR(pesoQuant');
+    expect(html).toContain('Peso das peças puxado do JSON');
+  });
+
+  it('tabela na obra fechada expansível; edição completa na aba Orçamentos', () => {
+    expect(html).toContain('Conferir ou ajustar preços e insumos nesta obra');
+    expect(html).toContain('edição completa de preços, histórico, transporte e catálogo fica na aba');
+    expect(html).toContain('data-act="orcamentos-pagina">Abrir aba Orçamentos');
+  });
+
+  it('resultado é planilha editável com base, acréscimo, catálogo e salvar', () => {
+    for (const trecho of ['Planilha pronta para conferir', 'Preço padrão/base R$',
+      'Acréscimo entrega/montagem R$', 'class="res-descricao"', 'class="res-qtd"',
+      'class="res-preco"', 'class="res-acrescimo"', 'class="res-catalogo"',
+      'Adicionar item já cadastrado', 'data-act="motor-resultado-adicionar"',
+      'data-act="motor-resultado-salvar"', 'Salvar edições',
+      "api('PUT','/api/v1/motor/orcamentos/'+a.dataset.id+'/itens'"]) {
+      expect(html).toContain(trecho);
+    }
+  });
+
+  it('voltar à visão da obra e linguagem clara da revisão', () => {
+    expect(html).toContain('data-act="voltar-obra">← Voltar à visão da obra');
+    expect(html).toContain("'Usar este cálculo na '+esc(rascunho.rotulo)");
+    expect(html).toContain('ainda <b>não publica para o diretor</b>');
+    expect(html).not.toContain('Aplicar na Rev. 00');
+  });
+});

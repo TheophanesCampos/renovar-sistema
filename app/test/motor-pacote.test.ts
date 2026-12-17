@@ -272,6 +272,38 @@ describe('pacote de ponta a ponta + 403 do diretor', () => {
     expect(xlsx.texto).not.toMatch(/CUB|Interno:|memoria/i);
   });
 
+  it('resultado editável: salvar itens recalcula total e diretor não edita', async () => {
+    const quant = await chamar('POST', '/api/v1/obras/obra-pacote/motor/quantitativos', {
+      origem: 'revit',
+      quantitativos: { areas: { projecao_m2: 800, cobertura_m2: 840 }, peso_total_t: 80 },
+    }, 'engenheiro');
+    const calc = await chamar('POST', '/api/v1/obras/obra-pacote/motor/calcular', {
+      tabela_id: 'tabela-oficial-eunapolis-2025', quantitativo_id: quant.corpo.id,
+      prazo_dias: 90, pagamento: 'a combinar', distancia: { distanciaKm: 0 },
+    }, 'engenheiro');
+    expect(calc.status).toBe(201);
+    expect(calc.corpo.itens[0]).toHaveProperty('preco_base_unit_centavos');
+    expect(calc.corpo.itens[0]).toHaveProperty('acrescimo_entrega_montagem_centavos', 0);
+    const itens = calc.corpo.itens.map((i: any, idx: number) => ({
+      codigo: i.codigo, secao: i.secao, descricao: i.descricao, unidade: i.unidade,
+      quantidade: idx === 0 ? i.quantidade + 10 : i.quantidade,
+      preco_base_unit_centavos: i.preco_base_unit_centavos,
+      acrescimo_entrega_montagem_centavos: idx === 0 ? 123_456 : i.acrescimo_entrega_montagem_centavos,
+    }));
+    const proibido = await chamar('PUT', `/api/v1/motor/orcamentos/${calc.corpo.id}/itens`,
+      { itens }, 'diretor');
+    expect(proibido.status).toBe(403);
+    const editado = await chamar('PUT', `/api/v1/motor/orcamentos/${calc.corpo.id}/itens`,
+      { itens }, 'engenheiro');
+    expect(editado.status).toBe(200);
+    expect(editado.corpo.total_centavos).toBe(
+      itens.reduce((soma: number, i: any) =>
+        soma + Math.round(i.quantidade * i.preco_base_unit_centavos)
+          + i.acrescimo_entrega_montagem_centavos, 0));
+    const lista = await chamar('GET', '/api/v1/obras/obra-pacote/motor/orcamentos', undefined, 'engenheiro');
+    expect(lista.corpo.orcamentos[0].total_centavos).toBe(editado.corpo.total_centavos);
+  });
+
   it('composições: base vazia honesta, cadastro manual sem integração', async () => {
     const vazia = await chamar('GET', '/api/v1/motor/composicoes', undefined, 'engenheiro');
     expect(vazia.status).toBe(200);

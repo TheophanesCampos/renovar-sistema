@@ -684,6 +684,66 @@ async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<Cabe
 const carregarMotorOrcamento = (env: Env, id: string): Promise<MotorOrcamentoLinha | null> =>
   env.DB.prepare('SELECT * FROM motor_orcamentos WHERE id = ?').bind(id).first<MotorOrcamentoLinha>();
 
+/** Edita a planilha pronta do cálculo ainda em rascunho (só engenheiro):
+ * descrição, quantidade, unidade, preço-base e acréscimo de
+ * entrega/montagem por linha. O servidor recalcula total e preço final;
+ * memória/faixas continuam internas e não atravessam para o cliente. */
+motor.put('/motor/orcamentos/:id/itens', async (c) => {
+  const u = c.get('usuario');
+  const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
+  if (orc.status !== 'rascunho') {
+    return c.json({ erro: 'cálculo já aplicado: recalcule para gerar um rascunho editável, sem alterar a revisão publicada' }, 409);
+  }
+  const corpo = (await c.req.json().catch(() => null)) as { itens?: unknown } | null;
+  const brutos = Array.isArray(corpo?.itens) ? corpo.itens.slice(0, 300) : [];
+  if (!brutos.length) return c.json({ erro: 'informe ao menos um item do orçamento' }, 400);
+  const existentes = JSON.parse(orc.itens || '[]') as ItemCalculado[];
+  const porCodigo = new Map(existentes.map((i) => [i.codigo, i]));
+  const itens: ItemCalculado[] = [];
+  for (const bruto of brutos) {
+    const b = (bruto && typeof bruto === 'object' ? bruto : {}) as Record<string, unknown>;
+    const descricao = String(b.descricao ?? '').trim().slice(0, 240);
+    const quantidade = Number(b.quantidade);
+    const unidade = String(b.unidade ?? 'vb') as Unidade;
+    const precoBase = Number(b.preco_base_unit_centavos);
+    const acrescimo = Number(b.acrescimo_entrega_montagem_centavos ?? 0);
+    if (!descricao || !Number.isFinite(quantidade) || quantidade <= 0 || quantidade > 1_000_000
+      || !UNIDADES.includes(unidade)
+      || !Number.isInteger(precoBase) || precoBase < 0 || precoBase > 1_000_000_000
+      || !Number.isInteger(acrescimo) || acrescimo < 0 || acrescimo > 1_000_000_000) {
+      return c.json({ erro: `item inválido: confira descrição, quantidade, unidade, preço-base e acréscimo de "${descricao || 'sem descrição'}"` }, 400);
+    }
+    const codigo = String(b.codigo ?? '').trim().slice(0, 120)
+      || `manual-${itens.length + 1}`;
+    const anterior = porCodigo.get(codigo);
+    const total = Math.round(quantidade * precoBase) + acrescimo;
+    itens.push({
+      secao: String(b.secao ?? anterior?.secao ?? 'SERVIÇOS ADICIONAIS/OBRAS CIVIS').trim().slice(0, 120),
+      codigo,
+      descricao,
+      unidade,
+      quantidade: Math.round(quantidade * 100) / 100,
+      preco_base_unit_centavos: precoBase,
+      acrescimo_entrega_montagem_centavos: acrescimo,
+      preco_unit_centavos: Math.round(total / quantidade),
+      total_centavos: total,
+      origem: anterior?.origem ?? 'manual',
+      faixa_min_centavos: anterior?.faixa_min_centavos,
+      faixa_max_centavos: anterior?.faixa_max_centavos,
+      memoria: anterior?.memoria,
+    });
+  }
+  const totalCentavos = itens.reduce((soma, i) => soma + i.total_centavos, 0);
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    'UPDATE motor_orcamentos SET itens = ?, total_centavos = ?, atualizado_em = ? WHERE id = ? AND status = ?',
+  ).bind(JSON.stringify(itens), totalCentavos, agora, orc.id, 'rascunho').run();
+  await registrarAuditoria(c.env.DB, u, 'motor.itens_editados', 'ficha', orc.ficha_id,
+    { motor_orcamento_id: orc.id, total_centavos: totalCentavos, itens: itens.length });
+  return c.json({ ok: true, id: orc.id, itens, total_centavos: totalCentavos });
+});
+
 /** Aplica o cálculo numa revisão em rascunho: só o resumo público atravessa
  * a fronteira (total, área, prazo, condições, seções com valor). */
 motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
