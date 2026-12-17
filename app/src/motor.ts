@@ -91,6 +91,38 @@ motor.get('/motor/tabelas/:id', async (c) => {
   return c.json({ tabela, precos: await precosDaTabela(c.env, tabela.id) });
 });
 
+/** Voltar a usar versão antiga: cria versão nova copiando os preços dela.
+ * Nada é apagado nem reativado no lugar; o histórico inteiro continua. */
+motor.post('/motor/tabelas/:id/restaurar', async (c) => {
+  const u = c.get('usuario');
+  const origem = await c.env.DB.prepare('SELECT * FROM motor_tabelas_preco WHERE id = ?')
+    .bind(c.req.param('id')).first<TabelaLinha>();
+  if (!origem) return c.json({ erro: 'tabela não encontrada' }, 404);
+  if (origem.status === 'ativa') return c.json({ erro: 'esta já é a tabela padrão atual' }, 409);
+  const maior = await c.env.DB.prepare(
+    'SELECT MAX(versao) AS versao FROM motor_tabelas_preco WHERE nome = ? AND regiao = ? AND ano = ?',
+  ).bind(origem.nome, origem.regiao, origem.ano).first<{ versao: number }>();
+  const versao = (maior?.versao ?? origem.versao) + 1;
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare("UPDATE motor_tabelas_preco SET status = 'arquivada' WHERE status = 'ativa'").run();
+  await c.env.DB.prepare(
+    'INSERT INTO motor_tabelas_preco (id, nome, regiao, ano, versao, status, criado_por, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).bind(id, origem.nome, origem.regiao, origem.ano, versao, 'ativa', u.email, agora).run();
+  for (const preco of await precosDaTabela(c.env, origem.id)) {
+    await c.env.DB.prepare(
+      `INSERT INTO motor_precos (id, tabela_id, codigo, descricao, secao, unidade,
+         preco_min_centavos, preco_max_centavos, preco_padrao_centavos, ordem)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(crypto.randomUUID(), id, preco.codigo, preco.descricao, preco.secao, preco.unidade,
+      preco.preco_min_centavos, preco.preco_max_centavos, preco.preco_padrao_centavos, preco.ordem).run();
+  }
+  await registrarAuditoria(c.env.DB, u, 'motor.tabela_restaurada', 'motor_tabela', id,
+    { de: origem.id, versao_origem: origem.versao, versao });
+  return c.json({ id, versao, restaurada_de: origem.id, versao_origem: origem.versao,
+    precos: await precosDaTabela(c.env, id) }, 201);
+});
+
 /** Editar preço gera VERSÃO NOVA da tabela; a antiga fica para rastrear
  * qual tabela precificou cada orçamento. */
 motor.put('/motor/tabelas/:id/precos', async (c) => {
@@ -145,15 +177,42 @@ async function executarLote(env: Env, comandos: any[]): Promise<void> {
   for (const comando of comandos) await comando.run();
 }
 
-async function insumosAtuais(env: Env): Promise<{ versao: number; insumos: InsumosMotor }> {
+async function insumosAtuais(env: Env): Promise<{ id: string | null; versao: number; insumos: InsumosMotor }> {
   const linha = await env.DB.prepare(
-    "SELECT versao, valores FROM motor_insumos WHERE status = 'ativa' ORDER BY versao DESC LIMIT 1",
-  ).first<{ versao: number; valores: string }>().catch(() => null);
-  if (!linha) return { versao: 0, insumos: INSUMOS_PADRAO };
-  return { versao: linha.versao, insumos: validarInsumos(JSON.parse(linha.valores || '{}')) };
+    "SELECT id, versao, valores FROM motor_insumos WHERE status = 'ativa' ORDER BY versao DESC LIMIT 1",
+  ).first<{ id: string; versao: number; valores: string }>().catch(() => null);
+  if (!linha) return { id: null, versao: 0, insumos: INSUMOS_PADRAO };
+  return { id: linha.id, versao: linha.versao, insumos: validarInsumos(JSON.parse(linha.valores || '{}')) };
 }
 
 motor.get('/motor/insumos', async (c) => c.json(await insumosAtuais(c.env)));
+
+motor.get('/motor/insumos/historico', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, versao, valores, status, criado_por, criado_em FROM motor_insumos ORDER BY versao DESC LIMIT 100',
+  ).all<any>().catch(() => ({ results: [] as any[] }));
+  return c.json({ versoes: results.map((r) => ({ ...r, insumos: validarInsumos(JSON.parse(r.valores || '{}')), valores: undefined })) });
+});
+
+motor.post('/motor/insumos/:id/restaurar', async (c) => {
+  const u = c.get('usuario');
+  const origem = await c.env.DB.prepare('SELECT * FROM motor_insumos WHERE id = ?')
+    .bind(c.req.param('id')).first<any>().catch(() => null);
+  if (!origem) return c.json({ erro: 'versão de insumos não encontrada' }, 404);
+  if (origem.status === 'ativa') return c.json({ erro: 'esta já é a versão atual dos insumos' }, 409);
+  const atual = await insumosAtuais(c.env);
+  const versao = atual.versao + 1;
+  const id = crypto.randomUUID();
+  await executarLote(c.env, [
+    c.env.DB.prepare("UPDATE motor_insumos SET status = 'arquivada' WHERE status = 'ativa'"),
+    c.env.DB.prepare(
+      "INSERT INTO motor_insumos (id, versao, valores, status, criado_por, criado_em) VALUES (?, ?, ?, 'ativa', ?, ?)",
+    ).bind(id, versao, origem.valores, u.email, new Date().toISOString()),
+  ]);
+  await registrarAuditoria(c.env.DB, u, 'motor.insumos_restaurados', 'motor_insumos', id,
+    { de: origem.id, versao_origem: origem.versao, versao });
+  return c.json({ id, versao, versao_origem: origem.versao, insumos: validarInsumos(JSON.parse(origem.valores || '{}')) }, 201);
+});
 
 motor.put('/motor/insumos', async (c) => {
   const u = c.get('usuario');
@@ -169,18 +228,45 @@ motor.put('/motor/insumos', async (c) => {
     ).bind(id, versao, JSON.stringify(insumos), u.email, new Date().toISOString()),
   ]);
   await registrarAuditoria(c.env.DB, u, 'motor.insumos_nova_versao', 'motor_insumos', id, { versao });
-  return c.json({ versao, insumos }, 201);
+  return c.json({ id, versao, insumos }, 201);
 });
 
-async function textosAtuais(env: Env): Promise<{ versao: number; textos: TextosBiblioteca }> {
+async function textosAtuais(env: Env): Promise<{ id: string | null; versao: number; textos: TextosBiblioteca }> {
   const linha = await env.DB.prepare(
-    "SELECT versao, textos FROM motor_textos WHERE status = 'ativa' ORDER BY versao DESC LIMIT 1",
-  ).first<{ versao: number; textos: string }>().catch(() => null);
-  if (!linha) return { versao: 1, textos: TEXTOS_V1 };
-  return { versao: linha.versao, textos: validarTextos(JSON.parse(linha.textos || '{}')) };
+    "SELECT id, versao, textos FROM motor_textos WHERE status = 'ativa' ORDER BY versao DESC LIMIT 1",
+  ).first<{ id: string; versao: number; textos: string }>().catch(() => null);
+  if (!linha) return { id: null, versao: 1, textos: TEXTOS_V1 };
+  return { id: linha.id, versao: linha.versao, textos: validarTextos(JSON.parse(linha.textos || '{}')) };
 }
 
 motor.get('/motor/textos', async (c) => c.json(await textosAtuais(c.env)));
+
+motor.get('/motor/textos/historico', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, versao, textos, status, criado_por, criado_em FROM motor_textos ORDER BY versao DESC LIMIT 100',
+  ).all<any>().catch(() => ({ results: [] as any[] }));
+  return c.json({ versoes: results.map((r) => ({ ...r, textos: validarTextos(JSON.parse(r.textos || '{}')) })) });
+});
+
+motor.post('/motor/textos/:id/restaurar', async (c) => {
+  const u = c.get('usuario');
+  const origem = await c.env.DB.prepare('SELECT * FROM motor_textos WHERE id = ?')
+    .bind(c.req.param('id')).first<any>().catch(() => null);
+  if (!origem) return c.json({ erro: 'versão de textos não encontrada' }, 404);
+  if (origem.status === 'ativa') return c.json({ erro: 'esta já é a versão atual dos textos' }, 409);
+  const atual = await textosAtuais(c.env);
+  const versao = atual.versao + 1;
+  const id = crypto.randomUUID();
+  await executarLote(c.env, [
+    c.env.DB.prepare("UPDATE motor_textos SET status = 'arquivada' WHERE status = 'ativa'"),
+    c.env.DB.prepare(
+      "INSERT INTO motor_textos (id, versao, textos, status, criado_por, criado_em) VALUES (?, ?, ?, 'ativa', ?, ?)",
+    ).bind(id, versao, origem.textos, u.email, new Date().toISOString()),
+  ]);
+  await registrarAuditoria(c.env.DB, u, 'motor.textos_restaurados', 'motor_textos', id,
+    { de: origem.id, versao_origem: origem.versao, versao });
+  return c.json({ id, versao, versao_origem: origem.versao, textos: validarTextos(JSON.parse(origem.textos || '{}')) }, 201);
+});
 
 motor.put('/motor/textos', async (c) => {
   const u = c.get('usuario');
@@ -196,7 +282,7 @@ motor.put('/motor/textos', async (c) => {
     ).bind(id, versao, JSON.stringify(textos), u.email, new Date().toISOString()),
   ]);
   await registrarAuditoria(c.env.DB, u, 'motor.textos_nova_versao', 'motor_textos', id, { versao });
-  return c.json({ versao, textos }, 201);
+  return c.json({ id, versao, textos }, 201);
 });
 
 // ---------- Quantitativos (Revit ou manual assistido) ----------
@@ -341,13 +427,21 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
     textosInfo.versao, JSON.stringify(insumos)).run();
   await registrarAuditoria(c.env.DB, u, 'motor.calculado', 'ficha', ficha.id,
     { total_centavos: resultado.total_centavos, completo: resultado.completo });
-  return c.json({ id, ...resultado, distancia, nao_inclui: naoInclui, textos_versao: textosInfo.versao }, 201);
+  const tabelaUsada = tabelaId
+    ? await c.env.DB.prepare('SELECT id, nome, regiao, ano, versao FROM motor_tabelas_preco WHERE id = ?')
+        .bind(tabelaId).first<any>()
+    : null;
+  return c.json({ id, ...resultado, distancia, nao_inclui: naoInclui,
+    textos_versao: textosInfo.versao, tabela: tabelaUsada }, 201);
 });
 
 motor.get('/obras/:fichaId/motor/orcamentos', async (c) => {
   const { results } = await c.env.DB.prepare(
-    'SELECT * FROM motor_orcamentos WHERE ficha_id = ? ORDER BY criado_em DESC LIMIT 50',
-  ).bind(c.req.param('fichaId')).all<MotorOrcamentoLinha>();
+    `SELECT o.*, t.nome AS tabela_nome, t.regiao AS tabela_regiao,
+       t.ano AS tabela_ano, t.versao AS tabela_versao
+     FROM motor_orcamentos o LEFT JOIN motor_tabelas_preco t ON t.id = o.tabela_id
+     WHERE o.ficha_id = ? ORDER BY o.criado_em DESC LIMIT 50`,
+  ).bind(c.req.param('fichaId')).all<any>();
   return c.json({
     orcamentos: results.map((r) => ({
       ...r, itens: JSON.parse(r.itens || '[]'), avisos: JSON.parse(r.avisos || '[]'),

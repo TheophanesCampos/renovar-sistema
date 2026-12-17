@@ -1546,13 +1546,15 @@ const podeMotor=()=>USER&&(USER.perfil==='engenheiro'||USER.perfil==='desenvolve
 const reaisParaCentavos=v=>{const n=parseNum(v);return n==null?0:Math.round(n*100)};
 async function motorCardHTML(orc){
   if(!podeMotor())return '';
-  let tabelas=[],quants=[],orcs=[],insumos=null,textos=null;
+  let tabelas=[],quants=[],orcs=[],insumos=null,textos=null,histInsumos=[],histTextos=[];
   try{
     tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
     quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
     orcs=(await api('GET','/api/v1/obras/'+OBRA+'/motor/orcamentos')).orcamentos||[];
     insumos=await api('GET','/api/v1/motor/insumos');
     textos=await api('GET','/api/v1/motor/textos');
+    try{histInsumos=(await api('GET','/api/v1/motor/insumos/historico')).versoes||[]}catch(e){}
+    try{histTextos=(await api('GET','/api/v1/motor/textos/historico')).versoes||[]}catch(e){}
   }catch(e){return `<div class="card"><h2>Elaborar orçamento</h2><p class="lead">${esc(e.message)}</p></div>`}
   const ativa=tabelas.find(t=>t.status==='ativa');
   let precos=[];
@@ -1617,6 +1619,19 @@ async function motorCardHTML(orc){
         <label class="mini">Região<input type="text" id="motor-tab-regiao" placeholder="Ex.: Eunápolis"></label>
       </div>
       <button type="button" class="btn xs" data-act="motor-criar-tabela" style="margin-top:8px">Criar tabela</button>
+    </details>
+    <details class="motor-extra"><summary>Histórico das tabelas padrão (${tabelas.length} versão${tabelas.length===1?'':'ões'})</summary>
+      <p class="hint">Toda vez que você salva preços, nasce uma versão nova e a antiga fica guardada aqui para consulta. Voltar a usar uma versão antiga cria uma versão nova com aqueles preços — nada é apagado.</p>
+      ${[...tabelas].sort((a,b)=>String(b.criado_em).localeCompare(String(a.criado_em))).map(t=>`
+      <div class="revisao"><b>${esc(t.nome)}</b> <span class="tag">${t.status==='ativa'?'padrão atual':'versão antiga'}</span>
+        <div class="hint" style="margin:4px 0">${esc(t.regiao||'sem região')} · ${esc(t.ano)} · versão ${esc(t.versao)} · salva em ${esc(dataBR(t.criado_em))}</div>
+        <div class="sol-row">
+          <button type="button" class="btn xs" data-act="motor-tabela-consultar" data-id="${esc(t.id)}">Consultar</button>
+          ${t.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-tabela-comparar" data-id="${esc(t.id)}" data-atual="${esc(ativa.id)}">Comparar com a atual</button>
+          <button type="button" class="btn xs pri" data-act="motor-tabela-restaurar" data-id="${esc(t.id)}" data-versao="${esc(t.versao)}">Voltar a usar esta</button>`:''}
+        </div>
+      </div>`).join('')}
+      <div id="motor-tabela-consulta"></div>
     </details>`;
   }
   const campoIns=(id,rotulo,valor)=>`<label class="mini">${rotulo}<input type="text" inputmode="decimal" id="ins-${id}" value="${numBR(valor)}"></label>`;
@@ -1646,6 +1661,9 @@ async function motorCardHTML(orc){
       <label class="mini">CREA do responsável<input type="text" id="ins-creaResponsavel" value="${esc(ins.creaResponsavel||'')}"></label>
     </div>
     <button type="button" class="btn sm pri" data-act="motor-salvar-insumos" style="margin-top:8px">Salvar insumos</button>
+    ${histInsumos.length?`<p class="hint" style="margin-top:12px"><b>Histórico dos insumos:</b> salvar cria versão nova; voltar a usar uma antiga também cria versão nova, sem apagar nada.</p>
+    ${histInsumos.map(v=>`<div class="kv"><span>Versão ${esc(v.versao)} · ${esc(dataBR(v.criado_em))}${v.status==='ativa'?' · atual':''}</span>
+      <span>${v.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-insumos-restaurar" data-id="${esc(v.id)}" data-versao="${esc(v.versao)}">Voltar a usar</button>`:''}</span></div>`).join('')}`:''}
   </details>
   <details class="motor-extra"><summary>Textos da planilha (versão ${esc(textos?textos.versao:1)})</summary>
     <p class="hint">Condições, obrigações e considerações que saem na planilha com valor. Corrigir aqui vale para as próximas propostas; as antigas guardam a versão delas.</p>
@@ -1657,6 +1675,9 @@ async function motorCardHTML(orc){
     <label class="mini">Obrigações do contratado (uma por linha)<textarea id="txt-contratado" rows="6">${esc((txt.obrigacoesContratado||[]).join('\n'))}</textarea></label>
     <label class="mini">Considerações importantes (uma por linha)<textarea id="txt-consideracoes" rows="6">${esc((txt.consideracoes||[]).join('\n'))}</textarea></label>
     <button type="button" class="btn sm pri" data-act="motor-salvar-textos" style="margin-top:8px">Salvar textos</button>
+    ${histTextos.length?`<p class="hint" style="margin-top:12px"><b>Histórico dos textos:</b> propostas antigas guardam a versão delas; voltar a usar uma antiga cria versão nova.</p>
+    ${histTextos.map(v=>`<div class="kv"><span>Versão ${esc(v.versao)} · ${esc(dataBR(v.criado_em))}${v.status==='ativa'?' · atual':''}</span>
+      <span>${v.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-textos-restaurar" data-id="${esc(v.id)}" data-versao="${esc(v.versao)}">Voltar a usar</button>`:''}</span></div>`).join('')}`:''}
   </details>`;
   h+=passo(2,'Tabela de preços e insumos',temPrecos,temPrecos?'pronto':'falta preço',corpo2);
 
@@ -1706,6 +1727,8 @@ async function motorCardHTML(orc){
       <div class="kv"><span>Total</span><span>${brl(o.total_centavos)}</span></div>
       ${o.area_m2?`<div class="kv"><span>Área</span><span>${esc(String(o.area_m2).replace('.',','))} m²</span></div>`:''}
       ${o.prazo_dias?`<div class="kv"><span>Prazo</span><span>${esc(o.prazo_dias)} dias</span></div>`:''}
+      ${o.tabela_nome?`<div class="kv"><span>Tabela de preços usada</span><span>${esc(o.tabela_nome)} · ${esc(o.tabela_regiao||'sem região')} · ${esc(o.tabela_ano)} · versão ${esc(o.tabela_versao)}</span></div>`:''}
+      ${o.textos_versao?`<div class="kv"><span>Textos da planilha</span><span>versão ${esc(o.textos_versao)}</span></div>`:''}
       ${(o.itens||[]).map(i=>`<div class="kv"><span>${esc(i.descricao)} · ${esc(String(i.quantidade).replace('.',','))} ${esc(i.unidade)}</span><span>${brl(i.total_centavos)}</span></div>`).join('')}
       ${dist&&dist.acrescimoCentavos?`<div class="hint">Distância (memória só sua): ${esc(dist.viagensCaminhao)} viagens de caminhão · transporte ${brl(dist.transporteCentavos)} · equipe ${brl(dist.equipeCentavos)}${dist.segurancaCentavos?' · segurança '+brl(dist.segurancaCentavos):''} · bruto ${brl(dist.brutoCentavos)} − já incluso ${brl(dist.jaInclusoCentavos)} = acréscimo embutido <b>${brl(dist.acrescimoCentavos)}</b></div>`:''}
       ${(o.nao_inclui||[]).length?`<div class="hint">Não inclui: ${esc(o.nao_inclui.join(', '))}</div>`:''}
@@ -1884,6 +1907,38 @@ app.addEventListener('click',async e=>{
       const r=await api('POST','/api/v1/motor/orcamentos/'+a.dataset.id+'/aplicar-revisao',{revisao_id:rascunho.id});
       toast('Aplicado na '+r.rotulo+': '+brl(r.total_centavos)+'. Confira e publique.');recarregarObra()}
 
+        else if(act==='motor-tabela-consultar'||act==='motor-tabela-comparar'){
+      const caixa=document.getElementById('motor-tabela-consulta');
+      const r=await api('GET','/api/v1/motor/tabelas/'+a.dataset.id);
+      const t=r.tabela;
+      if(act==='motor-tabela-consultar'){
+        caixa.innerHTML=`<div class="revisao"><b>${esc(t.nome)} · versão ${esc(t.versao)}</b>
+          <div class="hint" style="margin:4px 0">${esc(t.regiao||'sem região')} · ${esc(t.ano)} · salva em ${esc(dataBR(t.criado_em))} · somente consulta, não altera nada</div>
+          <div style="overflow-x:auto"><table class="preco-tab"><tr><th>Item</th><th>Un</th><th>Padrão R$</th><th>Mínimo R$</th><th>Máximo R$</th></tr>
+          ${(r.precos||[]).map(p=>`<tr><td>${esc(p.descricao)}</td><td>${esc(p.unidade)}</td><td>${brl(p.preco_padrao_centavos)}</td><td>${brl(p.preco_min_centavos)}</td><td>${brl(p.preco_max_centavos)}</td></tr>`).join('')}
+          </table></div></div>`;
+      }else{
+        const atual=await api('GET','/api/v1/motor/tabelas/'+a.dataset.atual);
+        const mapa=new Map((atual.precos||[]).map(p=>[p.codigo,p]));
+        const difs=(r.precos||[]).filter(p=>{const q=mapa.get(p.codigo);return !q||q.preco_padrao_centavos!==p.preco_padrao_centavos||q.preco_min_centavos!==p.preco_min_centavos||q.preco_max_centavos!==p.preco_max_centavos});
+        caixa.innerHTML=`<div class="revisao"><b>Versão ${esc(t.versao)} comparada com a atual (versão ${esc(atual.tabela.versao)})</b>
+          ${difs.length?difs.map(p=>{const q=mapa.get(p.codigo);return `<div class="kv"><span>${esc(p.descricao)}</span><span>${brl(p.preco_padrao_centavos)} → ${q?brl(q.preco_padrao_centavos):'—'}</span></div>`}).join('')
+            :'<p class="hint">Nenhuma diferença de preço entre as duas versões.</p>'}
+          <p class="hint">Mostra o preço padrão: versão antiga → atual. ${difs.length} item(ns) diferente(s).</p></div>`;
+      }
+      caixa.scrollIntoView({behavior:'smooth',block:'nearest'})}
+    else if(act==='motor-tabela-restaurar'){
+      ask('Voltar a usar os preços da versão '+a.dataset.versao+' como padrão atual? Isso cria uma versão nova com aqueles preços; o histórico inteiro continua guardado.','Voltar a usar',async()=>{
+        const r=await api('POST','/api/v1/motor/tabelas/'+a.dataset.id+'/restaurar',{});
+        toast('Tabela padrão agora é a versão '+r.versao+', com os preços da versão '+r.versao_origem+'.');recarregarObra()})}
+    else if(act==='motor-insumos-restaurar'){
+      ask('Voltar a usar os insumos da versão '+a.dataset.versao+'? Isso cria uma versão nova com aqueles valores; nada é apagado.','Voltar a usar',async()=>{
+        const r=await api('POST','/api/v1/motor/insumos/'+a.dataset.id+'/restaurar',{});
+        toast('Insumos agora na versão '+r.versao+', com os valores da versão '+r.versao_origem+'.');recarregarObra()})}
+    else if(act==='motor-textos-restaurar'){
+      ask('Voltar a usar os textos da versão '+a.dataset.versao+'? Isso cria uma versão nova com aqueles textos; propostas antigas não mudam.','Voltar a usar',async()=>{
+        const r=await api('POST','/api/v1/motor/textos/'+a.dataset.id+'/restaurar',{});
+        toast('Textos agora na versão '+r.versao+', com o conteúdo da versão '+r.versao_origem+'.');recarregarObra()})}
     else if(act==='motor-salvar-insumos'){
       const campos=['capacidadeCaminhaoT','aproveitamentoCargaPct','motoristaPorViagemCentavos','dieselCentavosLitro','consumoIdaCarregadoKmL','consumoVoltaVazioKmL','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','refeicoesPorDia','hospedagemCentavosPessoaNoite','carroConsumoKmL','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa'];
       const dinheiro=['motoristaPorViagemCentavos','dieselCentavosLitro','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','hospedagemCentavosPessoaNoite','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa'];

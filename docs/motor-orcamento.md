@@ -33,7 +33,10 @@ seções de pilares, fundação/solo e afastamentos opcionais.
 Galpão padrão por índices R$/m² (fundação, estrutura, cobertura); o que
 foge do padrão por peça/m³, m², m, un ou vb. Tabela interna por
 região/ano com faixa mínima/máxima e preço padrão; editar preço gera
-versão nova da tabela. O multiplicador comercial específico das planilhas
+versão nova da tabela; o histórico de versões fica visível e consultável
+no passo 2 da aba Orçamento (consultar, comparar com a atual e voltar a
+usar uma antiga, sempre criando versão nova), e cada cálculo mostra a
+tabela/região/ano/versão que usou. O multiplicador comercial específico das planilhas
 antigas fica fora, por decisão dele. Frete continua embutido no preço.
 
 ## Planilha com valor no estilo dele
@@ -50,7 +53,12 @@ bordas finas; sem faixa escura. A data é a da emissão/revisão (fixa, não
 ## Rotas (API v1, só engenheiro)
 
 - `GET/POST /motor/tabelas`, `GET /motor/tabelas/:id`,
-  `PUT /motor/tabelas/:id/precos` (nova versão)
+  `PUT /motor/tabelas/:id/precos` (nova versão),
+  `POST /motor/tabelas/:id/restaurar` (voltar a usar versão antiga cria
+  versão nova copiando os preços; histórico nunca é apagado)
+- `GET /motor/insumos/historico`, `POST /motor/insumos/:id/restaurar`,
+  `GET /motor/textos/historico`, `POST /motor/textos/:id/restaurar`
+  (mesma regra: restaurar cria versão nova)
 - `POST/GET /obras/:fichaId/motor/quantitativos` (origem `revit`/`manual`)
 - `POST /obras/:fichaId/motor/calcular`, `GET /obras/:fichaId/motor/orcamentos`
 - `POST /motor/orcamentos/:id/aplicar-revisao`

@@ -420,6 +420,11 @@ describe('motor de ponta a ponta + fronteira no servidor', () => {
       expect((await chamar('PUT', '/api/v1/motor/insumos', { insumos: {} }, funcao)).status).toBe(403);
       expect((await chamar('GET', '/api/v1/motor/textos', undefined, funcao)).status).toBe(403);
       expect((await chamar('PUT', '/api/v1/motor/textos', { textos: {} }, funcao)).status).toBe(403);
+      expect((await chamar('POST', `/api/v1/motor/tabelas/${tabelaId}/restaurar`, {}, funcao)).status).toBe(403);
+      expect((await chamar('GET', '/api/v1/motor/insumos/historico', undefined, funcao)).status).toBe(403);
+      expect((await chamar('GET', '/api/v1/motor/textos/historico', undefined, funcao)).status).toBe(403);
+      expect((await chamar('POST', '/api/v1/motor/insumos/qualquer/restaurar', {}, funcao)).status).toBe(403);
+      expect((await chamar('POST', '/api/v1/motor/textos/qualquer/restaurar', {}, funcao)).status).toBe(403);
     }
   });
 
@@ -452,6 +457,71 @@ describe('motor de ponta a ponta + fronteira no servidor', () => {
     expect(xlsx.texto).toContain('Não inclui:');
     expect(xlsx.texto).not.toMatch(/acréscimo|viagens|motorista|marmita/i);
     expect(xlsx.texto).toContain('Responsável técnico: Engenheiro Exemplo (teste)');
+  });
+
+  it('histórico das tabelas padrão: consulta, restaura criando versão nova e orçamento mostra a versão usada', async () => {
+    const lista = await chamar('GET', '/api/v1/motor/tabelas', undefined, 'engenheiro');
+    expect(lista.status).toBe(200);
+    const versoes = lista.corpo.tabelas.filter((t: any) => t.nome === 'Padrão Eunápolis');
+    expect(versoes.length).toBeGreaterThanOrEqual(2);
+    const antiga = versoes.find((t: any) => t.versao === 1);
+    const atual = versoes.find((t: any) => t.status === 'ativa');
+    expect(antiga).toBeTruthy();
+    expect(atual.versao).toBe(2);
+    // Consulta da versão antiga não altera nada.
+    const consulta = await chamar('GET', `/api/v1/motor/tabelas/${antiga.id}`, undefined, 'engenheiro');
+    expect(consulta.status).toBe(200);
+    expect(consulta.corpo.tabela.versao).toBe(1);
+    // Restaurar a atual é recusado; restaurar a antiga cria versão nova.
+    expect((await chamar('POST', `/api/v1/motor/tabelas/${atual.id}/restaurar`, {}, 'engenheiro')).status).toBe(409);
+    const restaurada = await chamar('POST', `/api/v1/motor/tabelas/${antiga.id}/restaurar`, {}, 'engenheiro');
+    expect(restaurada.status).toBe(201);
+    expect(restaurada.corpo.versao).toBe(3);
+    expect(restaurada.corpo.versao_origem).toBe(1);
+    const depois = await chamar('GET', '/api/v1/motor/tabelas', undefined, 'engenheiro');
+    const todas = depois.corpo.tabelas.filter((t: any) => t.nome === 'Padrão Eunápolis');
+    expect(todas).toHaveLength(3); // nada apagado
+    expect(todas.find((t: any) => t.status === 'ativa').versao).toBe(3);
+    // Orçamentos da obra mostram nome/região/ano/versão da tabela usada.
+    const orcs = await chamar('GET', '/api/v1/obras/obra-motor/motor/orcamentos', undefined, 'engenheiro');
+    expect(orcs.status).toBe(200);
+    expect(orcs.corpo.orcamentos[0].tabela_nome).toBe('Padrão Eunápolis');
+    expect(orcs.corpo.orcamentos[0].tabela_regiao).toBe('Eunápolis');
+    expect(orcs.corpo.orcamentos[0].tabela_ano).toBe(2026);
+    expect(orcs.corpo.orcamentos[0].tabela_versao).toBe(2);
+  });
+
+  it('histórico de insumos e textos: lista versões e restaura criando versão nova', async () => {
+    const histIns = await chamar('GET', '/api/v1/motor/insumos/historico', undefined, 'engenheiro');
+    expect(histIns.status).toBe(200);
+    expect(histIns.corpo.versoes.length).toBeGreaterThanOrEqual(1);
+    const insAtual = histIns.corpo.versoes.find((v: any) => v.status === 'ativa');
+    expect(insAtual).toBeTruthy();
+    // Gera versão nova e depois volta para a anterior.
+    const salvo = await chamar('PUT', '/api/v1/motor/insumos',
+      { insumos: { ...insAtual.insumos, dieselCentavosLitro: 999 } }, 'engenheiro');
+    expect(salvo.status).toBe(201);
+    const restaurado = await chamar('POST', `/api/v1/motor/insumos/${insAtual.id}/restaurar`, {}, 'engenheiro');
+    expect(restaurado.status).toBe(201);
+    expect(restaurado.corpo.versao).toBe(salvo.corpo.versao + 1);
+    expect(restaurado.corpo.insumos.dieselCentavosLitro).toBe(insAtual.insumos.dieselCentavosLitro);
+    const histDepois = await chamar('GET', '/api/v1/motor/insumos/historico', undefined, 'engenheiro');
+    expect(histDepois.corpo.versoes.length).toBe(histIns.corpo.versoes.length + 2);
+
+    const histTxt = await chamar('GET', '/api/v1/motor/textos/historico', undefined, 'engenheiro');
+    expect(histTxt.status).toBe(200);
+    const txtAtual = await chamar('GET', '/api/v1/motor/textos', undefined, 'engenheiro');
+    const txtSalvo = await chamar('PUT', '/api/v1/motor/textos',
+      { textos: { ...txtAtual.corpo.textos, garantia: 'Garantia de teste do histórico.' } }, 'engenheiro');
+    expect(txtSalvo.status).toBe(201);
+    const histTxt2 = await chamar('GET', '/api/v1/motor/textos/historico', undefined, 'engenheiro');
+    const anterior = histTxt2.corpo.versoes.find((v: any) => v.versao === txtSalvo.corpo.versao - 1)
+      ?? histTxt2.corpo.versoes.find((v: any) => v.status !== 'ativa');
+    if (anterior) {
+      const txtRestaurado = await chamar('POST', `/api/v1/motor/textos/${anterior.id}/restaurar`, {}, 'engenheiro');
+      expect(txtRestaurado.status).toBe(201);
+      expect(txtRestaurado.corpo.versao).toBe(txtSalvo.corpo.versao + 1);
+    }
   });
 
   it('exportação geral do diretor não traz tabelas do motor', async () => {
