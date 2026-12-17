@@ -70,3 +70,24 @@ Ver `docs/proximos-passos.md`.
 - Copiar `PILAR GEMINADO.rfa` para a pasta de famílias da empresa (já existe lá).
 - Conferir no corte a abertura das calhas e o dente das vigas do mezanino.
 - Alterações da Prancha (do dono) seguem sem commit em `Revit-Claude`.
+
+### 2026-12-17 (madrugada): telhado, escada, quantitativos do modelo e pranchas
+**Decisões**
+- Telhado: uma cobertura (tipo "Telhado Galpão") de duas águas por nave, plano passando pelo topo das terças, 20%, sem beiral; a área do telhado desenhado vira `areas.cobertura_m2`.
+- Escada: sólido reto pré-moldado (DirectShape categoria Escadas), 1,25 m, 26 espelhos de 18,5 cm e 25 pisos de 28 cm, pé a 1,5 m da face externa do pilar frontal, junto à lateral da nave da direita; remove as peças de laje que cruzam a escada (abertura).
+- Botão "Exportar quantitativos" (separado do botão principal): lê o modelo editado, sem ficha; vãos e naves vêm dos eixos; pergunta só o código da obra e a pasta.
+- Pranchas A1 do anteprojeto: AP-01 (locação, forma do térreo, forma do mezanino, cobertura, 1:150) e AP-02 (cortes longitudinal e transversal 1:100 e vista 3D).
+
+**Mudanças** (`Revit-Claude`, `anteprojeto` e `main`, até `963e964`)
+- `telhado.cs`, `escada.cs`, `quantitativos.cs`, `ExportarQuantitativos.cs`; etapas Telhado e Escada no botão principal; script de quantitativos corrigido para ler eixos do modelo.
+
+**Testes**
+- Por MCP no modelo do Ivan: 3 telhados (1009,6 m²), escada (1,38 m³), 4 lajes removidas (laje 946,5 m²), quantitativos lidos do modelo (peso 482,1 t) e rodados no motor do sistema: R$ 1.218.854,66 (tabela padrão Eunápolis 2025). PDF e folhas gerados no modelo.
+- NÃO testados no plugin instalado: botão Exportar quantitativos, etapas Telhado e Escada do botão principal (DLL nova sem instalar porque o Revit ficou aberto). O script de quantitativos passa de 7 KB e estoura o limite do MCP; no plugin não há esse limite.
+
+**Pendências**
+- Instalar a DLL com o Revit fechado e testar o botão Exportar e o botão principal numa cópia nova do template.
+- Carimbo A1 da RENOVAR tem o CPF da cliente anterior fixo na família; trocar na família.
+- Planta do mezanino e vistas das pranchas sem as etiquetas/cotas do plugin (só o térreo as tem); corte e 3D sem acabamento.
+- Aviso "laje sem mezanino marcado na ficha" do motor: formato da ficha 0.4 (`adicionais.mezanino = true` + `mezanino.tipo`).
+- Ficha 2026-002 traz 2 portões (5 x 4 m) que o motor não orça sozinho.
