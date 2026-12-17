@@ -38,7 +38,18 @@ export interface TextosBiblioteca {
   obrigacoesContratante: string[];
   obrigacoesContratado: string[];
   consideracoes: string[];
+  // Chaves opcionais que vinculam cláusulas aos interruptores por ID explícito
+  // (mesmo índice da lista correspondente), evitando depender de texto livre [E-01].
+  chavesContratante?: (keyof InterruptoresTextos | null)[];
+  chavesConsideracoes?: (keyof InterruptoresTextos | null)[];
 }
+
+export const CHAVES_CONTRATANTE_V1: (keyof InterruptoresTextos | null)[] = [
+  null, null, null, null, 'canteiro', null, null, 'hospedagem', 'materiaisFundacao',
+];
+export const CHAVES_CONSIDERACOES_V1: (keyof InterruptoresTextos | null)[] = [
+  null, null, null, null, 'placa',
+];
 
 export const TEXTOS_V1: TextosBiblioteca = {
   condicaoPrazo: 'Prazo de entrega: {prazo} (dias corridos, contados da mais tarde entre a assinatura do contrato e o pagamento inicial, com o local liberado e o projeto de montagem aprovado)',
@@ -73,6 +84,20 @@ export const TEXTOS_V1: TextosBiblioteca = {
     'Serviços extras, condutas ou prazos estendidos, por influência direta ou indireta de normas específicas de empresas, serão inseridos num orçamento complementar, não inclusos no presente.',
     'A {contratado} reserva-se o direito de instalar na obra placa de publicidade durante a execução de seus serviços.',
   ],
+  chavesContratante: CHAVES_CONTRATANTE_V1,
+  chavesConsideracoes: CHAVES_CONSIDERACOES_V1,
+};
+
+const CHAVES_VALIDAS = new Set<string>(['hospedagem', 'materiaisFundacao', 'canteiro', 'placa']);
+const chavesLimpas = (
+  v: unknown,
+  tamanhoLista: number,
+  padrao?: (keyof InterruptoresTextos | null)[],
+): (keyof InterruptoresTextos | null)[] | undefined => {
+  if (Array.isArray(v) && v.length === tamanhoLista) {
+    return v.map((x) => (typeof x === 'string' && CHAVES_VALIDAS.has(x) ? (x as keyof InterruptoresTextos) : null));
+  }
+  return padrao && padrao.length === tamanhoLista ? padrao : undefined;
 };
 
 const textoLimpo = (v: unknown, max = 4000): string | null => {
@@ -88,14 +113,20 @@ const listaLimpa = (v: unknown, padrao: string[]): string[] => {
 /** Mescla edição do engenheiro sobre a versão vigente (gera versão nova). */
 export function validarTextos(v: unknown, base: TextosBiblioteca = TEXTOS_V1): TextosBiblioteca {
   const o = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
+  const obrigacoesContratante = listaLimpa(o.obrigacoesContratante, base.obrigacoesContratante);
+  const consideracoes = listaLimpa(o.consideracoes, base.consideracoes);
+  const chavesContratante = chavesLimpas(o.chavesContratante, obrigacoesContratante.length, base.chavesContratante);
+  const chavesConsideracoes = chavesLimpas(o.chavesConsideracoes, consideracoes.length, base.chavesConsideracoes);
   return {
     condicaoPrazo: textoLimpo(o.condicaoPrazo, 1000) ?? base.condicaoPrazo,
     condicaoPagamento: textoLimpo(o.condicaoPagamento, 1000) ?? base.condicaoPagamento,
     condicaoValidade: textoLimpo(o.condicaoValidade, 1000) ?? base.condicaoValidade,
     garantia: textoLimpo(o.garantia, 1000) ?? base.garantia,
-    obrigacoesContratante: listaLimpa(o.obrigacoesContratante, base.obrigacoesContratante),
+    obrigacoesContratante,
     obrigacoesContratado: listaLimpa(o.obrigacoesContratado, base.obrigacoesContratado),
-    consideracoes: listaLimpa(o.consideracoes, base.consideracoes),
+    consideracoes,
+    ...(chavesContratante ? { chavesContratante } : {}),
+    ...(chavesConsideracoes ? { chavesConsideracoes } : {}),
   };
 }
 
@@ -128,24 +159,37 @@ export function montarBlocoFinal(textos: TextosBiblioteca, ctx: ContextoBloco): 
   if (ctx.naoInclui.length) {
     linhas.push({ numero: '1.4', texto: `Não inclui: ${ctx.naoInclui.join(', ')}.` });
   }
-  // Interruptores: 2.5 canteiro, 2.8 hospedagem, 2.9 materiais (posições da
-  // lista padrão dele; se a biblioteca for reescrita, o interruptor casa
-  // pelo começo do texto para não apagar item errado).
+  // Interruptores: prioridade para chave explícita da cláusula [E-01];
+  // fallback por prefixo/trecho apenas para versões antigas sem chavesContratante.
+  const chavesCont = textos.chavesContratante;
+  const temChavesCont = Array.isArray(chavesCont) && chavesCont.length === textos.obrigacoesContratante.length;
   const desligados: { ligado: boolean; comeca: string }[] = [
     { ligado: ctx.interruptores.canteiro, comeca: 'Canteiro de obras' },
     { ligado: ctx.interruptores.hospedagem, comeca: 'Fornecer hospedagem' },
     { ligado: ctx.interruptores.materiaisFundacao, comeca: 'Fornecer materiais' },
   ];
-  const contratante = textos.obrigacoesContratante.filter(
-    (t) => !desligados.some((d) => !d.ligado && t.startsWith(d.comeca)),
-  );
+  const contratante = textos.obrigacoesContratante.filter((t, i) => {
+    if (temChavesCont) {
+      const chave = chavesCont[i];
+      if (chave) return ctx.interruptores[chave];
+      return true;
+    }
+    return !desligados.some((d) => !d.ligado && t.startsWith(d.comeca));
+  });
   linhas.push({ numero: '2', texto: 'Obrigações do contratante', titulo: true });
   contratante.forEach((t, i) => linhas.push({ numero: `2.${i + 1}`, texto: sub(t) }));
   linhas.push({ numero: '3', texto: 'Obrigações do contratado:', titulo: true });
   textos.obrigacoesContratado.forEach((t, i) => linhas.push({ numero: `3.${i + 1}`, texto: sub(t) }));
-  const consideracoes = textos.consideracoes.filter(
-    (t) => ctx.interruptores.placa || !t.includes('placa de publicidade'),
-  );
+  const chavesCons = textos.chavesConsideracoes;
+  const temChavesCons = Array.isArray(chavesCons) && chavesCons.length === textos.consideracoes.length;
+  const consideracoes = textos.consideracoes.filter((t, i) => {
+    if (temChavesCons) {
+      const chave = chavesCons[i];
+      if (chave) return ctx.interruptores[chave];
+      return true;
+    }
+    return ctx.interruptores.placa || !t.includes('placa de publicidade');
+  });
   linhas.push({ numero: '4', texto: 'Considerações importantes:', titulo: true });
   consideracoes.forEach((t, i) => linhas.push({ numero: `4.${i + 1}`, texto: sub(t) }));
   if (textos.garantia) {

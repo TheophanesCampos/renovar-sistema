@@ -263,7 +263,7 @@ describe('regras puras da E1', () => {
   });
 
   it('PDF traz a logotipo oficial da Renovar, idêntica ao arquivo', () => {
-    const oficial = readFileSync('public/logo/renovar-logo-dark.svg', 'utf8').trim();
+    const oficial = readFileSync('public/logo/renovar-logo-dark.svg', 'utf8').replace(/\r\n/g, '\n').trim();
     expect(LOGO_RENOVAR_SVG).toBe(oficial);
   });
 });
