@@ -65,9 +65,19 @@ describe('aba Orçamento igual ao mockup aprovado', () => {
     expect(html).not.toContain('Escolher arquivo JSON e importar');
   });
 
+  it('painel Modelo × ficha: sugestões campo a campo e Aceitar tudo', () => {
+    for (const trecho of ['Modelo × ficha', 'data-act="motor-sugestao-modelo"',
+      'data-act="motor-sugestao-modelo-tudo"', 'Aceitar tudo',
+      'importar não alterou a solicitação', 'Peso transportável (t)']) {
+      expect(html).toContain(trecho);
+    }
+    // Recusar/Ciente à esquerda, Aceitar à direita.
+    expect(html.indexOf(":'Recusar'")).toBeLessThan(html.indexOf('>Aceitar</button>'));
+  });
+
   it('faixa única: tabela, distância, peso, prazo, Excel e PDF', () => {
     for (const trecho of ['id="motor-tabela"', 'Distância (km)', 'id="dist-km"',
-      'Peso (t)', 'id="dist-peso"', 'Prazo (dias)', 'id="motor-prazo"',
+      'Peso transportável (t)', 'id="dist-peso"', 'Prazo (dias)', 'id="motor-prazo"',
       'data-tipo="xlsx">Excel', 'data-tipo="pdf">PDF', 'recalcularMotor']) {
       expect(html).toContain(trecho);
     }

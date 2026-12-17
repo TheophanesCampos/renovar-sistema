@@ -129,6 +129,29 @@ export interface ItemQuantitativo {
   adicionar_ao_catalogo?: boolean; // salvar este item novo no cadastro
 }
 
+export interface ModeloQuantitativos {
+  largura_m?: number | null;
+  comprimento_m?: number | null;
+  pe_direito_m?: number | null;
+  area_projecao_m2?: number | null;
+  aguas?: number | null;
+  inclinacao_pct?: number | null;
+  naves: { quantidade?: number | null; larguras_m: number[] };
+  mezanino: {
+    tem?: boolean | null;
+    tipo?: 'total' | 'parcial' | 'nao' | null;
+    de_m?: number | null;
+    ate_m?: number | null;
+    altura_m?: number | null;
+    escada?: boolean | null;
+  };
+  adicionais: Record<'piso' | 'baldrame' | 'marquise' | 'anexo' | 'mezanino', boolean | null>;
+  adicionais_explicitos: Partial<Record<'piso' | 'baldrame' | 'marquise' | 'anexo' | 'mezanino', boolean>>;
+  baldrame_onde?: string | null;
+  fechamento: { area_m2?: number | null; tipo?: string | null; lados: string[] };
+  calha_lados: string[];
+}
+
 export interface Quantitativos {
   versao: string;
   identificacao: { obraCodigo?: string | null; fichaId?: string | null; variante?: string | null; revisao?: string | null };
@@ -145,7 +168,16 @@ export interface Quantitativos {
   portoes: { descricao: string; quantidade: number; largura_m?: number | null; altura_m?: number | null; area_m2?: number | null }[];
   pecas: PecaQuantitativo[];
   itens: ItemQuantitativo[];
-  peso_total_t?: number | null; // peso das peças p/ transporte (Revit ou manual)
+  // Peso: peso_total_t é o total explícito devolvido pelo modelo;
+  // peso_transportavel_t é só o que viaja (pré-moldadas). Sapatas e
+  // cálices moldados no local entram em peso_fundacao_local_t e nunca
+  // no transporte. Sem os campos novos, peso_total_t mantém a leitura
+  // legada: peso transportável das peças, sem fundação local.
+  peso_total_t?: number | null;
+  peso_transportavel_t?: number | null;
+  peso_fundacao_local_t?: number | null;
+  peso_telha_incluido?: boolean | null;
+  modelo: ModeloQuantitativos;
   avisos: string[];
   // Contrato 2.0 (decisões de 16/12/2026): campos aceitos quando vierem,
   // nunca exigidos. esquerda = de quem olha da rua; pé-direito = início do
@@ -240,6 +272,94 @@ export function validarQuantitativos(corpo: unknown): Quantitativos | null {
     }
   }
   const id = obj(b.identificacao);
+  const boolOuNull = (v: unknown): boolean | null =>
+    v === true ? true : v === false ? false : null;
+  const temOuNull = (v: unknown): boolean | null => {
+    if (typeof v === 'boolean') return v;
+    const o = obj(v);
+    if (typeof o.tem === 'boolean') return o.tem;
+    if (o.tipo === 'total' || o.tipo === 'parcial') return true;
+    if (o.tipo === 'nao') return false;
+    return null;
+  };
+  const ladosValidos = (v: unknown): string[] => {
+    const lista = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[ ,;]+/) : [];
+    return [...new Set(lista.map((x) => texto(x, 30).toLowerCase())
+      .filter((x) => ['frente', 'fundo', 'esquerda', 'direita'].includes(x)))];
+  };
+  const modeloBruto = obj(b.modelo ?? b.galpao ?? b.modelo_galpao ?? obj(b.tecnico).modelo ?? obj(b.tecnico).galpao);
+  const telhadoModelo = obj(modeloBruto.telhado ?? modeloBruto.cobertura);
+  const adicionaisModelo = obj(modeloBruto.adicionais ?? b.adicionais);
+  const mezBruto = obj(modeloBruto.mezanino ?? adicionaisModelo.mezanino ?? b.mezanino);
+  const navesBrutas = obj(modeloBruto.naves ?? obj(b.tecnico).naves);
+  const largurasNaves = (Array.isArray(navesBrutas.larguras_m) ? navesBrutas.larguras_m
+    : Array.isArray(navesBrutas.larguras) ? navesBrutas.larguras : [])
+    .map((v) => numPos(v, 500)).filter((v): v is number => v != null).slice(0, 20);
+  const tipoMezBruto = texto(mezBruto.tipo, 20).toLowerCase();
+  const tipoMez = tipoMezBruto === 'total' || tipoMezBruto === 'parcial' || tipoMezBruto === 'nao'
+    ? tipoMezBruto : null;
+  const tipoPeca = (p: PecaQuantitativo): string => p.tipo.toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_');
+  const temPeca = (...tipos: string[]): boolean => pecas.some((p) => tipos.includes(tipoPeca(p)));
+  const inferidos: Record<'piso' | 'baldrame' | 'marquise' | 'anexo' | 'mezanino', boolean> = {
+    piso: !!(areas.piso_m2 || pisoBruto.area_m2 || pisoBruto.volume_m3 || volBrutos.piso_m3),
+    baldrame: !!(volBrutos.baldrame_m3 || compBrutos.baldrame_m
+      || temPeca('baldrame', 'viga_baldrame', 'toco', 'toco_baldrame', 'calice_toco')),
+    marquise: !!areas.marquise_m2,
+    anexo: !!areas.anexo_m2,
+    mezanino: !!(areas.laje_m2 || escadaBruta.quantidade || escadaBruta.volume_m3
+      || temPeca('viga_mezanino', 'vigas_mezanino', 'viga_laje', 'pilar_mezanino',
+        'pilar_laje', 'apoio_laje', 'apoio_mezanino', 'escada', 'laje', 'laje_pi')),
+  };
+  const adicionaisExplicitos: ModeloQuantitativos['adicionais_explicitos'] = {};
+  const adicionaisModeloFinal = {} as ModeloQuantitativos['adicionais'];
+  for (const chave of ['piso', 'baldrame', 'marquise', 'anexo', 'mezanino'] as const) {
+    const explicito = chave === 'mezanino'
+      ? (boolOuNull(mezBruto.tem) ?? (tipoMez ? tipoMez !== 'nao' : null)
+        ?? temOuNull(adicionaisModelo.mezanino))
+      : temOuNull(adicionaisModelo[chave]);
+    if (explicito != null) adicionaisExplicitos[chave] = explicito;
+    adicionaisModeloFinal[chave] = explicito === true || inferidos[chave] ? true : explicito;
+  }
+  const fechamentoBruto = obj(modeloBruto.fechamento ?? b.fechamento);
+  const modelo: ModeloQuantitativos = {
+    largura_m: numPos(modeloBruto.largura_m ?? modeloBruto.largura ?? b.largura_m ?? b.largura, 500)
+      ?? (largurasNaves.length ? Math.round(largurasNaves.reduce((a, v) => a + v, 0) * 100) / 100 : null),
+    comprimento_m: numPos(modeloBruto.comprimento_m ?? modeloBruto.comprimento ?? b.comprimento_m ?? b.comprimento, 1000),
+    pe_direito_m: numPos(modeloBruto.pe_direito_m ?? modeloBruto.peDireito ?? modeloBruto.pe_direito
+      ?? b.pe_direito_m ?? b.peDireito ?? b.pe_direito, 50),
+    area_projecao_m2: numPos(modeloBruto.area_projecao_m2 ?? modeloBruto.areaProjecaoM2, 1_000_000)
+      ?? areas.projecao_m2 ?? null,
+    aguas: (() => {
+      const n = numPos(modeloBruto.aguas ?? telhadoModelo.aguas ?? b.aguas, 4);
+      return n === 1 || n === 2 ? n : null;
+    })(),
+    inclinacao_pct: numPos(modeloBruto.inclinacao_pct ?? modeloBruto.inclinacaoPct
+      ?? telhadoModelo.inclinacao_pct ?? telhadoModelo.inclinacaoPct, 100),
+    naves: {
+      quantidade: numPos(navesBrutas.quantidade, 20) ?? (largurasNaves.length || null),
+      larguras_m: largurasNaves,
+    },
+    mezanino: {
+      tem: adicionaisModeloFinal.mezanino,
+      tipo: tipoMez,
+      de_m: numPos(mezBruto.de_m ?? mezBruto.de, 1000),
+      ate_m: numPos(mezBruto.ate_m ?? mezBruto.ate, 1000),
+      altura_m: numPos(mezBruto.altura_m ?? mezBruto.altura ?? mezBruto.cota_m ?? mezBruto.cota, 50),
+      escada: boolOuNull(mezBruto.escada) ?? (escadaBruta.quantidade || escadaBruta.volume_m3 ? true : null),
+    },
+    adicionais: adicionaisModeloFinal,
+    adicionais_explicitos: adicionaisExplicitos,
+    baldrame_onde: texto(modeloBruto.baldrame_onde ?? obj(adicionaisModelo.baldrame).onde
+      ?? obj(modeloBruto.baldrame).onde, 30) || null,
+    fechamento: {
+      area_m2: numPos(fechamentoBruto.area_m2 ?? fechamentoBruto.area, 1_000_000) ?? areas.fechamento_m2 ?? null,
+      tipo: texto(fechamentoBruto.tipo, 40).toLowerCase() || null,
+      lados: ladosValidos(fechamentoBruto.lados),
+    },
+    calha_lados: ladosValidos(modeloBruto.calha_lados ?? modeloBruto.calhaLados
+      ?? obj(modeloBruto.calha).lados),
+  };
   return {
     versao: texto(b.versao, 20) || '1.0',
     identificacao: {
@@ -273,6 +393,10 @@ export function validarQuantitativos(corpo: unknown): Quantitativos | null {
     pecas,
     itens,
     peso_total_t: numPos(b.peso_total_t ?? b.pesoTotalT, 100_000),
+    peso_transportavel_t: numPos(b.peso_transportavel_t ?? b.pesoTransportavelT, 100_000),
+    peso_fundacao_local_t: numPos(b.peso_fundacao_local_t ?? b.pesoFundacaoLocalT, 100_000),
+    peso_telha_incluido: boolOuNull(b.peso_telha_incluido ?? b.pesoTelhaIncluido),
+    modelo,
     avisos: Array.isArray(b.avisos) ? b.avisos.map((a) => texto(a, 500)).filter(Boolean).slice(0, 50) : [],
     tecnico: (() => {
       const t = obj(b.tecnico);
@@ -299,7 +423,15 @@ export interface DadosFichaMotor {
   aguas: number | null;
   inclinacaoPct: number | null;
   adicionais: Record<string, boolean>;
+  mezaninoTipo: 'total' | 'parcial' | 'nao';
+  mezaninoAltura: number | null;
+  mezaninoDe: number | null;
+  mezaninoAte: number | null;
+  mezaninoEscada: boolean | null;
+  mezaninoContradicao: boolean;
   calhaLados: number;
+  calhaLadosLista: string[];
+  fechamentoLados: string[];
   naves: { quantidade: number; larguras: number[] };
   vaosPorticos: number[];
   pilaresOitao: number;
@@ -316,10 +448,21 @@ export function dadosFichaMotor(dados: Obj): DadosFichaMotor {
   const galpao = obj(dados.galpao);
   const telhado = obj(galpao.telhado);
   const ad = obj(dados.adicionais);
-  const mez = obj(ad.mezanino ?? dados.mezanino);
+  const mezAdicional = ad.mezanino;
+  const mezDetalhe = obj(dados.mezanino);
+  const mezObjeto = obj(mezAdicional);
   const lados = obj(dados.lados);
   const tecnico = obj(dados.tecnico);
-  const tem = (v: unknown): boolean => v === true || obj(v).tem === true;
+  const tem = (v: unknown): boolean => v === true || obj(v).tem === true
+    || obj(v).tipo === 'total' || obj(v).tipo === 'parcial';
+  const tiposMezanino = [mezObjeto.tipo, mezDetalhe.tipo]
+    .filter((t): t is string => t === 'total' || t === 'parcial' || t === 'nao');
+  const mezaninoMarcado = mezAdicional === true || tem(mezAdicional) || tem(dados.mezanino)
+    || tiposMezanino.some((t) => t !== 'nao');
+  const mezaninoTipo: DadosFichaMotor['mezaninoTipo'] = tiposMezanino.includes('total')
+    ? 'total' : mezaninoMarcado ? 'parcial' : 'nao';
+  const mezaninoContradicao = (mezaninoMarcado && tiposMezanino.includes('nao'))
+    || (mezAdicional === false && tiposMezanino.some((t) => t !== 'nao'));
   const naves = normalizarNaves(galpao as Record<string, unknown>);
   const comprimento = numPos(galpao.comprimento, 1000);
   const vaosFicha = Array.isArray(tecnico.vaosPorticos)
@@ -340,9 +483,22 @@ export function dadosFichaMotor(dados: Obj): DadosFichaMotor {
       baldrame: tem(ad.baldrame),
       marquise: tem(ad.marquise),
       anexo: tem(ad.anexo),
-      mezanino: mez.tipo === 'total' || mez.tipo === 'parcial',
+      mezanino: mezaninoMarcado,
     },
+    mezaninoTipo,
+    mezaninoAltura: numPos(mezDetalhe.altura ?? mezObjeto.altura ?? tecnico.mezaninoAltura, 50),
+    mezaninoDe: numPos(mezDetalhe.de ?? mezObjeto.de, 1000),
+    mezaninoAte: numPos(mezDetalhe.ate ?? mezObjeto.ate, 1000),
+    mezaninoEscada: typeof dados.escada === 'boolean' ? dados.escada
+      : typeof mezDetalhe.escada === 'boolean' ? mezDetalhe.escada : null,
+    mezaninoContradicao,
     calhaLados: ['frente', 'fundo', 'esquerda', 'direita'].filter((l) => obj(lados[l]).calha === true).length,
+    calhaLadosLista: ['frente', 'fundo', 'esquerda', 'direita'].filter((l) => obj(lados[l]).calha === true),
+    fechamentoLados: ['frente', 'fundo', 'esquerda', 'direita'].filter((l) => {
+      const alvenaria = obj(lados[l]).alvenaria;
+      return alvenaria === true || alvenaria === 'blocos' || alvenaria === 'placas'
+        || obj(alvenaria).tipo === 'blocos' || obj(alvenaria).tipo === 'placas';
+    }),
     naves: { quantidade: naves.quantidade, larguras: naves.larguras },
     vaosPorticos,
     pilaresOitao: Math.max(0, Math.round(Number(tecnico.pilaresIntermediarios ?? 1)) || 0),
@@ -493,8 +649,22 @@ export function conferirQuantitativos(ficha: DadosFichaMotor, q: Quantitativos):
     const total = ficha.portoesFicha.reduce((soma, p) => soma + p.quantidade, 0);
     avisos.push(`A ficha traz ${total} portão(ões) no Lado a lado (vão). A execução do portão é decisão do orçamento e não entrou automática: inclua como item/portões dos quantitativos ou deixe fora do escopo.`);
   }
-  if (!q.peso_total_t) {
-    avisos.push('Sem peso_total_t explícito do Revit: cálculo com distância e fechamento (aplicar na revisão) ficam bloqueados até informar o peso das peças. Não estimamos por volume.');
+  if (ficha.mezaninoContradicao) {
+    avisos.push('Ficha com mezanino marcado e tipo "não" ao mesmo tempo: o motor considera o mezanino marcado; conferir a ficha.');
+  }
+  const pesoTransportavel = pesoPecasToneladas(q);
+  if (!pesoTransportavel) {
+    avisos.push('Sem peso transportável explícito do Revit (peso_transportavel_t, ou peso_total_t já sem sapatas/cálices moldados no local): cálculo com distância e fechamento (aplicar na revisão) ficam bloqueados até informar o peso das peças pré-moldadas. Não estimamos por volume.');
+  }
+  if (q.peso_transportavel_t && q.peso_total_t && q.peso_transportavel_t > q.peso_total_t) {
+    avisos.push('Peso transportável maior que o peso total informado: conferir os pesos do modelo.');
+  }
+  if (q.peso_fundacao_local_t && q.peso_total_t && q.peso_fundacao_local_t >= q.peso_total_t) {
+    avisos.push('Peso da fundação local maior ou igual ao peso total informado: conferir os pesos do modelo.');
+  }
+  if (q.peso_transportavel_t && q.peso_fundacao_local_t && q.peso_total_t
+    && Math.abs(q.peso_transportavel_t + q.peso_fundacao_local_t - q.peso_total_t) / q.peso_total_t > 0.01) {
+    avisos.push('Peso transportável + fundação local não bate com o peso total informado: conferir os pesos do modelo.');
   }
   if (esperado.calhaDivisaM > 0 && q.comprimentos.calha_m && q.comprimentos.calha_m < esperado.calhaDivisaM) {
     avisos.push(`Comprimento de calha (${String(q.comprimentos.calha_m).replace('.', ',')} m) menor que só as duas calhas de cada divisa do geminado (${String(esperado.calhaDivisaM).replace('.', ',')} m). Conferir.`);
@@ -563,18 +733,36 @@ export function normalizarComposicao<T extends ItemCalculado>(itens: T[]): T[] {
     || /^vigas? baldrames?\b/.test(semAcento(i.descricao.trim()));
   const ehToco = (i: ItemCalculado): boolean =>
     /^(tocos? do baldrame|calices dos tocos)\b/.test(semAcento(i.descricao.trim()));
+  const ehMezanino = (i: ItemCalculado): boolean => {
+    const codigo = codigoBaseItem(i.codigo);
+    const descricao = semAcento(i.descricao.trim());
+    return codigo === 'laje_m2' || codigo === 'escada_un'
+      || /^(laje pi|laje pre-moldada|escada pre-moldada|escada)\b/.test(descricao)
+      || /\b(vigas?|pilares?|apoios?)\b[^.]*\b(mezanino|laje)\b/.test(descricao)
+      || /^vigas? do mezanino\b/.test(descricao);
+  };
   const ajustados = itens.map((i) => {
     if (ehFechamento(i)) return { ...i, secao: 'FECHAMENTOS', descricao: DESCRICAO_FECHAMENTO };
-    if (temFechamento && (ehBaldrame(i) || ehToco(i))) return { ...i, secao: 'FECHAMENTOS' };
+    if (ehMezanino(i)) return { ...i, secao: 'MEZANINO' };
+    if (ehBaldrame(i) || ehToco(i)) {
+      return { ...i, secao: temFechamento ? 'FECHAMENTOS' : 'ADICIONAIS' };
+    }
     return i;
   });
   const ordemSecao = (secao: string): number => {
     const ordem = ['ESTRUTURA GERAL', 'FECHAMENTOS', 'ADICIONAIS', 'MEZANINO',
-      'SERVIÇOS ADICIONAIS/OBRAS CIVIS'];
+      'ITENS COMPLEMENTARES', 'SERVIÇOS ADICIONAIS/OBRAS CIVIS'];
     const idx = ordem.indexOf(secao.toUpperCase());
     return idx >= 0 ? idx : ordem.length;
   };
   const ordemItem = (i: ItemCalculado): number => {
+    if (i.secao.toUpperCase() === 'MEZANINO') {
+      const descricao = semAcento(i.descricao.trim());
+      if (codigoBaseItem(i.codigo) === 'laje_m2' || /^laje\b/.test(descricao)) return 0;
+      if (/^vigas?\b/.test(descricao)) return 1;
+      if (/^escada\b/.test(descricao) || codigoBaseItem(i.codigo) === 'escada_un') return 2;
+      return 3;
+    }
     if (i.secao.toUpperCase() !== 'FECHAMENTOS') return 0;
     if (ehFechamento(i)) return 0;
     if (ehBaldrame(i)) return 1;
@@ -814,7 +1002,8 @@ export function calcularOrcamentoMotor(
   //   fechamento em alvenaria de blocos/placas (sem fechamento, vão
   //   para adicionais); adicionais: pilares
   //   intermediários de oitão; apoio de laje/mezanino vai no mezanino.
-  const tipoNorm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const tipoNorm = (t: string) => t.toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   const INCLUIDAS: Record<string, string> = {
     pilar_lateral: 'esqueleto', pilar_geminado: 'esqueleto', pilar_extremidade: 'esqueleto',
     tesoura: 'esqueleto', viga_tesoura: 'esqueleto', viga_oitao: 'esqueleto', viga_apoio: 'esqueleto',
@@ -829,6 +1018,19 @@ export function calcularOrcamentoMotor(
     .reduce((s, p) => s + p.quantidade, 0);
   const incluidasNaoRepetidas: string[] = [];
   let baldramePecasM3 = 0;
+  const secaoInformada = (p: (typeof q.pecas)[number]): string | undefined => {
+    const bruta = semAcento(String(p.secao ?? '').trim()).replace(/[^a-z0-9]+/g, ' ').trim();
+    const mapa: Record<string, string> = {
+      'estrutura geral': 'ESTRUTURA GERAL', estrutura: 'ESTRUTURA GERAL',
+      fechamentos: 'FECHAMENTOS', fechamento: 'FECHAMENTOS',
+      adicionais: 'ADICIONAIS', adicional: 'ADICIONAIS',
+      mezanino: 'MEZANINO', laje: 'MEZANINO',
+      'itens complementares': 'ITENS COMPLEMENTARES',
+      'servicos adicionais obras civis': 'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
+      'obras civis': 'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
+    };
+    return mapa[bruta];
+  };
   const adicionarPeca = (p: (typeof q.pecas)[number], volume: number, descricao: string, secao?: string) => {
     const antes = itens.length;
     adicionar('peca_m3', volume, descricao,
@@ -844,12 +1046,26 @@ export function calcularOrcamentoMotor(
       incluidasNaoRepetidas.push(`${p.descricao} (no ${INCLUIDAS[tipo]})`);
       continue;
     }
-    if (tipo === 'calice' && projecao) {
+    if ((tipo === 'escada' || tipo === 'escada_pre_moldada') && (escadaQtd || escadaVolume)) {
+      incluidasNaoRepetidas.push(`${p.descricao} (no item da escada do mezanino)`);
+      continue;
+    }
+    if ((tipo === 'laje' || tipo === 'laje_pi') && q.areas.laje_m2) {
+      incluidasNaoRepetidas.push(`${p.descricao} (na laje PI do mezanino por m²)`);
+      continue;
+    }
+    if (tipo === 'sapata' && (projecao || q.volumes.fundacao_m3)) {
+      incluidasNaoRepetidas.push(`${p.descricao} (na fundação)`);
+      continue;
+    }
+    if (tipo === 'calice' && (projecao || q.volumes.fundacao_m3)) {
       // Cálice combinado pilares+tocos: só a parte dos tocos é
       // adicional (proporcional à quantidade); a dos pilares já está
       // na fundação por m².
       const excedente = Math.max(0, p.quantidade - qtdPilares);
-      const qtdCaliceToco = Math.min(qtdTocos, excedente);
+      const caliceTocoSeparado = q.pecas.some((outra) =>
+        tipoNorm(outra.tipo) === 'calice_toco' && !!outra.volume_m3);
+      const qtdCaliceToco = caliceTocoSeparado ? 0 : Math.min(qtdTocos, excedente);
       if (qtdCaliceToco > 0 && p.quantidade > 0) {
         adicionarPeca(p, (p.volume_m3 * qtdCaliceToco) / p.quantidade,
           `Cálices dos tocos (${qtdCaliceToco} un)`, secaoTocos);
@@ -868,13 +1084,29 @@ export function calcularOrcamentoMotor(
       else incluidasNaoRepetidas.push(`${p.descricao} (no volume do baldrame)`);
       continue;
     }
-    if (['pilar_mezanino', 'pilar_laje', 'apoio_laje', 'apoio_mezanino', 'pilar_intermediario_laje'].includes(tipo)) {
+    const descricaoNorm = semAcento(p.descricao);
+    const ehPecaMezanino = [
+      'pilar_mezanino', 'pilar_laje', 'apoio_laje', 'apoio_mezanino',
+      'pilar_intermediario_laje', 'pilar_intermediario_mezanino',
+      'viga_mezanino', 'vigas_mezanino', 'viga_laje', 'vigas_laje',
+      'viga_apoio_mezanino', 'viga_apoio_laje', 'viga_intermediaria_mezanino',
+      'viga_intermediaria_laje', 'escada', 'escada_pre_moldada', 'laje', 'laje_pi',
+    ].includes(tipo)
+      || (/\b(mezanino|laje)\b/.test(descricaoNorm)
+        && !/tesoura|oitao/.test(descricaoNorm));
+    if (ehPecaMezanino) {
       adicionarPeca(p, p.volume_m3, rotulo, 'MEZANINO');
       continue;
     }
+    if (tipo === 'sapata' || tipo === 'calice' || tipo === 'calice_pilar') {
+      // Sem índice/volume de fundação, sapata/cálice de pilar é fundação
+      // moldada no local: fica na estrutura geral, não vira adicional.
+      adicionarPeca(p, p.volume_m3, rotulo, 'ESTRUTURA GERAL');
+      continue;
+    }
     // Pilar intermediário de oitão e demais peças fora do padrão:
-    // adicionais, como antes.
-    adicionarPeca(p, p.volume_m3, rotulo);
+    // adicionais, salvo seção conhecida informada pelo modelo.
+    adicionarPeca(p, p.volume_m3, rotulo, secaoInformada(p));
   }
   if (baldramePecasM3 > 0) {
     adicionar('baldrame_m3', baldramePecasM3, undefined,
@@ -906,16 +1138,17 @@ export function calcularOrcamentoMotor(
     });
   }
 
+  const itensNormalizados = normalizarComposicao(itens);
   const secoesMap = new Map<string, number>();
-  for (const i of itens) secoesMap.set(i.secao, (secoesMap.get(i.secao) ?? 0) + i.total_centavos);
+  for (const i of itensNormalizados) secoesMap.set(i.secao, (secoesMap.get(i.secao) ?? 0) + i.total_centavos);
   const secoes = [...secoesMap.entries()].map(([secao, total_centavos]) => ({ secao, total_centavos }));
   return {
-    itens,
+    itens: itensNormalizados,
     secoes,
-    total_centavos: itens.reduce((s, i) => s + i.total_centavos, 0),
+    total_centavos: itensNormalizados.reduce((s, i) => s + i.total_centavos, 0),
     area_m2: projecao,
     avisos: [...new Set(avisos)],
-    completo: itens.length > 0 && itens.every((i) => i.preco_unit_centavos > 0),
+    completo: itensNormalizados.length > 0 && itensNormalizados.every((i) => i.preco_unit_centavos > 0),
   };
 }
 
@@ -1098,14 +1331,46 @@ export function validarEntradaDistancia(v: unknown): EntradaDistancia {
   };
 }
 
+export interface PesoTransportavel {
+  transportavel_t: number | null;
+  total_t: number | null;
+  fundacao_local_t: number | null;
+  telha_incluido: boolean;
+  origem: 'transportavel_explicito' | 'total_menos_fundacao_local' | 'total_legado' | 'sem_peso';
+}
+
 /**
- * Peso das peças: SÓ o peso_total_t explícito do Revit (ou peso manual
- * explícito informado pelo engenheiro na distância). Nunca estimar por
- * volume: sem peso explícito, transporte/fechamento bloqueiam.
+ * Peso que viaja: só peso explícito do Revit. Sapatas e cálices
+ * moldados no local nunca entram no transporte. Ordem: campo
+ * transportável explícito; total bruto menos fundação local; por fim
+ * peso_total_t legado, cuja leitura combinada já era "peças
+ * pré-moldadas, sem fundação local". Nunca estimar por volume.
  */
+export function pesoTransportavelDetalhe(q: Quantitativos): PesoTransportavel {
+  const total = q.peso_total_t && q.peso_total_t > 0 ? q.peso_total_t : null;
+  const fundacaoLocal = q.peso_fundacao_local_t && q.peso_fundacao_local_t > 0
+    ? q.peso_fundacao_local_t : null;
+  const explicito = q.peso_transportavel_t && q.peso_transportavel_t > 0
+    ? q.peso_transportavel_t : null;
+  if (explicito) {
+    return { transportavel_t: explicito, total_t: total, fundacao_local_t: fundacaoLocal,
+      telha_incluido: q.peso_telha_incluido === true, origem: 'transportavel_explicito' };
+  }
+  if (total && fundacaoLocal && total > fundacaoLocal) {
+    return { transportavel_t: Math.round((total - fundacaoLocal) * 1000) / 1000,
+      total_t: total, fundacao_local_t: fundacaoLocal,
+      telha_incluido: q.peso_telha_incluido === true, origem: 'total_menos_fundacao_local' };
+  }
+  if (total && !fundacaoLocal) {
+    return { transportavel_t: total, total_t: total, fundacao_local_t: null,
+      telha_incluido: q.peso_telha_incluido === true, origem: 'total_legado' };
+  }
+  return { transportavel_t: null, total_t: total, fundacao_local_t: fundacaoLocal,
+    telha_incluido: q.peso_telha_incluido === true, origem: 'sem_peso' };
+}
+
 export function pesoPecasToneladas(q: Quantitativos): number | null {
-  const explicito = (q as unknown as { peso_total_t?: number | null }).peso_total_t;
-  return explicito && explicito > 0 ? explicito : null;
+  return pesoTransportavelDetalhe(q).transportavel_t;
 }
 
 /**
@@ -1121,7 +1386,7 @@ export function calcularDistancia(
   const distanciaKm = entrada.distanciaKm ?? 0;
   const pesoPecasT = entrada.pesoPecasT ?? pesoDosQuantitativos ?? 0;
   if (!entrada.distanciaKm) avisos.push('Distância não informada: custo de distância fora do preço. Informe os km de ida para embutir.');
-  if (entrada.distanciaKm && !pesoPecasT) avisos.push('Sem peso_total_t explícito das peças (Revit): transporte bloqueado. Informe o peso; não estimamos por volume.');
+  if (entrada.distanciaKm && !pesoPecasT) avisos.push('Sem peso transportável explícito das peças pré-moldadas (Revit): transporte bloqueado. Sapatas/cálices moldados no local não viajam; informe o peso transportável, sem estimar por volume.');
   if (entrada.pesoPecasT && pesoDosQuantitativos
     && Math.abs(entrada.pesoPecasT - pesoDosQuantitativos) / pesoDosQuantitativos > 0.1) {
     avisos.push(`Peso manual (${entrada.pesoPecasT} t) difere do anteprojeto (${pesoDosQuantitativos} t). Conferir.`);
@@ -1272,7 +1537,8 @@ export function gerarMemorialCalculo(dados: {
     `- Área de projeção: ${dados.areaM2 ? `${n(dados.areaM2)} m²` : 'não informada'}.`,
     '- Rateio simplificado: transporte e montagem só nos itens de estrutura/montagem, proporcional ao valor base, em acréscimo unitário. Rateio completo por peso de grupo fica para etapa futura.',
     '- Composição sem duplicar: fundação por m² inclui sapatas e cálices dos pilares; esqueleto inclui pilares laterais das extremidades e tesouras/vigas da tesoura; cobertura inclui as terças. Essas peças não repetem em adicionais.',
-    '- Fechamentos: havendo fechamento em alvenaria de blocos de concreto ou placas de concreto, as vigas baldrame que sustentam esse fechamento entram na seção FECHAMENTOS (não em adicionais), e tocos/cálices dos tocos seguem a mesma lógica; sem fechamento, baldrame/tocos ficam em adicionais. Pilares intermediários de oitão ficam em adicionais; pilares de apoio da laje/mezanino entram no item do mezanino.',
+    '- Fechamentos: havendo fechamento em alvenaria de blocos de concreto ou placas de concreto, as vigas baldrame que sustentam esse fechamento entram na seção FECHAMENTOS (não em adicionais), e tocos/cálices dos tocos seguem a mesma lógica; sem fechamento, baldrame/tocos ficam em adicionais. Pilares intermediários de oitão ficam em adicionais; laje, vigas, escada e apoios do mezanino ficam na seção MEZANINO.',
+    '- Peso de transporte: só peças pré-moldadas transportáveis; sapatas e cálices moldados no local ficam fora. Telha entra por estimativa editável quando o modelo ainda não a pesa.',
   ];
   if (dados.coberturaM2 && dados.pesoTelhaKgM2) {
     linhas.push(`- Peso da telha estimado: ${n(dados.coberturaM2)} m² × ${n(dados.pesoTelhaKgM2)} kg/m² = ${n(dados.coberturaM2 * dados.pesoTelhaKgM2 / 1000)} t (estimativa editável nos insumos; o Revit ainda não devolve esse peso).`);
@@ -1291,7 +1557,7 @@ export function gerarMemorialCalculo(dados: {
   const d = dados.distancia;
   linhas.push('', '3. Transporte e montagem');
   if (d && (d.transporteCentavos || d.equipeCentavos || d.segurancaCentavos)) {
-    linhas.push(`- Distância de ida: ${n(d.distanciaKm)} km; peso das peças: ${n(d.pesoPecasT)} t; viagens de caminhão: ${d.viagensCaminhao} × ${brl(d.custoPorViagemCentavos)} = ${brl(d.transporteCentavos)}.`);
+    linhas.push(`- Distância de ida: ${n(d.distanciaKm)} km; peso transportável (pré-moldadas${d.pesoTelhaEstimadoT ? ' + telha estimada' : ''}): ${n(d.pesoPecasT)} t; viagens de caminhão: ${d.viagensCaminhao} × ${brl(d.custoPorViagemCentavos)} = ${brl(d.transporteCentavos)}.`);
     linhas.push(`- Equipe/montagem: ${brl(d.equipeCentavos)}${d.segurancaCentavos ? `; segurança (empresa exigente): ${brl(d.segurancaCentavos)}` : ''}.`);
     linhas.push(`- Bruto ${brl(d.brutoCentavos)} − entrega local já no preço padrão ${brl(d.jaInclusoCentavos)} = acréscimo ${brl(d.acrescimoCentavos)} (transporte líquido ${brl(d.transporteLiquidoCentavos ?? 0)} + montagem ${brl(d.montagemCentavos ?? 0)}), rateado só nos itens de estrutura/montagem.`);
   } else {

@@ -1,4 +1,4 @@
-# Briefing para o agente do plugin Revit — contrato 2.0 (16/12/2026)
+# Briefing para o agente do plugin Revit — contrato 2.1 (17/12/2026)
 
 Texto pronto para copiar/colar para o agente que desenvolve o plugin.
 O mesmo briefing está no fim de `docs/contrato-solicitacao-plugin.md`;
@@ -7,7 +7,9 @@ o contrato completo, o schema e os exemplos são a fonte da verdade.
 ---
 
 > Você desenvolve o plugin do Revit da Renovar. O contrato de entrada
-> mudou para a **versão 2.0** (decisões de Theophanes de 16/12/2026,
+> mudou para a **versão 2.1** (2.0 de 16/12/2026 + interligação
+> modelo × ficha e peso transportável de 17/12/2026; decisões de
+> Theophanes de 16/12/2026,
 > capítulos 8 e 9 das suas sugestões). É **quebra limpa, sem
 > depreciação**: ninguém usa a 1.x ainda, então campo removido some de
 > vez — não trate 1.0/1.1 como formato válido novo, só o gabarito
@@ -123,13 +125,21 @@ o contrato completo, o schema e os exemplos são a fonte da verdade.
 > `calice`, `sapata`, `tesoura`, `viga_oitao`, `terca`, `baldrame` —
 > com `quantidade`, `comprimento_m` e `volume_m3` total das peças;
 > `comprimentos.calha_m` incluindo as duas calhas de cada divisa;
-> `volumes.baldrame_m3` pela regra H=vao/12; e `peso_total_t` com o
-> pilar geminado uma vez só. Junto do anteprojeto (PDF/DWG na pasta
+> `volumes.baldrame_m3` pela regra H=vao/12; `viga_mezanino`/
+> `pilar_mezanino`/`escada` para o mezanino; bloco `modelo` com
+> dimensões, pé-direito, naves, mezanino (tipo/altura/escada),
+> adicionais, baldrame_onde, fechamento e calha_lados efetivamente
+> modelados; e pesos `peso_transportavel_t` (só pré-moldadas que
+> viajam), `peso_fundacao_local_t` (sapatas/cálices moldados no
+> local, fora do transporte), `peso_total_t` bruto e
+> `peso_telha_incluido`, com o pilar geminado uma vez só. Divergência
+> modelo × ficha vira sugestão revisável no sistema, nunca
+> sobrescreve direto. Junto do anteprojeto (PDF/DWG na pasta
 > da obra), devolva quando possível o JSON de metadados com
 > `obraCodigo`, `variante.id`, `revisao.numero`, `versao` lida
-> ("2.0") e os valores técnicos efetivamente usados.
+> ("2.1") e os valores técnicos efetivamente usados.
 >
-> **Ordem sugerida no plugin:** ler a 2.0 e os fixtures novos →
+> **Ordem sugerida no plugin:** ler a 2.1 e os fixtures novos →
 > platibanda por lateral e oitão com tesoura → vários oitões com
 > viga → baldrame/tocos → naves do geminado (eixos internos, pilar
 > compartilhado, duas calhas) → terças com vão até 7,20 m →

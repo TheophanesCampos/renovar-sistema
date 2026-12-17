@@ -398,7 +398,7 @@ describe('pacote de ponta a ponta + 403 do diretor', () => {
     }, 'engenheiro');
     expect(bloqueado.status).toBe(422);
     expect(bloqueado.corpo.codigo).toBe('peso_obrigatorio');
-    expect(bloqueado.corpo.erro).toContain('peso_total_t');
+    expect(bloqueado.corpo.erro).toContain('peso transportável');
 
     const sim = await chamar('POST', '/api/v1/motor/transporte/simular',
       { distancia: { distanciaKm: 62 } }, 'engenheiro');

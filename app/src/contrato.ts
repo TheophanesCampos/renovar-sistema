@@ -1,5 +1,5 @@
 // Contrato solicitação ↔ plugin Revit (docs/contrato-solicitacao-plugin.md,
-// schema/solicitacao.schema.json, versão 2.0). Monta o JSON de exportação a
+// schema/solicitacao.schema.json, versão 2.1). Monta o JSON de exportação a
 // partir da ficha salva, sem redigitação. Valores técnicos que a ficha não
 // traz são derivados/padrão e marcados em tecnico.origemValores.
 // A 2.0 é quebra limpa decidida por Theophanes em 16/12/2026 (caps. 8/9):
@@ -11,7 +11,7 @@ import { carregarFicha, dadosDaFicha, solicitacaoDaFicha } from "./obra-base";
 import { gerarResumoPdf } from "./resumo-pdf";
 import { baldrameFrenteFundo, espessuraPiso, normalizarNaves } from "../public/previa/desenho.js";
 
-export const VERSAO_CONTRATO = "2.0";
+export const VERSAO_CONTRATO = "2.1";
 
 type Obj = Record<string, unknown>;
 const num = (v: unknown): number | null => {
@@ -223,6 +223,8 @@ export function montarExportacao(
         tipo: tipoMezanino,
         de: tipoMezanino === "parcial" ? num(mezanino.de) : null,
         ate: tipoMezanino === "parcial" ? num(mezanino.ate) : null,
+        // Altura/cota do mezanino aceita do modelo (2.1, opcional).
+        altura: tipoMezanino !== "nao" ? num(mezanino.altura) : null,
         escada: tipoMezanino !== "nao" && (mezanino.escada === true || d.escada === true),
         esperaLaje: tipoMezanino !== "nao" && (mezanino.esperaLaje === true || d.esperaLaje === true),
       },

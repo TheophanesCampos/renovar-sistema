@@ -649,7 +649,7 @@ const def=()=>({v:2,step:0,sel:'frente',enviada:false,ui:{cidadeOutra:false,mapa
  anexo:{uso:'',largura:null,comprimento:null,peDireito:null,lado:null},
  galpao:{uso:null,usoOutro:'',largura:null,naves:{quantidade:1,larguras:[]},comprimento:null,peDireito:null,pavimentos:null,vaoLivreDesejado:null,
    telhado:{aguas:null,caimentoUmaAgua:null,cobertura:null,telha:null}},
- mezanino:{tipo:null,de:null,ate:null},escada:null,esperaLaje:null,piso:{tem:null,trafego:null},
+ mezanino:{tipo:null,de:null,ate:null,altura:null},escada:null,esperaLaje:null,piso:{tem:null,trafego:null},
  lados:{frente:lado0(),fundo:lado0(),esquerda:lado0(),direita:lado0()},
  captacaoAgua:null,anexos:[],observacoes:'',ladoALadoPulado:false,
  tecnico:{vaosPorticosTexto:'',profundidadeBasePilar:null,apoioFrente:'tesoura',apoioFundo:'tesoura',
@@ -1201,7 +1201,7 @@ function buildJSON(){
       comprimento:g.comprimento,peDireito:g.peDireito,
       pavimentos:g.pavimentos,vaoLivreDesejado:g.vaoLivreDesejado,
       telhado:{aguas:g.telhado.aguas,caimentoUmaAgua:g.telhado.aguas===1?(g.telhado.caimentoUmaAgua||null):null,inclinacaoPct:null,cobertura:g.telhado.cobertura,telha:g.telhado.cobertura===true?g.telhado.telha:null}},
-    mezanino:{tipo:S.adicionais.mezanino?m.tipo:'nao',de:S.adicionais.mezanino&&m.tipo==='parcial'?m.de:null,ate:S.adicionais.mezanino&&m.tipo==='parcial'?m.ate:null},
+    mezanino:{tipo:S.adicionais.mezanino?m.tipo:'nao',de:S.adicionais.mezanino&&m.tipo==='parcial'?m.de:null,ate:S.adicionais.mezanino&&m.tipo==='parcial'?m.ate:null,altura:S.adicionais.mezanino?(m.altura??null):null},
     escada:S.adicionais.mezanino?S.escada:null,esperaLaje:S.adicionais.mezanino?S.esperaLaje:null,piso:{tem:!!S.adicionais.piso,trafego:S.adicionais.piso?S.piso.trafego:null},
     lados,captacaoAgua:S.captacaoAgua,
     tecnico:{vaosPorticos:parseVaos().length?parseVaos():null,profundidadeBasePilar:S.tecnico.profundidadeBasePilar,
@@ -1948,7 +1948,7 @@ const podeMotor=()=>USER&&(USER.perfil==='engenheiro'||USER.perfil==='desenvolve
 const reaisParaCentavos=v=>{const n=parseNum(v);return n==null?0:Math.round(n*100)};
 async function motorCardHTML(orc,varianteSel,orcsPre){
   if(!podeMotor())return '';
-  let tabelas=[],quants=[],orcs=orcsPre||null,textos=null,catalogo=[],insumosMotor=null;
+  let tabelas=[],quants=[],orcs=orcsPre||null,textos=null,catalogo=[],insumosMotor=null,sugestoesModelo=[];
   try{
     tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
     quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
@@ -1956,6 +1956,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
     textos=await api('GET','/api/v1/motor/textos');
     try{catalogo=(await api('GET','/api/v1/motor/itens-especiais')).itens||[]}catch(e){}
     try{insumosMotor=(await api('GET','/api/v1/motor/insumos')).insumos||null}catch(e){}
+    try{sugestoesModelo=(await api('GET','/api/v1/obras/'+OBRA+'/motor/sugestoes-modelo'+(varianteSel?'?variante_id='+encodeURIComponent(varianteSel.id):''))).sugestoes||[]}catch(e){}
   }catch(e){return `<div class="card"><h2>Orçamento</h2><p class="lead">${esc(e.message)}</p></div>`}
   const ativa=tabelas.find(t=>t.status==='ativa');
   const txt=(textos&&textos.textos)||{};
@@ -1976,7 +1977,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   const o=calculoAtual;
   const editavel=!!o&&o.status==='rascunho';
   const quant=quants.find(q=>!q.variante_id||!varianteSel||q.variante_id===varianteSel.id)||quants[0]||null;
-  const pesoQuant=quant&&quant.itens?(quant.itens.peso_total_t??quant.itens.pesoTotalT):null;
+  const pesoQuant=quant?(quant.peso_transportavel_t??(quant.itens?(quant.itens.peso_transportavel_t??quant.itens.pesoTransportavelT??quant.itens.peso_total_t??quant.itens.pesoTotalT):null)):null;
   const entrada=(o&&o.distancia&&o.distancia.entrada)||{};
   const distRes=(o&&o.distancia&&o.distancia.resultado)||null;
   const interruptores=(o&&o.interruptores)||{};
@@ -2003,7 +2004,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   }
   const metaQuant=quant
     ? esc(identQuant||(quant.origem==='revit'?'quantitativos do Revit':'quantitativo manual'))
-      +(pesoQuant?' · peso '+esc(String(pesoQuant).replace('.',','))+' t':' · sem peso')
+      +(pesoQuant?' · peso transportável '+esc(String(pesoQuant).replace('.',','))+' t':' · sem peso transportável')
     : 'nenhum arquivo ainda';
 
   const UN_ROT={m2:'m²',m3:'m³',m:'m',un:'un',vb:'vb'};
@@ -2081,6 +2082,22 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   const revPublicada=varianteSel?[...(varianteSel.revisoes||[])].reverse()
     .find(rev=>rev.status!=='rascunho'):null;
   const planilhaPublicadaHTML=revPublicada?await planilhaDiretorHTML(revPublicada.id):'';
+  const sugestoesPendentes=sugestoesModelo.filter(sg=>sg.status!=='revisada'
+    &&(sg.campos||[]).some(campo=>!(sg.decisoes||{})[campo.campo]));
+  const sugestoesModeloHTML=sugestoesPendentes.length?`<div class="note" style="margin:10px 0" aria-label="Divergências do modelo">
+    ${sugestoesPendentes.map(sg=>`<div class="sol-row" style="justify-content:space-between;align-items:center">
+      <p class="hint" style="margin:0"><b>Modelo × ficha:</b> importar não alterou a solicitação. Revise campo a campo ou aceite tudo.</p>
+      <button type="button" class="btn sm pri" data-act="motor-sugestao-modelo-tudo" data-id="${esc(sg.id)}">Aceitar tudo</button></div>
+      ${(sg.campos||[]).map(campo=>{
+        const decisao=(sg.decisoes||{})[campo.campo];
+        return `<div class="kv" style="align-items:center"><span><b>${esc(campo.rotulo)}</b><br>
+          <span style="color:var(--muted)">Ficha: ${esc(campo.valor_ficha)}</span><br>
+          Modelo: <b>${esc(campo.valor_modelo)}</b><br>
+          <span class="hint">${esc(campo.impacto||'')}</span></span>
+          <span>${decisao?esc(decisao.decisao==='aceitar'?'Aceito':decisao.decisao==='ciente'?'Ciente':'Recusado'):
+            `<button type="button" class="btn sm" data-act="motor-sugestao-modelo" data-id="${esc(sg.id)}" data-campo="${esc(campo.campo)}" data-decisao="recusar">${campo.aplicavel?'Recusar':'Ciente'}</button>
+             ${campo.aplicavel?`<button type="button" class="btn sm pri" data-act="motor-sugestao-modelo" data-id="${esc(sg.id)}" data-campo="${esc(campo.campo)}" data-decisao="aceitar">Aceitar</button>`:''}`}</span></div>`}).join('')}`).join('')}
+  </div>`:'';
 
   return `<div class="orc-mock">
   <section class="orc-sec resultado-orcamento" aria-label="Edição do orçamento" data-orcamento="${esc(o?o.id:'')}">
@@ -2094,6 +2111,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         <button type="button" class="btn sm" data-act="motor-escolher-json">Escolher arquivo JSON</button>
       </span>
     </div>
+    ${sugestoesModeloHTML}
     <div class="orc-faixa">
       <label class="orc-campo">Tabela de preços
         <select id="motor-tabela" aria-label="Tabela de preços">
@@ -2102,7 +2120,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         </select></label>
       <label class="orc-campo">Distância (km)
         <input type="text" inputmode="decimal" id="dist-km" value="${numBR(entrada.distanciaKm??dadosObra.distanciaKm??'')}" placeholder="62"></label>
-      <label class="orc-campo">Peso (t)
+      <label class="orc-campo">Peso transportável (t)
         <input type="text" inputmode="decimal" id="dist-peso" value="${numBR(entrada.pesoPecasT??pesoQuant??'')}" placeholder="103,9"></label>
       <label class="orc-campo">Prazo (dias)
         <input type="text" inputmode="numeric" id="motor-prazo" value="${prazoDias?esc(prazoDias):''}" placeholder="90"></label>
@@ -2349,7 +2367,11 @@ async function importarQuantitativosOrc(input){
   catch(e){toast('Esse arquivo não é um JSON válido de quantitativos.');return}
   const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',
     {origem:'revit',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
-  toast('Quantitativos importados.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));
+  if(r.peso_transportavel_t!=null){const campoPeso=document.getElementById('dist-peso');
+    if(campoPeso)campoPeso.value=String(r.peso_transportavel_t).replace('.',',')}
+  const nSug=r.sugestoes_modelo&&r.sugestoes_modelo.campos?r.sugestoes_modelo.campos.length:0;
+  toast('Quantitativos importados.'+(nSug?' '+nSug+' divergência(s) modelo × ficha para revisar; a ficha não foi alterada.':'')
+    +(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));
   try{await recalcularMotor()}catch(e){toast(e.message);recarregarObra()}}
 document.addEventListener('change',e=>{
   const t=e.target;
@@ -2512,6 +2534,18 @@ app.addEventListener('click',async e=>{
       if(mudou){const r=await api('PUT','/api/v1/motor/insumos',{insumos:novos});
         toast('Valores padrão salvos na versão '+r.versao+' dos insumos.')}
       await recalcularMotor()}
+    else if(act==='motor-sugestao-modelo'){
+      const r=await api('POST','/api/v1/motor/sugestoes-modelo/'+a.dataset.id+'/campos/'+encodeURIComponent(a.dataset.campo),{decisao:a.dataset.decisao});
+      toast(a.dataset.decisao==='aceitar'
+        ?('Campo aceito e aplicado à ficha.'+(r.recalculo?' Orçamento em rascunho recalculado: '+brl(r.recalculo.total_centavos)+'.':''))
+        :'Divergência registrada sem alterar a ficha.');
+      recarregarObra()}
+    else if(act==='motor-sugestao-modelo-tudo'){
+      ask('Aceitar todas as divergências aplicáveis do modelo e atualizar a ficha? A revisão publicada não muda.','Aceitar tudo',async()=>{
+        const r=await api('POST','/api/v1/motor/sugestoes-modelo/'+a.dataset.id+'/aceitar-tudo',{});
+        toast((r.aceitos?r.aceitos.length:0)+' campo(s) aceito(s) e aplicado(s) à ficha.'
+          +(r.recalculo?' Orçamento em rascunho recalculado: '+brl(r.recalculo.total_centavos)+'.':''));
+        recarregarObra()})}
     else if(act==='motor-calcular'){await recalcularMotor()}
     else if(act==='motor-resultado-adicionar'){
       const caixa=a.closest('.resultado-orcamento');
@@ -2894,7 +2928,7 @@ async function mostrarOrcamentos(){
   <details class="motor-extra"><summary>Simular transporte (sem gravar orçamento)</summary>
     <div class="grid2">
       <label class="mini">Distância até a obra (km, ida)<input type="text" inputmode="decimal" id="sim-km" placeholder="Ex.: 62"></label>
-      <label class="mini">Peso explícito das peças (t)<input type="text" inputmode="decimal" id="sim-peso" placeholder="Do Revit"></label>
+      <label class="mini">Peso transportável das pré-moldadas (t)<input type="text" inputmode="decimal" id="sim-peso" placeholder="Do Revit, sem sapatas/cálices locais"></label>
       <label class="mini">Entrega local já no preço padrão (R$)<input type="text" inputmode="decimal" id="sim-ja-incluso" placeholder="Ex.: 2.000"></label>
       <label class="mini">Pessoas na equipe<input type="text" inputmode="numeric" id="sim-pessoas" placeholder="Ex.: 6"></label>
       <label class="mini">Dias de montagem<input type="text" inputmode="numeric" id="sim-dias" placeholder="Ex.: 10"></label>
