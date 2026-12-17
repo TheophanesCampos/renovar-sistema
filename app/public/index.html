@@ -1549,37 +1549,47 @@ window.addEventListener('pagehide',()=>{if(FICHA&&!CONFLITO&&JSON.stringify(S)!=
 /* ===== E1: página da obra (abas), link do cliente, arquivos e orçamento ===== */
 let OBRA=null,OBRA_ABA='visao',OBRA_DADOS=null,ORC_VARIANTE_ID=null;
 let OBRA_RENDER_TOKEN=0,OBRA_ATUALIZANDO=false;
-function capturarEdicaoObra(){
+function capturarEdicaoObra(opcoes){
+  const {preservarInputs=false}=opcoes||{};
   const raiz=document.getElementById('aba-conteudo');if(!raiz)return null;
-  const valores={};raiz.querySelectorAll('input,select,textarea').forEach((el,i)=>{
-    const chave=el.id?('id:'+el.id):('idx:'+i+':'+(el.className||''));
-    valores[chave]=el.type==='checkbox'||el.type==='radio'?el.checked:el.value});
+  const valores={};
+  if(preservarInputs){
+    raiz.querySelectorAll('input,select,textarea').forEach(el=>{
+      if(!el.id||el.type==='file')return;
+      valores[el.id]=el.type==='checkbox'||el.type==='radio'?el.checked:el.value});
+  }
   const ativo=document.activeElement;
-  const foco=ativo&&raiz.contains(ativo)?{
-    id:ativo.id||'',classe:ativo.className||'',
-    indice:[...raiz.querySelectorAll('input,select,textarea')].indexOf(ativo),
+  const ehAbrirVariante=!!(ativo&&ativo.dataset&&ativo.dataset.act==='abrir-variante');
+  const foco=ativo&&!ehAbrirVariante&&ativo.id&&raiz.contains(ativo)?{
+    id:ativo.id,
     inicio:typeof ativo.selectionStart==='number'?ativo.selectionStart:null,
     fim:typeof ativo.selectionEnd==='number'?ativo.selectionEnd:null}:null;
-  const abertos=[...raiz.querySelectorAll('details')].map(d=>d.open);
-  const previa=document.getElementById('orc-previa');
-  return {valores,foco,abertos,previaAberta:!!(previa&&previa.classList.contains('aberto')),scrollY:window.scrollY};
+  return {
+    preservarInputs,
+    contexto:{obra:OBRA,aba:OBRA_ABA,variante:ORC_VARIANTE_ID},
+    valores,foco,scrollY:window.scrollY
+  };
 }
 function restaurarEdicaoObra(estado){
   if(!estado)return;const raiz=document.getElementById('aba-conteudo');if(!raiz)return;
-  raiz.querySelectorAll('input,select,textarea').forEach((el,i)=>{
-    const chave=el.id?('id:'+el.id):('idx:'+i+':'+(el.className||''));
-    if(!(chave in estado.valores))return;
-    if(el.type==='checkbox'||el.type==='radio')el.checked=!!estado.valores[chave];
-    else if(el.type!=='file')el.value=estado.valores[chave]});
-  raiz.querySelectorAll('details').forEach((d,i)=>{if(i<estado.abertos.length)d.open=estado.abertos[i]});
-  const previa=document.getElementById('orc-previa');
-  if(previa&&estado.previaAberta)previa.classList.add('aberto');
-  window.scrollTo(0,estado.scrollY||0);
-  if(estado.foco){
-    let alvo=estado.foco.id?document.getElementById(estado.foco.id):null;
-    if(!alvo)alvo=raiz.querySelectorAll('input,select,textarea')[estado.foco.indice]||null;
-    if(alvo){alvo.focus({preventScroll:true});
-      if(estado.foco.inicio!=null&&alvo.setSelectionRange)try{alvo.setSelectionRange(estado.foco.inicio,estado.foco.fim)}catch(e){}}}
+  const mesmaObraAba=estado.contexto&&estado.contexto.obra===OBRA&&estado.contexto.aba===OBRA_ABA;
+  const mesmoContexto=mesmaObraAba&&estado.contexto.variante===ORC_VARIANTE_ID;
+  if(estado.preservarInputs&&mesmoContexto){
+    for(const [id,val] of Object.entries(estado.valores||{})){
+      const el=document.getElementById(id);
+      if(!el||!raiz.contains(el)||el.type==='file')continue;
+      if(el.type==='checkbox'||el.type==='radio')el.checked=!!val;
+      else el.value=val;
+    }
+  }
+  if(mesmaObraAba)window.scrollTo(0,estado.scrollY||0);
+  if(mesmoContexto&&estado.foco&&estado.foco.id){
+    const alvo=document.getElementById(estado.foco.id);
+    if(alvo&&raiz.contains(alvo)){
+      alvo.focus({preventScroll:true});
+      if(estado.foco.inicio!=null&&alvo.setSelectionRange)try{alvo.setSelectionRange(estado.foco.inicio,estado.foco.fim)}catch(e){}
+    }
+  }
 }
 async function htmlAbaObra(){
   if(OBRA_ABA==='visao')return abaVisao();
@@ -1589,18 +1599,19 @@ async function htmlAbaObra(){
   if(OBRA_ABA==='historico')return abaHistorico();
   return `<div class="card"><h2>${esc((ABAS_OBRA.find(a=>a[0]===OBRA_ABA)||[])[1]||'')}</h2><p class="lead">Em breve: esta etapa entra nas próximas entregas (contrato, projetos, fabricação e montagem), sem fingir que já funciona.</p></div>`;
 }
-async function atualizarAbaObraPreservando(){
+async function atualizarAbaObraPreservando(opcoes){
+  const {preservarInputs=false}=opcoes||{};
   if(!OBRA||OBRA_ATUALIZANDO)return;
   const alvo=document.getElementById('aba-conteudo');if(!alvo)return;
+  const ctxInicio={obra:OBRA,aba:OBRA_ABA,variante:ORC_VARIANTE_ID};
   OBRA_ATUALIZANDO=true;const token=++OBRA_RENDER_TOKEN;
   try{
     const dados=await api('GET','/api/v1/obras/'+OBRA);
     if(token!==OBRA_RENDER_TOKEN)return;OBRA_DADOS=dados;
     const html=await htmlAbaObra();
     if(token!==OBRA_RENDER_TOKEN)return;
-    // Captura no último instante: o que foi digitado durante as
-    // requisições volta para os campos novos, com foco e rolagem.
-    const estado=capturarEdicaoObra();
+    const estado=capturarEdicaoObra({preservarInputs});
+    if(estado)estado.contexto=ctxInicio;
     alvo.innerHTML=html;restaurarEdicaoObra(estado);
   }catch(e){toast(e.message)}
   finally{OBRA_ATUALIZANDO=false}
@@ -1687,7 +1698,7 @@ async function mostrarObra(id,aba){
   try{const html=await htmlAbaObra();if(token===OBRA_RENDER_TOKEN)alvo.innerHTML=html}
   catch(e){if(token===OBRA_RENDER_TOKEN)alvo.innerHTML=`<div class="errbox">${esc(e.message)}</div>`}
 }
-const recarregarObra=()=>location.hash==='#orcamentos'?mostrarOrcamentos():(document.getElementById('aba-conteudo')?atualizarAbaObraPreservando():mostrarObra(OBRA,OBRA_ABA));
+const recarregarObra=(opcoes)=>location.hash==='#orcamentos'?mostrarOrcamentos():(document.getElementById('aba-conteudo')?atualizarAbaObraPreservando(opcoes):mostrarObra(OBRA,OBRA_ABA));
 
 async function abaVisao(){
   const o=OBRA_DADOS.obra,d=o.dados||{},cli=d.cliente||{},gal=d.galpao||{};
@@ -1727,8 +1738,8 @@ async function abaVisao(){
         return `<div class="kv" style="align-items:center"><span><b>${esc(r.rotulos[campo]||campo)}</b><br>
           <span style="color:var(--muted)">Hoje: ${esc(r.valores_atuais[campo]||'—')}</span><br>Sugerido: <b>${esc(s.campos[campo])}</b></span>
           <span>${decisao?esc(decisao.decisao==='aceitar'?'Aceito':'Recusado'):
-            `<button type="button" class="btn sm pri" data-act="sugestao" data-id="${esc(s.id)}" data-campo="${esc(campo)}" data-decisao="aceitar">Aceitar</button>
-             <button type="button" class="btn sm" data-act="sugestao" data-id="${esc(s.id)}" data-campo="${esc(campo)}" data-decisao="recusar">Recusar</button>`}</span></div>`}).join('')
+            `<button type="button" class="btn sm" data-act="sugestao" data-id="${esc(s.id)}" data-campo="${esc(campo)}" data-decisao="recusar">Recusar</button>
+             <button type="button" class="btn sm pri" data-act="sugestao" data-id="${esc(s.id)}" data-campo="${esc(campo)}" data-decisao="aceitar">Aceitar</button>`}</span></div>`}).join('')
     ).join(''):'<p class="lead">Nenhuma sugestão aguardando revisão.</p>')+`</div>`;
   }
   return html;
@@ -1816,10 +1827,6 @@ async function abaOrcamento(){
       ${planilha}
       ${revisaoAcoesHTML(v,engenheiro,diretor)}
     </details>`}))).join('');
-  if(engenheiro&&temPerm('orcamento.elaborar'))html+=`<details class="motor-extra"><summary>Nova variante (opcional)</summary>
-    <p class="hint">Só quando o cliente quer comparar opções lado a lado (ex.: com/sem baldrame). Aprova-se uma; as demais ficam registradas.</p>
-    <div class="sol-row"><input type="text" id="variante-nome" placeholder="Ex.: Sem baldrame" aria-label="Nome da variante">
-    <button type="button" class="btn xs" data-act="nova-variante">Criar variante</button></div></details>`;
   return html+'</div>';
 }
 
@@ -1978,11 +1985,11 @@ function revisaoAcoesHTML(v,engenheiro,diretor){
         <button type="button" class="btn" data-act="pedir-revisao" data-id="${esc(rev.id)}">Pedir revisão</button></div>
         <button type="button" class="btn pri full" style="margin-top:8px" data-act="aprovar-revisao" data-id="${esc(rev.id)}">Aprovar internamente esta variante</button>`;
     }
-    if(rev.status==='aprovada_interna'){
+    if(rev.status==='aprovada_interna'&&temPerm('orcamento.aceite_registrar')){
       b+=`<div class="sol-row"><input type="text" id="aceite-obs-${esc(rev.id)}" placeholder="Como o cliente aceitou (opcional)" aria-label="Observação do aceite">
         <button type="button" class="btn pri" data-act="aceite-revisao" data-id="${esc(rev.id)}">Registrar aceite do cliente</button></div>`;
     }
-    if(rev.status==='aprovada_interna'||rev.status==='aceita_cliente'){
+    if((rev.status==='aprovada_interna'||rev.status==='aceita_cliente')&&temPerm('orcamento.desconto')){
       b+=`<div class="sol-row"><input type="text" inputmode="decimal" id="desconto-${esc(rev.id)}" placeholder="Desconto %" aria-label="Desconto em percentual">
         <button type="button" class="btn" data-act="desconto-revisao" data-id="${esc(rev.id)}">Registrar desconto</button></div>
         <p class="hint">Desconto é registro comercial sobre a revisão aprovada; não gera revisão nova.</p>`;
@@ -2276,7 +2283,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         <button type="button" class="btn pri" data-act="motor-previa" data-id="${esc(o?o.id:'')}">Publicar ${esc(rotuloPublicar)} para o diretor</button>
       </div>
       <details class="orc-ajustes"><summary>Ações e anexos da revisão</summary>
-        ${varianteSel?revisaoAcoesHTML(varianteSel,true,true):''}
+        ${varianteSel?revisaoAcoesHTML(varianteSel,true,USER.perfil==='diretor'||USER.perfil==='desenvolvedor'):''}
       </details>
     </div>
   </div>
@@ -2683,7 +2690,7 @@ app.addEventListener('click',async e=>{
           setTimeout(()=>campo.focus(),350)}
         toast('Falta o prazo de entrega (dias): preencha o campo Prazo na faixa acima da tabela. Ao sair do campo, o orçamento recalcula e já dá para publicar.');
         return}
-      await salvarItensOrc();
+      await aguardarSalvarOrc();
       const orc=await api('GET','/api/v1/obras/'+OBRA+'/orcamento');
       const variante=(orc.variantes||[]).find(v=>v.id===ORC_VARIANTE_ID)||(orc.variantes||[])[0];
       if(!variante){toast('Crie uma variante antes de publicar.');return}

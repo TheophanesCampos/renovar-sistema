@@ -387,3 +387,43 @@ describe('orçamento não recarrega durante a edição (Ivan 17/12/2026)', () =>
     expect(html).not.toContain('setInterval');
   });
 });
+
+describe('Onda 1 — regressões de UI (F-01, F-09, F-10, F-24)', () => {
+  it('[F-01] atualizarAbaObraPreservando usa preservarInputs=false por padrão', () => {
+    const fn = html.slice(
+      html.indexOf('async function atualizarAbaObraPreservando'),
+      html.indexOf('const ABAS_OBRA='),
+    );
+    expect(fn).toContain('const {preservarInputs=false}=opcoes||{}');
+    expect(fn).toContain('capturarEdicaoObra({preservarInputs})');
+  });
+
+  it('[F-09] motor-publicar-confirmar aguarda salvamento pendente antes de publicar', () => {
+    const trecho = html.slice(
+      html.indexOf("else if(act==='motor-publicar-confirmar')"),
+      html.indexOf("else if(act==='motor-publicar-confirmar')") + 1600,
+    );
+    expect(trecho).toContain('await aguardarSalvarOrc();');
+    expect(trecho.indexOf('await aguardarSalvarOrc();'))
+      .toBeLessThan(trecho.indexOf("'/api/v1/motor/orcamentos/'+a.dataset.id+'/aplicar-revisao'"));
+  });
+
+  it('[F-10] revisão de sugestões: Recusar à esquerda, Aceitar à direita', () => {
+    const idxRecusar = html.indexOf('data-decisao="recusar">Recusar</button>');
+    const idxAceitar = html.indexOf('data-decisao="aceitar">Aceitar</button>');
+    expect(idxRecusar).toBeGreaterThan(0);
+    expect(idxAceitar).toBeGreaterThan(0);
+    expect(idxRecusar).toBeLessThan(idxAceitar);
+  });
+
+  it('[F-24] motorCardHTML não passa diretor=true hardcoded em revisaoAcoesHTML', () => {
+    expect(html).not.toContain('revisaoAcoesHTML(varianteSel,true,true)');
+    expect(html).toContain("revisaoAcoesHTML(varianteSel,true,USER.perfil==='diretor'||USER.perfil==='desenvolvedor')");
+  });
+
+  it('[F-24] abaOrcamento não contém o bloco legado Nova variante (opcional)', () => {
+    const aba = html.slice(html.indexOf('async function abaOrcamento()'));
+    expect(aba).not.toContain('Nova variante (opcional)');
+  });
+});
+
