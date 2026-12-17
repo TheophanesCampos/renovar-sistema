@@ -215,8 +215,8 @@ describe('cálculo do motor (regra pura)', () => {
       'window.print()', 'Aceite do cliente',
     ]) expect(html).toContain(trecho);
     expect(html).not.toMatch(/frete embutido|indicadores internos|Uso interno/i);
-    // Logo embutida é cópia exata do arquivo oficial.
-    const logoArquivo = readFileSync('public/logo/renovar-logo-light.svg', 'utf8');
+    // Logo embutida é cópia exata do arquivo oficial (normaliza CRLF no Windows).
+    const logoArquivo = readFileSync('public/logo/renovar-logo-light.svg', 'utf8').replace(/\r\n/g, '\n');
     expect(LOGO_RENOVAR_CLARA_SVG).toBe(logoArquivo);
     expect(valorPorExtenso(96423733)).toBe(
       'Novecentos e sessenta e quatro mil, duzentos e trinta e sete reais e trinta e três centavos.');

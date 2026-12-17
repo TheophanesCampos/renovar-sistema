@@ -6,8 +6,6 @@ export function nomePasta(codigo: string, cliente: string, cidade: string): stri
   return `${codigo} ${limpar(cliente)} - ${limpar(cidade)}`.slice(0, 120).trim();
 }
 
-export const SUBPASTAS = ['Comercial', 'Tecnico'] as const;
-
 /** Pastas da obra (docs/proximos-passos.md), com permissão por pasta no servidor. */
 export const PASTAS_OBRA = [
   'Cliente',

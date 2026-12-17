@@ -392,16 +392,28 @@ motor.get('/motor/composicoes', async (c) => {
   const { results } = await c.env.DB.prepare(
     "SELECT id, codigo, descricao, unidade, fonte, status, criado_em, atualizado_em FROM motor_composicoes WHERE status = 'ativa' ORDER BY descricao",
   ).all<any>().catch(() => ({ results: [] as any[] }));
-  const composicoes = [];
-  for (const comp of results) {
-    const { results: itens } = await c.env.DB.prepare(
-      'SELECT id, descricao, unidade, quantidade, preco_centavos, ordem FROM motor_composicao_itens WHERE composicao_id = ? ORDER BY ordem',
-    ).bind(comp.id).all<any>().catch(() => ({ results: [] as any[] }));
-    composicoes.push({
+  const itensPorComp = new Map<string, any[]>();
+  if (results.length) {
+    const ids = results.map((comp: any) => comp.id);
+    const ph = ids.map(() => '?').join(', ');
+    const { results: todosItens } = await c.env.DB.prepare(
+      `SELECT id, composicao_id, descricao, unidade, quantidade, preco_centavos, ordem
+         FROM motor_composicao_itens WHERE composicao_id IN (${ph}) ORDER BY ordem`,
+    ).bind(...ids).all<any>().catch(() => ({ results: [] as any[] }));
+    for (const item of todosItens) {
+      const lista = itensPorComp.get(item.composicao_id) ?? [];
+      const { composicao_id: _cid, ...limpo } = item;
+      lista.push(limpo);
+      itensPorComp.set(item.composicao_id, lista);
+    }
+  }
+  const composicoes = results.map((comp: any) => {
+    const itens = itensPorComp.get(comp.id) ?? [];
+    return {
       ...comp, itens,
       total_centavos: itens.reduce((soma: number, i: any) => soma + Math.round(i.quantidade * i.preco_centavos), 0),
-    });
-  }
+    };
+  });
   return c.json({
     composicoes,
     integracao_orcaobra: false,
@@ -1163,27 +1175,29 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-diretor', async (c) => {
   const cab = await cabecalhoDaObra(c.env, orc);
   if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
   await registrarVisualizacaoDiretor(c.env, u, revisao.id);
-  const itens = itensPublicos(parseJsonSeguro<ItemCalculado[]>(orc.itens, []));
+  const itensInternos = normalizarComposicao(parseJsonSeguro<ItemCalculado[]>(orc.itens, []));
   const areaM2 = revisao.area_m2 ?? cab.areaM2;
   const totalCentavos = revisao.valor_centavos ?? orc.total_centavos;
 
   // Seções numeradas na ordem da planilha (primeira aparição do item).
   const ordem: string[] = [];
-  const porSecao = new Map<string, typeof itens>();
-  for (const item of itens) {
+  const porSecao = new Map<string, ItemCalculado[]>();
+  for (const item of itensInternos) {
     if (!porSecao.has(item.secao)) { porSecao.set(item.secao, []); ordem.push(item.secao); }
     porSecao.get(item.secao)!.push(item);
   }
+  const ehCodigo = (cod: string | undefined, alvo: string): boolean =>
+    !!cod && (cod === alvo || cod.startsWith(`padrao:${alvo}:`));
   const secoes = ordem.map((nome, indice) => {
     const daSecao = porSecao.get(nome)!;
     const total = daSecao.reduce((soma, i) => soma + i.total_centavos, 0);
     // Base do indicador: m² do galpão; fechamento também por m² de
-    // parede e mezanino também por m² de laje, quando existem.
+    // parede e mezanino também por m² de laje (por código, com fallback [E-02]).
     const paredeM2 = daSecao
-      .filter((i) => i.unidade === 'm2' && /fechamento|alvenaria|placa/i.test(i.descricao))
+      .filter((i) => i.unidade === 'm2' && (ehCodigo(i.codigo, 'fechamento_m2') || (!i.codigo && /fechamento|alvenaria|placa/i.test(i.descricao))))
       .reduce((soma, i) => soma + i.quantidade, 0);
     const lajeM2 = daSecao
-      .filter((i) => i.unidade === 'm2' && /laje|mezanino/i.test(i.descricao))
+      .filter((i) => i.unidade === 'm2' && (ehCodigo(i.codigo, 'laje_m2') || (!i.codigo && /laje|mezanino/i.test(i.descricao))))
       .reduce((soma, i) => soma + i.quantidade, 0);
     return {
       numero: indice + 1,

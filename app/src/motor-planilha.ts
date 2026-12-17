@@ -166,20 +166,35 @@ export function valorPorExtenso(centavos: number): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1) + '.';
 }
 
-/** Detalhe público do item (sublinha do mockup), sem memória interna. */
-const DETALHE_PUBLICO: Record<string, string> = {
-  'Fundação do galpão (sapatas e cálices)':
+/** Detalhe público do item (sublinha do mockup), sem memória interna [E-02]. */
+const DETALHE_PUBLICO_POR_CODIGO: Record<string, string> = {
+  fundacao_m2:
     'Sapatas e cálices dos pilares já incluídos. Fundação em terreno com resistência igual ou superior a 2,0 kgf/cm², sem água ou rocha; o preço pode sofrer alteração após a sondagem.',
-  'Esqueleto/estrutura pré-fabricada do galpão':
+  estrutura_m2:
     'Pilares laterais das extremidades, tesouras e vigas tesoura já incluídos.',
-  'Cobertura comum (telhas e terças)': 'Telhas e terças já incluídas.',
-  'Vigas baldrames (peças)': 'Sustentam a alvenaria/placas do fechamento.',
-  'Banheiro padrão (levante e instalações)': 'Execução conforme a solicitação.',
+  cobertura_m2: 'Telhas e terças já incluídas.',
+  baldrame_m3: 'Sustentam a alvenaria/placas do fechamento.',
+  banheiro_un: 'Execução conforme a solicitação.',
 };
-const descricaoItem = (item: ItemCalculado): { titulo: string; detalhe: string } => ({
-  titulo: semMensagemFrete(item.descricao),
-  detalhe: DETALHE_PUBLICO[item.descricao] ?? '',
-});
+const DETALHE_PUBLICO: Record<string, string> = {
+  'Fundação do galpão (sapatas e cálices)': DETALHE_PUBLICO_POR_CODIGO.fundacao_m2,
+  'Esqueleto/estrutura pré-fabricada do galpão': DETALHE_PUBLICO_POR_CODIGO.estrutura_m2,
+  'Cobertura comum (telhas e terças)': DETALHE_PUBLICO_POR_CODIGO.cobertura_m2,
+  'Vigas baldrames (peças)': DETALHE_PUBLICO_POR_CODIGO.baldrame_m3,
+  'Banheiro padrão (levante e instalações)': DETALHE_PUBLICO_POR_CODIGO.banheiro_un,
+};
+const codigoBaseDetalhe = (codigo?: string): string => {
+  if (!codigo) return '';
+  if (codigo.startsWith('padrao:')) return codigo.split(':')[1] ?? '';
+  return codigo;
+};
+const descricaoItem = (item: ItemCalculado): { titulo: string; detalhe: string } => {
+  const base = codigoBaseDetalhe(item.codigo);
+  return {
+    titulo: semMensagemFrete(item.descricao),
+    detalhe: (base && DETALHE_PUBLICO_POR_CODIGO[base]) || DETALHE_PUBLICO[item.descricao] || '',
+  };
+};
 
 interface SecaoPlanilha { nome: string; itens: ItemCalculado[]; totalCentavos: number }
 function secoesDe(itens: ItemCalculado[]): SecaoPlanilha[] {

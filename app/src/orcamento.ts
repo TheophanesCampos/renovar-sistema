@@ -204,23 +204,74 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
   // antigo aparece para o diretor com valor que o engenheiro já mudou
   // no cálculo (conflito TESTE-001, 17/12/2026).
   const veRascunho = ehEngenheiro(u);
-  for (const v of variantes) {
-    const { results: revisoesTodas } = await c.env.DB.prepare(
-      'SELECT * FROM orcamento_revisoes WHERE variante_id = ? ORDER BY numero',
+  if (!variantes.length) return c.json({ solicitacao, variantes: [] });
+
+  // Onda 4A [E-03]: consultas em lote (elimina N+1 por variante/revisão).
+  const varIds = variantes.map((v) => v.id);
+  const phVar = varIds.map(() => '?').join(', ');
+  const { results: todasRevisoes } = await c.env.DB.prepare(
+    `SELECT * FROM orcamento_revisoes WHERE variante_id IN (${phVar}) ORDER BY numero`,
+  )
+    .bind(...varIds)
+    .all<RevisaoLinha>();
+
+  const revisoesPorVariante = new Map<string, RevisaoLinha[]>();
+  for (const r of todasRevisoes) {
+    const lista = revisoesPorVariante.get(r.variante_id) ?? [];
+    lista.push(r);
+    revisoesPorVariante.set(r.variante_id, lista);
+  }
+
+  const revisoesVisiveisTodas = veRascunho
+    ? todasRevisoes
+    : todasRevisoes.filter((r) => r.status !== 'rascunho');
+
+  const descontosPorRevisao = new Map<string, Record<string, unknown>[]>();
+  const motorAplicadoPorRevisao = new Map<string, { itens: string; total_centavos: number; area_m2: number | null }>();
+
+  if (revisoesVisiveisTodas.length) {
+    const revIds = revisoesVisiveisTodas.map((r) => r.id);
+    const phRev = revIds.map(() => '?').join(', ');
+    const { results: todosDescontos } = await c.env.DB.prepare(
+      `SELECT * FROM descontos_comerciais WHERE revisao_id IN (${phRev}) ORDER BY criado_em`,
     )
-      .bind(v.id)
-      .all<RevisaoLinha>();
+      .bind(...revIds)
+      .all<Record<string, unknown>>();
+    for (const d of todosDescontos) {
+      const rid = String(d.revisao_id ?? '');
+      const lista = descontosPorRevisao.get(rid) ?? [];
+      lista.push(d);
+      descontosPorRevisao.set(rid, lista);
+    }
+
+    const revIdsResumoMotor = revisoesVisiveisTodas
+      .filter((r) => /^Variante "/.test(r.resumo) && r.resumo.includes('Planilha com valor em anexo'))
+      .map((r) => r.id);
+    if (revIdsResumoMotor.length) {
+      const phMot = revIdsResumoMotor.map(() => '?').join(', ');
+      const { results: aplicados } = await c.env.DB.prepare(
+        `SELECT revisao_id, itens, total_centavos, area_m2 FROM motor_orcamentos
+          WHERE revisao_id IN (${phMot}) AND status = 'aplicado'
+          ORDER BY aplicado_em DESC`,
+      )
+        .bind(...revIdsResumoMotor)
+        .all<{ revisao_id: string; itens: string; total_centavos: number; area_m2: number | null }>()
+        .catch(() => ({ results: [] as { revisao_id: string; itens: string; total_centavos: number; area_m2: number | null }[] }));
+      for (const a of aplicados) {
+        if (!motorAplicadoPorRevisao.has(a.revisao_id)) {
+          motorAplicadoPorRevisao.set(a.revisao_id, a);
+        }
+      }
+    }
+  }
+
+  for (const v of variantes) {
+    const revisoesTodas = revisoesPorVariante.get(v.id) ?? [];
     const revisoes = veRascunho ? revisoesTodas : revisoesTodas.filter((r) => r.status !== 'rascunho');
     const revisoesSaida = [];
     for (const r of revisoes) {
-      const { results: descontos } = await c.env.DB.prepare(
-        'SELECT * FROM descontos_comerciais WHERE revisao_id = ? ORDER BY criado_em',
-      )
-        .bind(r.id)
-        .all();
-      const descontoAtivo = descontos.length
-        ? (descontos[descontos.length - 1] as Record<string, unknown>)
-        : null;
+      const descontos = descontosPorRevisao.get(r.id) ?? [];
+      const descontoAtivo = descontos.length ? descontos[descontos.length - 1] : null;
       const valorFinalCentavos = descontoAtivo && typeof descontoAtivo.valor_final_centavos === 'number'
         ? descontoAtivo.valor_final_centavos
         : r.valor_centavos;
@@ -230,25 +281,18 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
       // nem publicar nada: a Rev. 01 corrigida continua em rascunho
       // até o engenheiro publicar.
       let resumoCorrigido: string | undefined;
-      if (/^Variante "/.test(r.resumo) && r.resumo.includes('Planilha com valor em anexo')) {
-        const aplicado = await c.env.DB.prepare(
-          `SELECT itens, total_centavos, area_m2 FROM motor_orcamentos
-            WHERE revisao_id = ? AND status = 'aplicado'
-            ORDER BY aplicado_em DESC LIMIT 1`,
-        ).bind(r.id).first<{ itens: string; total_centavos: number; area_m2: number | null }>()
-          .catch(() => null);
-        if (aplicado) {
-          try {
-            const itens = normalizarComposicao(
-              JSON.parse(aplicado.itens || '[]') as ItemCalculado[]);
-            if (itens.length) {
-              resumoCorrigido = resumoPublico(
-                { itens, secoes: [], total_centavos: r.valor_centavos ?? aplicado.total_centavos,
-                  area_m2: r.area_m2 ?? aplicado.area_m2, avisos: [], completo: true },
-                String(v.nome ?? ''));
-            }
-          } catch { /* resumo gravado continua valendo */ }
-        }
+      const aplicado = motorAplicadoPorRevisao.get(r.id);
+      if (aplicado) {
+        try {
+          const itens = normalizarComposicao(
+            JSON.parse(aplicado.itens || '[]') as ItemCalculado[]);
+          if (itens.length) {
+            resumoCorrigido = resumoPublico(
+              { itens, secoes: [], total_centavos: r.valor_centavos ?? aplicado.total_centavos,
+                area_m2: r.area_m2 ?? aplicado.area_m2, avisos: [], completo: true },
+              String(v.nome ?? ''));
+          }
+        } catch { /* resumo gravado continua valendo */ }
       }
       revisoesSaida.push({
         ...revisaoVisivel(u, r, resumoCorrigido),
