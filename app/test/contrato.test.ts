@@ -39,6 +39,11 @@ function validar(valor: unknown, regra: Record<string, unknown>, caminho: string
     for (const [chave, sub] of Object.entries(props)) {
       if (chave in obj) validar(obj[chave], sub, `${caminho}.${chave}`, erros);
     }
+    if (regra.additionalProperties === false) {
+      for (const chave of Object.keys(obj)) {
+        if (!(chave in props)) erros.push(`${caminho}.${chave}: campo fora do contrato 2.0`);
+      }
+    }
   }
 }
 
@@ -57,6 +62,14 @@ describe('contrato solicitação ↔ plugin Revit', () => {
       expect(errosDe(fixture), arquivo).toEqual([]);
       const soma = fixture.tecnico.vaosPorticos.reduce((a: number, b: number) => a + b, 0);
       expect(Math.abs(soma - fixture.galpao.comprimento), arquivo).toBeLessThanOrEqual(0.02);
+      expect(fixture.versao, arquivo).toBe('2.0');
+      const somaNaves = fixture.galpao.naves.larguras.reduce((a: number, b: number) => a + b, 0);
+      expect(Math.abs(somaNaves - fixture.galpao.largura), arquivo).toBeLessThanOrEqual(0.02);
+      expect(fixture.galpao.naves.larguras.length, arquivo).toBe(fixture.galpao.naves.quantidade);
+      // Platibanda só nas laterais: frente/fundo não têm o campo.
+      expect('platibanda' in fixture.lados.frente, arquivo).toBe(false);
+      expect('platibanda' in fixture.lados.fundo, arquivo).toBe(false);
+      expect('nivel' in fixture.adicionais.baldrame, arquivo).toBe(false);
     }
   });
 
@@ -70,10 +83,10 @@ describe('contrato solicitação ↔ plugin Revit', () => {
           galpao: { uso: 'deposito', largura: 20, comprimento: 40, peDireito: 6, telhado: { aguas: 2, telha: 'galvanizada' } },
           adicionais: { piso: true, baldrame: true, marquise: true, anexo: false, mezanino: true },
           piso: { tem: true, trafego: 'pesado' },
-          baldrame: { tem: true, onde: 'perimetro', nivel: 'mesmo_piso' },
+          baldrame: { onde: 'perimetro' },
           marquise: { tem: true, projecao: 2.5, alturaLivre: 4.5 },
           mezanino: { tipo: 'parcial', de: 0, ate: 10, escada: true },
-          lados: { frente: { portoes: [{ qtd: 1, largura: 5, altura: 5 }], marquise: 2.5, platibanda: true } },
+          lados: { frente: { portoes: [{ qtd: 1, largura: 5, altura: 5 }], marquise: 2.5 }, esquerda: { platibanda: true } },
           captacaoAgua: true, observacoes: '',
         },
       },
@@ -95,12 +108,12 @@ describe('contrato solicitação ↔ plugin Revit', () => {
     );
     expect(errosDe(saida)).toEqual([]);
     const adicionais = saida.adicionais as Record<string, Record<string, unknown>>;
-    expect(adicionais.piso).toEqual({ tem: false, trafego: null });
+    expect(adicionais.piso).toEqual({ tem: false, trafego: null, espessura: null });
     expect(adicionais.mezanino.tipo).toBe('nao');
     expect((saida.cliente as Record<string, unknown>).telefone).toBeNull();
   });
 
-  it('exportação v1.1: caimento, afastamentos, seções e fundação; sem obsGerador', () => {
+  it('exportação 2.0: caimento, afastamentos, seções e fundação; sem obsGerador', () => {
     const saida = montarExportacao(
       {
         id: 'f3', codigo: '2026-022',
@@ -122,7 +135,7 @@ describe('contrato solicitação ↔ plugin Revit', () => {
       null, { variante: null, revisao: null },
     );
     expect(errosDe(saida)).toEqual([]);
-    expect(saida.versao).toBe('1.1');
+    expect(saida.versao).toBe('2.0');
     const galpao = saida.galpao as Record<string, Record<string, unknown>>;
     expect(galpao.telhado.caimentoUmaAgua).toBe('direita_para_esquerda');
     const obra = saida.obra as Record<string, Record<string, unknown>>;
@@ -132,6 +145,85 @@ describe('contrato solicitação ↔ plugin Revit', () => {
     expect(tecnico.secoesPilares.lateral).toEqual({ largura: 0.3, profundidade: 0.35 });
     expect(tecnico.fundacao.solo.tipo).toBe('argiloso');
     expect('obsGerador' in tecnico).toBe(false);
+  });
+
+  it('baldrame 20 m/1 oitão: k=4, vãos de 5 m, tocos identificados, topo abaixo do piso', () => {
+    const saida = montarExportacao(
+      {
+        id: 'f4', codigo: '2026-023',
+        dados: {
+          cliente: { nome: 'Baldrame' },
+          galpao: { largura: 20, comprimento: 35, peDireito: 6, telhado: { aguas: 2, inclinacaoPct: 15 } },
+          adicionais: { piso: true, baldrame: true },
+          piso: { tem: true, trafego: 'medio' },
+          baldrame: { onde: 'perimetro' },
+          lados: { esquerda: { alvenaria: 'blocos', platibanda: true, telha: { tipo: 'galvanizada' } } },
+          tecnico: {
+            apoioFrente: 'viga', pilaresIntermediarios: 1, inclinacaoPct: 20,
+            fechamentoLados: { esquerda: { alvenariaAltura: 3, telhaDe: 3, telhaAte: 6 } },
+          },
+        },
+      },
+      null, { variante: null, revisao: null },
+    );
+    expect(errosDe(saida)).toEqual([]);
+    const tecnico = saida.tecnico as Record<string, any>;
+    // Inclinação técnica manda; pedido original fica no telhado.
+    expect(tecnico.cobertura.inclinacaoPct).toBe(20);
+    expect((saida.galpao as Record<string, any>).telhado.inclinacaoPct).toBe(15);
+    expect(tecnico.frente.apoio).toBe('viga');
+    expect(tecnico.baldrame.naves[0]).toMatchObject({ k: 4, vao: 5, altura: 0.4 });
+    expect(tecnico.baldrame.naves[0].apoios.map((a: any) => a.tipo))
+      .toEqual(['canto', 'toco', 'oitao', 'toco', 'canto']);
+    expect(tecnico.baldrame.tocos.filter((t: any) => t.lado === 'frente'))
+      .toEqual([
+        { rotulo: 'T1', lado: 'frente', nave: 1, x: 5 },
+        { rotulo: 'T2', lado: 'frente', nave: 1, x: 15 },
+      ]);
+    // Rótulos únicos na obra: fundo continua T3, T4 (não reinicia).
+    expect(tecnico.baldrame.tocos.map((t: any) => t.rotulo)).toEqual(['T1', 'T2', 'T3', 'T4']);
+    expect(tecnico.baldrame.tocos.filter((t: any) => t.lado === 'fundo').map((t: any) => t.x)).toEqual([5, 15]);
+    // Topo = térreo − espessura do piso médio (12 cm), sem desnível.
+    // Fonte única: cotaTopo/desnivel só em tecnico.baldrame.
+    expect(tecnico.baldrame.cotaTopo).toBe(-0.12);
+    const adBaldrame = (saida.adicionais as Record<string, any>).baldrame;
+    expect('cotaTopo' in adBaldrame).toBe(false);
+    expect('desnivel' in adBaldrame).toBe(false);
+    expect(tecnico.baldrame.fundacaoToco).toBe('igual_oitao');
+    const lados = saida.lados as Record<string, any>;
+    expect(lados.esquerda.alvenaria).toEqual({ tipo: 'blocos', altura: 3 });
+    expect(lados.esquerda.telha).toEqual({ tipo: 'galvanizada', de: 3, ate: 6 });
+    expect('platibanda' in lados.frente).toBe(false);
+    expect(tecnico.platibanda).toBe(true);
+  });
+
+  it('geminado 20+18: naves, pilar compartilhado como apoio, duas calhas na divisa', () => {
+    const saida = montarExportacao(
+      {
+        id: 'f5', codigo: '2026-024',
+        dados: {
+          cliente: { nome: 'Geminado' },
+          galpao: { largura: 38, naves: { quantidade: 2, larguras: [20, 18] }, comprimento: 35, peDireito: 6 },
+          adicionais: { piso: true, baldrame: true },
+          piso: { tem: true, trafego: 'leve' },
+          baldrame: { onde: 'perimetro' },
+          tecnico: { apoioFrente: 'portico' },
+        },
+      },
+      null, { variante: null, revisao: null },
+    );
+    expect(errosDe(saida)).toEqual([]);
+    const galpao = saida.galpao as Record<string, any>;
+    expect(galpao.largura).toBe(38);
+    expect(galpao.naves).toEqual({ quantidade: 2, larguras: [20, 18] });
+    const tecnico = saida.tecnico as Record<string, any>;
+    // Apoio fora do enum 2.0 cai no padrão tesoura (sem portico).
+    expect(tecnico.frente.apoio).toBe('tesoura');
+    expect(tecnico.calhasDivisa).toEqual({ quantidadePorDivisa: 2, divisas: [20] });
+    expect(tecnico.baldrame.naves).toHaveLength(2);
+    const apoios = tecnico.baldrame.naves.flatMap((n: any) => n.apoios);
+    expect(apoios.filter((a: any) => a.tipo === 'geminado')).toEqual([{ x: 20, tipo: 'geminado' }, { x: 20, tipo: 'geminado' }]);
+    expect(tecnico.baldrame.cotaTopo).toBe(-0.1);
   });
 
   it('vãos derivados somam o comprimento em módulos de até 7,20 m', () => {

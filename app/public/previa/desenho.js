@@ -4,8 +4,10 @@
 //
 // Estilo de peças da prancha de montagem Renovar (referência
 // MTG-OROZIMBO-REV00): eixos nomeados, pilares/sapatas identificados,
-// vigas de contorno/baldrame, terças, cotas vermelhas e níveis com
-// fundação abaixo do térreo. É esquema de solicitação: peça ainda não
+// vigas de contorno/baldrame com tocos identificados (T#), terças,
+// cotas vermelhas e níveis com fundação abaixo do térreo. Galpão
+// geminado desenha n naves: eixos internos na planta, n tesouras/vigas
+// e duas calhas em cada divisa no corte. É esquema de solicitação: peça ainda não
 // dimensionada aparece sem seção inventada. Galpão pré-moldado: viga
 // maciça inclinada apoiada nos pilares — nunca treliça metálica.
 
@@ -23,21 +25,120 @@ const letraEixo = (k) => {
   return s;
 };
 
+
+/** Vão máximo (m) de pórtico, baldrame e terça — decisão de 16/12/2026. */
+export const VAO_MAXIMO = 7.2;
+/** Largura (m) da viga baldrame. */
+export const LARGURA_BALDRAME = 0.15;
+
+/** Altura do baldrame: H = vão/12, arredondada ao múltiplo de 10 cm. */
+export function alturaBaldrame(vao) {
+  if (!(vao > 0)) return 0;
+  return Math.max(0.1, Math.round((vao / 12) * 10) / 10);
+}
+
+/** Espessura do piso por tráfego; sem piso, referência de 10 cm. */
+export function espessuraPiso(trafego, temPiso = true) {
+  if (!temPiso) return 0.1;
+  return { leve: 0.1, medio: 0.12, pesado: 0.15 }[trafego] ?? 0.1;
+}
+
+/**
+ * Naves do galpão (geminado): `galpao.naves {quantidade, larguras[]}`.
+ * Ausente ou quantidade 1 = galpão único com a largura total. As
+ * larguras são editáveis e a soma é a largura total (conferida na ficha).
+ */
+export function normalizarNaves(galpao = {}) {
+  const larguraTotal = Number(galpao.largura) > 0 ? Number(galpao.largura) : 10;
+  const brutas = Array.isArray(galpao.naves?.larguras)
+    ? galpao.naves.larguras.map(Number).filter((v) => v > 0)
+    : [];
+  const qtdBruta = Math.round(Number(galpao.naves?.quantidade) || 0);
+  let larguras;
+  if (brutas.length > 1) larguras = brutas;
+  else if (qtdBruta > 1) larguras = Array.from({ length: qtdBruta }, () => larguraTotal / qtdBruta);
+  else larguras = [larguraTotal];
+  const eixos = [0];
+  for (const w of larguras) eixos.push(Math.round((eixos[eixos.length - 1] + w) * 1000) / 1000);
+  return { quantidade: larguras.length, larguras, eixos, soma: eixos[eixos.length - 1] };
+}
+
+/**
+ * Apoios do baldrame da frente/fundo de UMA nave (cap. 8.1): canto,
+ * pilar(es) de oitão e tocos, com espaçamento igual. k é o menor
+ * inteiro múltiplo de (n+1) com largura/k <= 7,20 m; os apoios ficam
+ * em largura*i/k. Toco só reduz o vão do baldrame — não é pilar de
+ * pórtico/oitão — e a fundação dele é igual à do oitão.
+ */
+export function apoiosBaldrameNave(larguraNave, pilaresOitao = 1) {
+  const n = Math.max(0, Math.round(Number(pilaresOitao) || 0));
+  let k = n + 1;
+  while (larguraNave / k > VAO_MAXIMO + 1e-9) k += n + 1;
+  const vao = larguraNave / k;
+  const passoOitao = k / (n + 1);
+  const apoios = [];
+  for (let i = 0; i <= k; i++) {
+    const tipo = i === 0 || i === k ? 'canto' : i % passoOitao === 0 ? 'oitao' : 'toco';
+    apoios.push({ x: Math.round(vao * i * 1000) / 1000, tipo });
+  }
+  return { k, vao, altura: alturaBaldrame(vao), largura: LARGURA_BALDRAME, apoios };
+}
+
+/**
+ * Baldrame frente/fundo de todas as naves: um baldrame por nave, o
+ * pilar geminado (divisa) é apoio compartilhado das duas naves e os
+ * tocos vêm identificados T1..Tn únicos na obra inteira (frente
+ * primeiro, depois fundo; dentro do lado, na ordem da largura).
+ */
+export function baldrameFrenteFundo(largurasNaves, pilaresOitao = 1) {
+  const naves = [];
+  let x0 = 0;
+  largurasNaves.forEach((w, idx) => {
+    const b = apoiosBaldrameNave(w, pilaresOitao);
+    naves.push({
+      nave: idx + 1, x0, larguraNave: w, k: b.k, vao: b.vao, altura: b.altura,
+      apoios: b.apoios.map((a) => ({
+        ...a,
+        xGlobal: Math.round((x0 + a.x) * 1000) / 1000,
+        tipo: a.tipo === 'canto' && largurasNaves.length > 1 && a.x + x0 > 0 && a.x + x0 < largurasNaves.reduce((s, v) => s + v, 0)
+          ? 'geminado' : a.tipo,
+      })),
+    });
+    x0 += w;
+  });
+  const tocos = [];
+  let t = 0; // rótulo único na obra: frente T1.., fundo continua a sequência
+  for (const lado of ['frente', 'fundo']) {
+    for (const nave of naves) {
+      for (const a of nave.apoios) {
+        if (a.tipo === 'toco') tocos.push({ rotulo: `T${++t}`, lado, nave: nave.nave, x: a.xGlobal });
+      }
+    }
+  }
+  return { naves, tocos };
+}
+
 /** Resumo geométrico a partir da ficha — o mesmo para prévia e PDF. */
 export function resumoDaFicha(S) {
   const g = S.galpao || {};
-  const largura = g.largura > 0 ? g.largura : 10;
+  const naves = normalizarNaves(g);
+  const largura = naves.soma;
   const comprimento = g.comprimento > 0 ? g.comprimento : 35;
   const altura = g.peDireito > 0 ? g.peDireito : 6;
   const umaAgua = g.telhado?.aguas === 1;
-  const inclinacao = g.telhado?.inclinacaoPct > 0 ? g.telhado.inclinacaoPct : 20;
-  const adicionais = S.adicionais || {};
   const tecnico = S.tecnico || {};
+  // Inclinação que vale é a técnica (engenheiro); a do telhado é o
+  // pedido original do cliente. Sem técnica, vale o pedido; sem os
+  // dois, o padrão de 20%.
+  const inclinacaoTecnica = Number(tecnico.inclinacaoPct ?? tecnico.cobertura?.inclinacaoPct);
+  const inclinacao = inclinacaoTecnica > 0 ? inclinacaoTecnica
+    : g.telhado?.inclinacaoPct > 0 ? g.telhado.inclinacaoPct : 20;
+  const adicionais = S.adicionais || {};
   const vaosTecnicos = Array.isArray(tecnico.vaosPorticos)
     ? tecnico.vaosPorticos.map(Number).filter((v) => v > 0)
     : [];
   const somaVaos = vaosTecnicos.reduce((s, v) => s + v, 0);
-  const nModulosPadrao = Math.max(1, Math.ceil(comprimento / 7.2));
+  const nModulosPadrao = Math.max(1, Math.ceil(comprimento / VAO_MAXIMO));
   const espacos = vaosTecnicos.length && Math.abs(somaVaos - comprimento) < 0.05
     ? vaosTecnicos
     : Array.from({ length: nModulosPadrao }, () => comprimento / nModulosPadrao);
@@ -45,13 +146,13 @@ export function resumoDaFicha(S) {
   const eixosX = [0];
   for (const v of espacos) eixosX.push(eixosX[eixosX.length - 1] + v);
   const mezaninoMarcado = adicionais.mezanino ?? (S.mezanino?.tipo && S.mezanino.tipo !== 'nao');
+  // Platibanda só nas laterais (esquerda/direita): frente/fundo são
+  // oitões e não têm platibanda (decisão caps. 8/9, contrato 2.0).
   const platibandaFaces = {
     esq: S.lados?.esquerda?.platibanda === true,
     dir: S.lados?.direita?.platibanda === true,
-    frente: S.lados?.frente?.platibanda === true,
-    fundo: S.lados?.fundo?.platibanda === true,
   };
-  const temPlatibanda = Object.values(platibandaFaces).some(Boolean);
+  const temPlatibanda = platibandaFaces.esq || platibandaFaces.dir;
   const ladoResumo = (nome) => {
     const l = S.lados?.[nome] || {};
     const portoes = Array.isArray(l.portoes) ? l.portoes : [];
@@ -66,26 +167,50 @@ export function resumoDaFicha(S) {
   const profundidadeFundacao = Number(tecnico.profundidadeBasePilar) > 0
     ? Number(tecnico.profundidadeBasePilar)
     : null;
+  const maiorNave = Math.max(...naves.larguras);
   const comprimentoInclinado = umaAgua
-    ? largura * Math.sqrt(1 + (inclinacao / 100) ** 2)
-    : (largura / 2) * Math.sqrt(1 + (inclinacao / 100) ** 2);
+    ? maiorNave * Math.sqrt(1 + (inclinacao / 100) ** 2)
+    : (maiorNave / 2) * Math.sqrt(1 + (inclinacao / 100) ** 2);
+  const pilaresOitaoBruto = Number(tecnico.pilaresIntermediarios ?? tecnico.oitao?.pilaresIntermediarios);
+  const pilOitao = Number.isFinite(pilaresOitaoBruto) && pilaresOitaoBruto >= 0
+    ? Math.round(pilaresOitaoBruto) : 1;
+  const apoioDe = (lado) => {
+    const v = tecnico[lado === 'frente' ? 'apoioFrente' : 'apoioFundo'] ?? tecnico[lado]?.apoio;
+    return v === 'viga' ? 'viga' : 'tesoura';
+  };
+  const temPiso = adicionais.piso === true || S.piso?.tem === true;
+  const espPiso = espessuraPiso(S.piso?.trafego, temPiso);
+  const desnivelBruto = Number(tecnico.baldrameDesnivel);
+  const baldrameDesnivel = Number.isFinite(desnivelBruto) ? desnivelBruto : null;
+  const baldrameMarcado = adicionais.baldrame === true;
+  const bf = baldrameFrenteFundo(naves.larguras, pilOitao);
+  // Altura do apoio da cobertura em cada eixo de nave (corte): duas
+  // águas = pé-direito em todos; uma água = cada nave sobe para o lado
+  // alto, e o eixo interno (geminado) fica com a maior das duas.
+  const ladoAlto = g.telhado?.caimentoUmaAgua === 'direita_para_esquerda' ? 'dir' : 'esq';
+  const alturasEixos = naves.eixos.map((_, j) => {
+    if (!umaAgua) return altura;
+    const alturas = [];
+    if (j > 0) alturas.push(ladoAlto === 'esq' ? altura : altura + naves.larguras[j - 1] * (inclinacao / 100));
+    if (j < naves.quantidade) alturas.push(ladoAlto === 'esq' ? altura + naves.larguras[j] * (inclinacao / 100) : altura);
+    return Math.max(...alturas);
+  });
   return {
-    nVaos: 1,
-    vao: largura,
+    nVaos: naves.quantidade,
+    vao: naves.larguras[0],
+    naves,
+    largurasNaves: naves.larguras,
+    eixosNaves: naves.eixos,
+    largura,
     comprimento,
     altura,
     inclinacao,
     umaAgua,
     // Esquerda/direita de quem olha da rua para o galpão. Caimento
-    // esquerda→direita = lado alto na esquerda; sem caimento informado,
-    // vale o padrão da v1.0 (esquerda→direita).
+    // esquerda→direita = lado alto na esquerda.
     caimentoUmaAgua: umaAgua ? (g.telhado?.caimentoUmaAgua || 'esquerda_para_direita') : null,
-    ladoAlto: g.telhado?.caimentoUmaAgua === 'direita_para_esquerda' ? 'dir' : 'esq',
-    alturasEixos: umaAgua
-      ? (g.telhado?.caimentoUmaAgua === 'direita_para_esquerda'
-        ? [altura, altura + largura * (inclinacao / 100)]
-        : [altura + largura * (inclinacao / 100), altura])
-      : [altura, altura],
+    ladoAlto,
+    alturasEixos,
     espacos,
     eixosX,
     espIguais: espacos.every((v) => Math.abs(v - espacos[0]) < 0.01),
@@ -93,7 +218,9 @@ export function resumoDaFicha(S) {
     nModulos,
     nPorticos: nModulos + 1,
     tercasAgua: Math.max(2, Math.ceil(comprimentoInclinado / 1.85)),
-    pilOitao: largura > 24 ? 3 : largura > 12 ? 2 : 1,
+    pilOitao,
+    apoioFrente: apoioDe('frente'),
+    apoioFundo: apoioDe('fundo'),
     beiral: Math.max(S.lados?.esquerda?.beiral || 0, S.lados?.direita?.beiral || 0),
     platibanda: temPlatibanda ? { altura: 0.8, faces: platibandaFaces, topo: altura + 0.8 } : null,
     mezanino: mezaninoMarcado
@@ -110,16 +237,23 @@ export function resumoDaFicha(S) {
         }
       : { cotas: [] },
     adicionais: {
-      piso: adicionais.piso === true,
-      baldrame: adicionais.baldrame === true,
+      piso: temPiso,
+      baldrame: baldrameMarcado,
       marquise: adicionais.marquise === true,
       anexo: adicionais.anexo === true,
       mezanino: !!mezaninoMarcado,
     },
     baldrame: {
-      marcado: adicionais.baldrame === true,
-      onde: S.baldrame?.onde || (adicionais.baldrame ? 'perimetro' : null),
-      nivel: S.baldrame?.nivel || null,
+      marcado: baldrameMarcado,
+      onde: S.baldrame?.onde || (baldrameMarcado ? 'perimetro' : null),
+      // Topo do baldrame = térreo − espessura do piso (+ desnível do
+      // bloco técnico, quando o engenheiro define).
+      espessuraPiso: espPiso,
+      desnivel: baldrameDesnivel,
+      cotaTopo: Math.round((-espPiso + (baldrameDesnivel ?? 0)) * 1000) / 1000,
+      largura: LARGURA_BALDRAME,
+      frenteFundo: bf.naves,
+      tocos: bf.tocos,
     },
     lados: {
       frente: ladoResumo('frente'),
@@ -168,15 +302,20 @@ function marcarNiveis(partes, Y, x0, xr, niveis) {
 /**
  * Corte do pórtico em estilo de peças: pilares nascendo da sapata com
  * cálice abaixo do térreo, viga pré-moldada maciça inclinada, terças,
- * baldrame quando marcado, eixos, cotas vermelhas e níveis.
+ * baldrame quando marcado, eixos, cotas vermelhas e níveis. Geminado:
+ * uma tesoura/viga por nave, pilar compartilhado uma vez e duas
+ * calhas em cada divisa interna.
  */
 export function svgPortico(r, c = {}) {
-  const larg = r.nVaos * r.vao;
+  const larguras = r.largurasNaves?.length ? r.largurasNaves : Array.from({ length: r.nVaos }, () => r.vao);
+  const eixosN = r.eixosNaves?.length === larguras.length + 1
+    ? r.eixosNaves : larguras.reduce((acc, w) => [...acc, acc[acc.length - 1] + w], [0]);
+  const larg = eixosN[eixosN.length - 1];
   const i = r.inclinacao / 100;
   const alturas = r.alturasEixos || Array.from({ length: r.nVaos + 1 }, () => r.altura);
   const profundidade = r.profundidadeDesenho > 0 ? r.profundidadeDesenho : 1.75;
   const alta = Math.max(
-    r.umaAgua ? Math.max(...alturas) : r.altura + (r.vao / 2) * i,
+    r.umaAgua ? Math.max(...alturas) : r.altura + (Math.max(...larguras) / 2) * i,
     r.platibanda ? r.platibanda.topo : 0,
   );
   const W = 820;
@@ -191,7 +330,12 @@ export function svgPortico(r, c = {}) {
   const Y = (y) => yTerreo - y * esc1;
   const partes = [];
   const pw = clamp(0.34 * esc1, 8, 13);
-  const hX = (x) => (r.umaAgua ? r.altura + (r.ladoAlto === 'dir' ? x : larg - x) * i : r.altura);
+  const hX = (x) => {
+    if (!r.umaAgua) return r.altura;
+    const v = Math.min(larguras.length - 1, Math.max(0, eixosN.findIndex((e, k) => k > 0 && x <= e) - 1));
+    const local = x - eixosN[v];
+    return r.altura + (r.ladoAlto === 'dir' ? local : larguras[v] - local) * i;
+  };
 
   partes.push(`<text x="28" y="30" class="d-txt d-titulo" font-size="15">CORTE DO PÓRTICO — ESQUEMA DE PEÇAS</text>`);
   partes.push(`<line x1="28" y1="38" x2="318" y2="38" class="d-cota"/>`);
@@ -201,7 +345,7 @@ export function svgPortico(r, c = {}) {
     partes.push(`<line x1="${x}" y1="${Y(0)}" x2="${x - 7}" y2="${Y(0) + 8}" class="d-terreno"/>`);
   }
   for (let k = 0; k <= r.nVaos; k++) {
-    const x = X(k * r.vao);
+    const x = X(eixosN[k]);
     partes.push(`<line x1="${x}" y1="58" x2="${x}" y2="${Y(-profundidade) + 18}" class="d-eixo"/>`);
     partes.push(`<text x="${x}" y="52" class="d-txt" text-anchor="middle" font-size="11">${!r.umaAgua && r.nVaos === 1 ? (k === 0 ? 1 : 3) : k + 1}</text>`);
   }
@@ -215,8 +359,8 @@ export function svgPortico(r, c = {}) {
   const hVm0 = Math.max(4, (c.hVigaMz > 0 ? c.hVigaMz : 0.4) * esc1);
   for (const cota of mz.cotas || []) {
     for (let v = 0; v < r.nVaos; v++) {
-      const xa = X(v * r.vao) + pw / 2;
-      const xb = X((v + 1) * r.vao) - pw / 2;
+      const xa = X(eixosN[v]) + pw / 2;
+      const xb = X(eixosN[v + 1]) - pw / 2;
       partes.push(`<rect x="${xa}" y="${Y(cota)}" width="${xb - xa}" height="${hL}" class="d-laje"/>`);
       partes.push(`<rect x="${xa}" y="${Y(cota) + hL}" width="${xb - xa}" height="${hVm0}" class="d-viga-mz"/>`);
     }
@@ -227,12 +371,15 @@ export function svgPortico(r, c = {}) {
   const baldrameTransversal = baldrame.marcado && ['perimetro', 'frente_fundo'].includes(baldrame.onde || 'perimetro');
   const baldrameLateral = baldrame.marcado && ['perimetro', 'laterais'].includes(baldrame.onde || 'perimetro');
   if (baldrameTransversal) {
-    const hB = clamp(0.4 * esc1, 7, 14);
+    // Um baldrame por nave; topo na cota térreo − espessura do piso
+    // (+ desnível técnico), altura H = vão/12 da nave.
+    const cotaTopo = baldrame.cotaTopo ?? -0.1;
     for (let v = 0; v < r.nVaos; v++) {
-      const xa = X(v * r.vao) + pw / 2;
-      const xb = X((v + 1) * r.vao) - pw / 2;
-      partes.push(`<rect x="${xa}" y="${Y(0) - hB}" width="${xb - xa}" height="${hB}" class="d-baldrame"/>`);
-      partes.push(`<text x="${(xa + xb) / 2}" y="${Y(0) - hB - 5}" class="d-txt" text-anchor="middle" font-size="10">V${v + 1} · BALDRAME</text>`);
+      const hB = clamp((baldrame.frenteFundo?.[v]?.altura ?? 0.4) * esc1, 7, 16);
+      const xa = X(eixosN[v]) + pw / 2;
+      const xb = X(eixosN[v + 1]) - pw / 2;
+      partes.push(`<rect x="${xa}" y="${Y(cotaTopo)}" width="${xb - xa}" height="${hB}" class="d-baldrame"/>`);
+      partes.push(`<text x="${(xa + xb) / 2}" y="${Y(cotaTopo) - 5}" class="d-txt" text-anchor="middle" font-size="10">V${v + 1} · BALDRAME H=${Math.round((baldrame.frenteFundo?.[v]?.altura ?? 0.4) * 100)}</text>`);
     }
   }
 
@@ -240,8 +387,8 @@ export function svgPortico(r, c = {}) {
   const tercaTick = (x, y) => `<rect x="${x - 2}" y="${y - 7}" width="4" height="7" class="d-terca-corte"/>`;
   if (r.umaAgua) {
     for (let v = 0; v < r.nVaos; v++) {
-      const xa = v * r.vao + pw / 2 / esc1;
-      const xb = (v + 1) * r.vao - pw / 2 / esc1;
+      const xa = eixosN[v] + pw / 2 / esc1;
+      const xb = eixosN[v + 1] - pw / 2 / esc1;
       partes.push(`<polygon points="${X(xa)},${Y(hX(xa)) - hv} ${X(xb)},${Y(hX(xb)) - hv} ${X(xb)},${Y(hX(xb))} ${X(xa)},${Y(hX(xa))}" class="d-tes"/>`);
       const xm = (xa + xb) / 2;
       partes.push(`<text x="${X(xm)}" y="${Y(hX(xm)) - hv / 2 + 4}" class="d-txt" text-anchor="middle" font-size="11">VT${v + 1}</text>`);
@@ -253,27 +400,35 @@ export function svgPortico(r, c = {}) {
     }
   } else {
     for (let v = 0; v < r.nVaos; v++) {
-      const x0 = v * r.vao;
-      const x1 = x0 + r.vao;
-      const xm = x0 + r.vao / 2;
+      const x0 = eixosN[v];
+      const x1 = eixosN[v + 1];
+      const wNave = larguras[v];
+      const xm = x0 + wNave / 2;
       const topo = Y(r.altura);
-      const pico = Y(r.altura + (r.vao / 2) * i);
+      const pico = Y(r.altura + (wNave / 2) * i);
       partes.push(`<polygon points="${X(x0)},${topo - hv} ${X(xm)},${pico - hv} ${X(xm)},${pico} ${X(x0)},${topo}" class="d-tes"/>`);
       partes.push(`<polygon points="${X(xm)},${pico - hv} ${X(x1)},${topo - hv} ${X(x1)},${topo} ${X(xm)},${pico}" class="d-tes"/>`);
-      partes.push(`<text x="${X(x0 + r.vao / 4)}" y="${Y(r.altura + (r.vao / 4) * i) - hv / 2 + 4}" class="d-txt" text-anchor="middle" font-size="11">VT${v * 2 + 1}</text>`);
-      partes.push(`<text x="${X(x0 + (3 * r.vao) / 4)}" y="${Y(r.altura + (r.vao / 4) * i) - hv / 2 + 4}" class="d-txt" text-anchor="middle" font-size="11">VT${v * 2 + 2}</text>`);
+      partes.push(`<text x="${X(x0 + wNave / 4)}" y="${Y(r.altura + (wNave / 4) * i) - hv / 2 + 4}" class="d-txt" text-anchor="middle" font-size="11">VT${v * 2 + 1}</text>`);
+      partes.push(`<text x="${X(x0 + (3 * wNave) / 4)}" y="${Y(r.altura + (wNave / 4) * i) - hv / 2 + 4}" class="d-txt" text-anchor="middle" font-size="11">VT${v * 2 + 2}</text>`);
       const nT = Math.max(2, r.tercasAgua || 4);
       for (let t = 0; t <= nT; t++) {
-        const xl = x0 + ((r.vao / 2) * t) / nT;
-        const xr = xm + ((r.vao / 2) * t) / nT;
+        const xl = x0 + ((wNave / 2) * t) / nT;
+        const xr = xm + ((wNave / 2) * t) / nT;
         partes.push(tercaTick(X(xl), Y(r.altura + (xl - x0) * i) - hv));
         partes.push(tercaTick(X(xr), Y(r.altura + (x1 - xr) * i) - hv));
       }
     }
   }
   for (const [k, lado] of [[0, 1], [r.nVaos, -1]]) {
-    const x = X(k * r.vao);
+    const x = X(eixosN[k]);
     partes.push(`<rect x="${lado > 0 ? x + pw / 2 : x - pw / 2 - 11}" y="${Y(alturas[k])}" width="11" height="9" class="d-cal"/>`);
+  }
+  // Divisa do geminado: duas calhas, uma de cada nave, sem platibanda.
+  for (let k = 1; k < r.nVaos; k++) {
+    const x = X(eixosN[k]);
+    partes.push(`<rect x="${x - pw / 2 - 12}" y="${Y(alturas[k])}" width="11" height="9" class="d-cal"/>`);
+    partes.push(`<rect x="${x + pw / 2 + 1}" y="${Y(alturas[k])}" width="11" height="9" class="d-cal"/>`);
+    partes.push(`<text x="${x}" y="${Y(alturas[k]) - 20}" class="d-txt d-lar" text-anchor="middle" font-size="9" style="paint-order:stroke;stroke:#FAFBFA;stroke-width:3px">2 calhas na divisa</text>`);
   }
 
   const plt = r.platibanda;
@@ -292,24 +447,24 @@ export function svgPortico(r, c = {}) {
     partes.push(`<circle cx="${x}" cy="${Y(h)}" r="4" class="d-pino"/>`);
     if (baldrameLateral) {
       const hB = clamp(0.4 * esc1, 7, 14);
-      partes.push(`<rect x="${x - pw / 2}" y="${Y(0) - hB}" width="${pw}" height="${hB}" class="d-sec-bald"/>`);
+      partes.push(`<rect x="${x - pw / 2}" y="${Y(baldrame.cotaTopo ?? -0.1)}" width="${pw}" height="${hB}" class="d-sec-bald"/>`);
     }
     partes.push(`<text x="${x}" y="${yBase + 20}" class="d-txt" text-anchor="middle" font-size="11">${esc(rotuloP)}</text>`);
     partes.push(`<text x="${x}" y="${yBase + 35}" class="d-txt d-lar" text-anchor="middle" font-size="9">${esc(rotuloS)}</text>`);
   };
   for (let k = 0; k <= r.nVaos; k++) {
-    const x = X(k * r.vao);
+    const x = X(eixosN[k]);
     const h = alturas[k];
     if (plt && ((k === 0 && plt.faces.esq) || (k === r.nVaos && plt.faces.dir))) {
       const pwp = pw * 0.8;
       partes.push(`<rect x="${x - pwp / 2}" y="${Y(h + plt.altura)}" width="${pwp}" height="${Y(h) - Y(h + plt.altura)}" class="d-plat"/>`);
       partes.push(`<text x="${k === 0 ? x - 8 : x + 8}" y="${Y(h + plt.altura) - 4}" class="d-txt d-lar" text-anchor="${k === 0 ? 'end' : 'start'}" font-size="10">platibanda +${f2(h + plt.altura)}</text>`);
     }
-    desenharPilarFundacao(x, h, `P${k + 1}`, `S${k + 1}`);
+    desenharPilarFundacao(x, h, k > 0 && k < r.nVaos ? `P${k + 1} geminado` : `P${k + 1}`, `S${k + 1}`);
   }
   if (r.pilInt) {
     for (const q of r.pilInt.alturasXs || r.pilInt.alturas.map((h, v) => ({ v, x: r.vao / 2, h }))) {
-      desenharPilarFundacao(X(q.v * r.vao + q.x), q.h, 'PI', 'S');
+      desenharPilarFundacao(X(eixosN[q.v] + q.x), q.h, 'PI', 'S');
     }
   }
   partes.push(`<line x1="${X(0) - 58}" y1="${Y(0)}" x2="${X(larg) + 58}" y2="${Y(0)}" class="d-terreno-linha"/>`);
@@ -323,7 +478,7 @@ export function svgPortico(r, c = {}) {
   if (r.umaAgua && Math.max(...alturas) > r.altura + 0.01) {
     niveis.push([Math.max(...alturas), 'LADO ALTO', `+${f2(Math.max(...alturas))} m`]);
   }
-  if (!r.umaAgua) niveis.push([r.altura + (r.vao / 2) * i, 'CUMEEIRA', `+${f2(r.altura + (r.vao / 2) * i)} m`]);
+  if (!r.umaAgua) niveis.push([r.altura + (Math.max(...larguras) / 2) * i, 'CUMEEIRA', `+${f2(r.altura + (Math.max(...larguras) / 2) * i)} m`]);
   marcarNiveis(partes, Y, X(0) - 44, X(larg) + 54, niveis);
 
   partes.push(cotaV(X(0) - 72, Y(r.altura), Y(0), `${f2(r.altura)} m`));
@@ -333,11 +488,18 @@ export function svgPortico(r, c = {}) {
     partes.push(cotaH(X(0), X(larg / 2), yCota - 24, f2(larg / 2), 9));
     partes.push(cotaH(X(larg / 2), X(larg), yCota - 24, f2(larg / 2), 9));
   }
-  partes.push(cotaH(X(0), X(larg), yCota, `${r.nVaos} × ${f2(r.vao)} m`));
-  const xInc = r.umaAgua ? larg / 2 : larg / 4;
+  if (r.nVaos > 1) {
+    for (let v = 0; v < r.nVaos; v++) {
+      partes.push(cotaH(X(eixosN[v]), X(eixosN[v + 1]), yCota - 24, `nave ${v + 1}: ${f2(larguras[v])}`, 9));
+    }
+  }
+  partes.push(cotaH(X(0), X(larg), yCota, r.nVaos > 1
+    ? `${r.nVaos} naves: ${larguras.map(f2).join(' + ')} = ${f2(larg)} m`
+    : `${r.nVaos} × ${f2(r.vao)} m`));
+  const xInc = r.umaAgua ? larguras[0] / 2 : larguras[0] / 4;
   const yInc = r.umaAgua ? hX(xInc) : r.altura + xInc * i;
   partes.push(`<text x="${X(xInc)}" y="${Y(yInc) - hv - 16}" class="d-txt d-txt-vermelho" text-anchor="middle" font-size="11">inclinação ${f2(r.inclinacao)} %</text>`);
-  partes.push(`<text x="${X(larg) + 54}" y="${Y(0) + 22}" class="d-txt d-lar" font-size="9">topo do cálice junto ao térreo</text>`);
+  partes.push(`<text x="${X(0) - 54}" y="${Y(0) + 22}" class="d-txt d-lar" text-anchor="end" font-size="9">topo do cálice junto ao térreo</text>`);
 
   return `<svg viewBox="0 0 ${W} ${Hs}" role="img" aria-label="Corte do pórtico em estilo de peças, fundação abaixo do térreo, viga pré-moldada maciça"><defs>${HACHURAS}<marker id="d-ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" class="d-ponta"/></marker></defs>${partes.join('')}</svg>`;
 }
@@ -356,7 +518,10 @@ const textoVaos = (r) => (r.espIguais === false
  */
 export function svgPlanta(r) {
   const W = 820;
-  const larg = r.nVaos * r.vao;
+  const larguras = r.largurasNaves?.length ? r.largurasNaves : Array.from({ length: r.nVaos }, () => r.vao);
+  const eixosN = r.eixosNaves?.length === larguras.length + 1
+    ? r.eixosNaves : larguras.reduce((acc, w) => [...acc, acc[acc.length - 1] + w], [0]);
+  const larg = eixosN[eixosN.length - 1];
   const comp = r.comprimento;
   const mx = 150;
   const mxd = 150;
@@ -388,9 +553,9 @@ export function svgPlanta(r) {
     }
   }
 
-  const linhasY = [0];
-  for (let j = 1; j <= r.pilOitao; j++) linhasY.push((j * larg) / (r.pilOitao + 1));
-  linhasY.push(larg);
+  // Eixos numerados = eixos das naves (1..n+1; internos são a divisa
+  // do geminado, com pilar compartilhado desenhado uma vez só).
+  const linhasY = eixosN;
   for (let k = 0; k < r.nPorticos; k++) {
     const x = X(xEixo(r, k));
     p.push(`<line x1="${x}" y1="${Y(0) - 28}" x2="${x}" y2="${Y(larg) + 28}" class="d-eixo"/>`);
@@ -405,34 +570,55 @@ export function svgPlanta(r) {
 
   const nTercas = Math.max(2, r.tercasAgua || 4);
   const posTercas = [];
-  if (r.umaAgua) {
-    for (let t = 0; t <= nTercas; t++) posTercas.push((larg * t) / nTercas);
-  } else {
-    for (let t = 0; t <= nTercas; t++) posTercas.push(((larg / 2) * t) / nTercas);
-    for (let t = 1; t <= nTercas; t++) posTercas.push(larg / 2 + ((larg / 2) * t) / nTercas);
-  }
+  larguras.forEach((w, v) => {
+    if (r.umaAgua) {
+      for (let t = 0; t <= nTercas; t++) posTercas.push(eixosN[v] + (w * t) / nTercas);
+    } else {
+      for (let t = 0; t <= nTercas; t++) posTercas.push(eixosN[v] + ((w / 2) * t) / nTercas);
+      for (let t = 1; t <= nTercas; t++) posTercas.push(eixosN[v] + w / 2 + ((w / 2) * t) / nTercas);
+    }
+  });
   posTercas.forEach((y, idx) => {
     p.push(`<line x1="${X(0)}" y1="${Y(y)}" x2="${X(comp)}" y2="${Y(y)}" class="d-terca"/>`);
     if (idx > 0 && idx < posTercas.length - 1 && (posTercas.length <= 13 || idx % 2 === 0)) {
-      p.push(`<text x="${X(xEixo(r, Math.min(1, r.nModulos))) + 10}" y="${Y(y) - 3}" class="d-txt d-lar" font-size="8">T${idx}</text>`);
+      p.push(`<text x="${X(xEixo(r, Math.min(1, r.nModulos))) + 10}" y="${Y(y) - 3}" class="d-txt d-lar" font-size="8">TE${idx}</text>`);
     }
   });
   for (let k = 0; k < r.nPorticos; k++) {
     const x = X(xEixo(r, k));
-    p.push(`<rect x="${x - 3}" y="${Y(0)}" width="6" height="${larg * e}" class="d-vt-planta"/>`);
+    // Uma tesoura/viga por nave em cada pórtico.
+    larguras.forEach((w, v) => {
+      p.push(`<rect x="${x - 3}" y="${Y(eixosN[v])}" width="6" height="${w * e}" class="d-vt-planta"/>`);
+    });
     if (r.nPorticos <= 12 || k % 2 === 0) {
       p.push(`<text x="${x + 6}" y="${Y(0) + 30}" class="d-txt d-lar" font-size="8">VT${k + 1}</text>`);
     }
   }
 
+  // Apoios frente/fundo (canto/geminado/oitão/toco) na largura total:
+  // são os nós dos segmentos de baldrame/contorno dos oitões.
+  const apoiosFF = (baldrame.frenteFundo || []).flatMap((nave) => nave.apoios)
+    .filter((a, idx, arr) => arr.findIndex((b) => Math.abs(b.xGlobal - a.xGlobal) < 1e-6) === idx)
+    .sort((a, b) => a.xGlobal - b.xGlobal);
+  const baldrameTransversal = baldrame.marcado && ['perimetro', 'frente_fundo'].includes(baldrame.onde || 'perimetro');
+  const nosFF = apoiosFF.length
+    ? apoiosFF.filter((a) => baldrameTransversal || a.tipo !== 'toco').map((a) => a.xGlobal)
+    : [0, larg];
   const segmentos = [];
   for (let k = 0; k < r.nModulos; k++) segmentos.push({ x1: xEixo(r, k), y1: 0, x2: xEixo(r, k + 1), y2: 0, lado: 'esquerda' });
-  for (let j = 0; j < linhasY.length - 1; j++) segmentos.push({ x1: comp, y1: linhasY[j], x2: comp, y2: linhasY[j + 1], lado: 'fundo' });
+  for (let j = 0; j < nosFF.length - 1; j++) segmentos.push({ x1: comp, y1: nosFF[j], x2: comp, y2: nosFF[j + 1], lado: 'fundo' });
   for (let k = r.nModulos - 1; k >= 0; k--) segmentos.push({ x1: xEixo(r, k + 1), y1: larg, x2: xEixo(r, k), y2: larg, lado: 'direita' });
-  for (let j = linhasY.length - 2; j >= 0; j--) segmentos.push({ x1: 0, y1: linhasY[j + 1], x2: 0, y2: linhasY[j], lado: 'frente' });
+  for (let j = nosFF.length - 2; j >= 0; j--) segmentos.push({ x1: 0, y1: nosFF[j + 1], x2: 0, y2: nosFF[j], lado: 'frente' });
+  // Baldrame longitudinal na divisa do geminado, entre pilares
+  // compartilhados (laterais externas e divisa não levam toco).
+  for (let j = 1; j < eixosN.length - 1; j++) {
+    for (let k = 0; k < r.nModulos; k++) {
+      segmentos.push({ x1: xEixo(r, k), y1: eixosN[j], x2: xEixo(r, k + 1), y2: eixosN[j], lado: 'divisa-interna' });
+    }
+  }
   const baldrameNoLado = (lado) => baldrame.marcado && (
     (baldrame.onde || 'perimetro') === 'perimetro' ||
-    ((baldrame.onde === 'laterais') && ['esquerda', 'direita'].includes(lado)) ||
+    ((baldrame.onde === 'laterais') && ['esquerda', 'direita', 'divisa-interna'].includes(lado)) ||
     ((baldrame.onde === 'frente_fundo') && ['frente', 'fundo'].includes(lado))
   );
   let nV = 0;
@@ -444,7 +630,7 @@ export function svgPlanta(r) {
       const xm = X((s.x1 + s.x2) / 2);
       const ym = Y((s.y1 + s.y2) / 2);
       const dx = s.lado === 'frente' ? 34 : s.lado === 'fundo' ? -34 : 0;
-      const dy = s.lado === 'esquerda' ? 16 : s.lado === 'direita' ? -8 : 3;
+      const dy = s.lado === 'esquerda' || s.lado === 'divisa-interna' ? 16 : s.lado === 'direita' ? -8 : 3;
       if (segmentos.length <= 28) p.push(`<text x="${xm + dx}" y="${ym + dy}" class="d-txt" text-anchor="middle" font-size="8">V${nV}</text>`);
     }
   }
@@ -478,14 +664,28 @@ export function svgPlanta(r) {
     }
   }
 
+  // Duas calhas em cada divisa do geminado (uma por nave), sem platibanda.
+  for (let j = 1; j < eixosN.length - 1; j++) {
+    for (const off of [-6, 6]) {
+      p.push(`<line x1="${X(0)}" y1="${Y(eixosN[j]) + off}" x2="${X(comp)}" y2="${Y(eixosN[j]) + off}" class="d-calha"/>`);
+    }
+    p.push(`<text x="${X(comp / 2)}" y="${Y(eixosN[j]) - 12}" class="d-txt d-lar" text-anchor="middle" font-size="9" style="paint-order:stroke;stroke:#FAFBFA;stroke-width:3px">2 calhas na divisa</text>`);
+  }
+
   const pilares = [];
-  for (let k = 0; k < r.nPorticos; k++) pilares.push({ x: xEixo(r, k), y: 0, lado: 'esquerda' });
-  for (let j = 1; j < linhasY.length - 1; j++) pilares.push({ x: comp, y: linhasY[j], lado: 'fundo' });
-  for (let k = r.nPorticos - 1; k >= 0; k--) pilares.push({ x: xEixo(r, k), y: larg, lado: 'direita' });
-  for (let j = linhasY.length - 2; j >= 1; j--) pilares.push({ x: 0, y: linhasY[j], lado: 'frente' });
+  for (let j = 0; j < eixosN.length; j++) {
+    const lado = j === 0 ? 'esquerda' : j === eixosN.length - 1 ? 'direita' : 'geminado';
+    const ordem = lado === 'direita'
+      ? Array.from({ length: r.nPorticos }, (_, k) => r.nPorticos - 1 - k)
+      : Array.from({ length: r.nPorticos }, (_, k) => k);
+    for (const k of ordem) pilares.push({ x: xEixo(r, k), y: eixosN[j], lado });
+  }
+  const oitaosFF = apoiosFF.filter((a) => a.tipo === 'oitao');
+  for (const a of [...oitaosFF].reverse()) pilares.push({ x: comp, y: a.xGlobal, lado: 'fundo' });
+  for (const a of oitaosFF) pilares.push({ x: 0, y: a.xGlobal, lado: 'frente' });
   const espacamentoMin = Math.min(
     ...r.espacos.map((v) => v * e),
-    ...linhasY.slice(1).map((y, j) => (y - linhasY[j]) * e),
+    ...larguras.map((w) => w * e),
   );
   const tamSapata = clamp(espacamentoMin * 0.46, 17, 32);
   pilares.forEach((pil, idx) => {
@@ -500,11 +700,11 @@ export function svgPlanta(r) {
     p.push(`<line x1="${x + s / 2}" y1="${y + s / 2}" x2="${x + inner / 2}" y2="${y + inner / 2}" class="d-sapata-linha"/>`);
     p.push(`<rect x="${x - inner / 2}" y="${y - inner / 2}" width="${inner}" height="${inner}" class="d-cal"/>`);
     p.push(`<rect x="${x - 4}" y="${y - 4}" width="8" height="8" class="d-pil"/>`);
-    const rotulo = `P${idx + 1} · S${idx + 1}`;
+    const rotulo = `P${idx + 1} · S${idx + 1}${pil.lado === 'geminado' && pil.x === 0 ? ' geminado' : ''}`;
     let lx = x;
     let ly = y;
     let anchor = 'middle';
-    if (pil.lado === 'esquerda') ly = y - s / 2 - 10;
+    if (pil.lado === 'esquerda' || pil.lado === 'geminado') ly = y - s / 2 - 10;
     if (pil.lado === 'direita') ly = y + s / 2 + 18;
     if (pil.lado === 'frente') { lx = x + s / 2 + 6; ly = y + 3; anchor = 'start'; }
     if (pil.lado === 'fundo') { lx = x - s / 2 - 6; ly = y + 3; anchor = 'end'; }
@@ -514,6 +714,20 @@ export function svgPlanta(r) {
     if (pil.x === 0 && pil.y === larg) { lx = x - 8; ly = y + s / 2 + 14; anchor = 'end'; }
     p.push(`<text x="${lx}" y="${ly}" class="d-txt" text-anchor="${anchor}" font-size="8.5">${rotulo}</text>`);
   });
+
+  // Tocos do baldrame frente/fundo, identificados (T1, T2...): só
+  // reduzem o vão do baldrame, com fundação igual à do oitão.
+  if (baldrameTransversal) {
+    for (const toco of baldrame.tocos || []) {
+      const x = X(toco.lado === 'frente' ? 0 : comp);
+      const y = Y(toco.x);
+      const sT = clamp(tamSapata * 0.72, 13, 24);
+      p.push(`<rect x="${x - sT / 2}" y="${y - sT / 2}" width="${sT}" height="${sT}" class="d-sapata-planta"/>`);
+      p.push(`<rect x="${x - 3.5}" y="${y - 3.5}" width="7" height="7" class="d-pil"/>`);
+      const lx = toco.lado === 'frente' ? x + sT / 2 + 5 : x - sT / 2 - 5;
+      p.push(`<text x="${lx}" y="${y + 3}" class="d-txt" text-anchor="${toco.lado === 'frente' ? 'start' : 'end'}" font-size="9">${toco.rotulo} toco</text>`);
+    }
+  }
 
   p.push(`<text x="${X(comp / 2)}" y="${Y(0) - 62}" class="d-txt" text-anchor="middle" font-size="10">ESQUERDA</text>`);
   p.push(`<text x="${X(comp / 2)}" y="${Y(larg) + 62}" class="d-txt" text-anchor="middle" font-size="10">DIREITA</text>`);
@@ -534,6 +748,6 @@ export function svgPlanta(r) {
     p.push(cotaV(xC1, Y(linhasY[j]), Y(linhasY[j + 1]), f2(linhasY[j + 1] - linhasY[j]), 9));
   }
   p.push(cotaV(xC2, Y(0), Y(larg), `${f2(larg)} m`, 9));
-  p.push(`<text x="${X(comp / 2)}" y="${Hs - 8}" class="d-txt" text-anchor="middle" font-size="10">${textoVaos(r)} = ${f2(comp)} m · ${r.nPorticos} pórticos · cotas eixo a eixo (m)</text>`);
+  p.push(`<text x="${X(comp / 2)}" y="${Hs - 8}" class="d-txt" text-anchor="middle" font-size="8.5">${textoVaos(r)} = ${f2(comp)} m · ${r.nPorticos} pórticos${r.nVaos > 1 ? ` · ${r.nVaos} naves (${larguras.map(f2).join(' + ')})` : ''}${baldrameTransversal && (baldrame.tocos || []).length ? ' · T = toco do baldrame' : ''} · cotas (m)</text>`);
   return `<svg viewBox="0 0 ${W} ${Hs}" role="img" aria-label="Planta de locação e cobertura em estilo de peças, com eixos, pilares, sapatas, vigas, terças e cotas vermelhas">${p.join('')}</svg>`;
 }

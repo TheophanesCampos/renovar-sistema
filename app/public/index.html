@@ -291,6 +291,25 @@ body.view-mobile footer.nav{bottom:calc(64px + env(safe-area-inset-bottom))}
 .devbar-warn{color:#8a6d1c;font-weight:600}
 @media (max-width:520px){.devbar select{max-width:100%;flex:1 1 180px}}
 
+/* Orçamento em passos (motor interno) */
+.passo{border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px;background:#fbfcfd}
+.passo-h{display:flex;align-items:center;gap:10px;margin:0 0 6px}
+.passo-num{flex:0 0 auto;width:28px;height:28px;border-radius:99px;background:var(--grafite);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.passo-num.ok{background:#1c7c43}
+.passo-h h3{margin:0;font-size:16px}
+.passo .st{margin-left:auto;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.grid2{display:grid;gap:10px}
+@media(min-width:640px){.grid2{grid-template-columns:1fr 1fr}}
+.check-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-weight:600}
+.check-row input{width:22px;height:22px;flex:0 0 auto;margin-top:2px}
+details.motor-extra{border:1px dashed #cfd6de;border-radius:12px;padding:10px 12px;margin:10px 0;background:#fff}
+details.motor-extra summary{font-weight:700;cursor:pointer;padding:4px 0}
+.btn.xs{min-height:40px;font-size:14px;padding:0 12px}
+input[type=file]{width:100%;padding:10px;border:1.5px dashed #cfd6de;border-radius:12px;background:#fff;font-size:15px}
+.preco-tab{width:100%;border-collapse:collapse;font-size:14px}
+.preco-tab th{text-align:left;color:var(--muted);font-size:12px;padding:4px}
+.preco-tab td{padding:4px;vertical-align:middle}
+.preco-tab input{min-height:44px;padding:6px 8px;text-align:right}
 /* E1: página da obra */
 .abas-obra{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;margin:0 -16px;padding-left:16px;padding-right:16px}
 .abas-obra button{flex:0 0 auto;border:1.5px solid #cfd6de;background:#fff;border-radius:99px;padding:9px 14px;font:600 14px var(--f-body);color:var(--muted);cursor:pointer}
@@ -424,18 +443,21 @@ function plabel(p){const m=/^lados\.(\w+)\.(\w+)$/.exec(p);return m?LN[m[1]]+': 
 /* ===== Estado ===== */
 const lado0=()=>({divisa:null,alvenaria:null,telha:null,portoes:[],beiral:0,marquise:0,platibanda:null,calha:null});
 const def=()=>({v:2,step:0,sel:'frente',enviada:false,ui:{cidadeOutra:false,mapaAberto:false},ns:{},
- cliente:{nome:'',telefone:''},
- obra:{cidade:'',localizacao:'',lat:null,lng:null,endereco:'',terrenoLargura:null,terrenoComprimento:null,afastamentos:{frente:null,fundo:null,esquerda:null,direita:null},prazoDesejadoDias:null,prazoDesejadoData:''},
+ cliente:{nome:'',telefone:'',email:'',tipoPessoa:null,documento:''},
+ obra:{cidade:'',uf:'BA',ruaBairro:'',quadraLote:'',referencia:'',localizacao:'',lat:null,lng:null,endereco:'',terrenoLargura:null,terrenoComprimento:null,afastamentos:{frente:null,fundo:null,esquerda:null,direita:null},prazoDesejadoDias:null,prazoDesejadoData:''},
  adicionais:{piso:false,baldrame:false,marquise:false,anexo:false,mezanino:false},
- baldrame:{onde:null,nivel:null},
+ baldrame:{onde:null},
  marquiseDetalhe:{projecao:null,alturaLivre:null},
  anexo:{uso:'',largura:null,comprimento:null,peDireito:null,lado:null},
- galpao:{uso:null,usoOutro:'',largura:null,comprimento:null,peDireito:null,pavimentos:null,vaoLivreDesejado:null,
+ galpao:{uso:null,usoOutro:'',largura:null,naves:{quantidade:1,larguras:[]},comprimento:null,peDireito:null,pavimentos:null,vaoLivreDesejado:null,
    telhado:{aguas:null,caimentoUmaAgua:null,cobertura:null,telha:null}},
  mezanino:{tipo:null,de:null,ate:null},escada:null,esperaLaje:null,piso:{tem:null,trafego:null},
  lados:{frente:lado0(),fundo:lado0(),esquerda:lado0(),direita:lado0()},
  captacaoAgua:null,anexos:[],observacoes:'',ladoALadoPulado:false,
- tecnico:{vaosPorticosTexto:'',profundidadeBasePilar:null,
+ tecnico:{vaosPorticosTexto:'',profundidadeBasePilar:null,apoioFrente:'tesoura',apoioFundo:'tesoura',
+  pilaresIntermediarios:1,inclinacaoPct:20,baldrameDesnivel:null,
+  fechamentoLados:{frente:{alvenariaAltura:null,telhaDe:null,telhaAte:null},fundo:{alvenariaAltura:null,telhaDe:null,telhaAte:null},
+    esquerda:{alvenariaAltura:null,telhaDe:null,telhaAte:null},direita:{alvenariaAltura:null,telhaDe:null,telhaAte:null}},
   secoesPilares:{lateral:{largura:null,profundidade:null},oitao:{largura:null,profundidade:null},intermediario:{largura:null,profundidade:null}},
   fundacao:{tipo:null,soloTipo:null,soloDescricao:'',resistenciaAdmissivelKpa:null,nivelAguaProfundidade:null,sapataLargura:null,sapataComprimento:null,sapataAltura:null,caliceAltura:null}}});
 /* Fichas antigas (sem adicionais/mapa) abrem com os padrões e os adicionais
@@ -452,6 +474,26 @@ function normalizar(dados){
     s.adicionais.marquise=LADOS.some(l=>(s.lados[l].marquise||0)>0);
   }
   if(s.step>=STEPS.length)s.step=STEPS.length-1;
+  // Forma atual da ficha (contrato 2.0): platibanda só nas laterais,
+  // baldrame sem nível na solicitação, alvenaria simples (tipo) com
+  // altura/faixa no bloco técnico, tráfego do piso leve/medio/pesado.
+  ['frente','fundo'].forEach(l=>{delete s.lados[l].platibanda;delete s.ns[`lados.${l}.platibanda`]});
+  if(s.baldrame)delete s.baldrame.nivel;
+  if(!['leve','medio','pesado'].includes(s.piso.trafego))s.piso.trafego=null;
+  LADOS.forEach(l=>{const d=s.lados[l];
+    if(d.alvenaria&&typeof d.alvenaria==='object')d.alvenaria=d.alvenaria.tipo==='nao'?null:d.alvenaria.tipo;
+    if(d.telha&&(d.telha.de!=null||d.telha.ate!=null)){
+      const f=s.tecnico.fechamentoLados[l];
+      if(f.telhaDe==null)f.telhaDe=d.telha.de??null;
+      if(f.telhaAte==null)f.telhaAte=d.telha.ate??null;
+      d.telha={tipo:d.telha.tipo||null}}});
+  const qtdNaves=Math.max(1,Math.round(s.galpao.naves?.quantidade)||1);
+  s.galpao.naves.quantidade=qtdNaves;
+  if(!Array.isArray(s.galpao.naves.larguras)||s.galpao.naves.larguras.length!==qtdNaves)
+    s.galpao.naves.larguras=qtdNaves>1&&s.galpao.largura>0
+      ? Array.from({length:qtdNaves},()=>Math.round(s.galpao.largura/qtdNaves*100)/100) : [];
+  if(qtdNaves>1&&s.galpao.naves.larguras.every(v=>v>0))
+    s.galpao.largura=Math.round(s.galpao.naves.larguras.reduce((a,v)=>a+v,0)*100)/100;
   const tec=d.tecnico||{};
   if(Array.isArray(tec.vaosPorticos)&&tec.vaosPorticos.length)s.tecnico.vaosPorticosTexto=tec.vaosPorticos.map(v=>String(v).replace('.',',')).join('; ');
   if(tec.fundacao&&typeof tec.fundacao==='object'){
@@ -497,7 +539,7 @@ function fChoice(p,label,opts,o={}){
 function reqs(step){
   const r=[],add=(p,l,k,nsok=true)=>r.push({p,l,k,nsok}),g=S.galpao;
   // Telefone do cliente é opcional: não trava criação nem envio.
-  if(step===0){add('cliente.nome','Nome','t',false);add('obra.cidade','Cidade','t',false)}
+  if(step===0){add('cliente.nome','Nome','t',false);add('cliente.tipoPessoa','Pessoa física ou jurídica','c',false);add('obra.cidade','Cidade','t',false)}
   if(step===1){add('galpao.uso','Uso','c',false);add('galpao.largura','Largura','n');add('galpao.comprimento','Comprimento','n');
     add('galpao.peDireito','Pé-direito','n');add('galpao.pavimentos','Pavimentos','c');add('galpao.telhado.aguas','Águas do telhado','c');
     add('galpao.telhado.cobertura','Cobertura','c');if(g.telhado.cobertura===true)add('galpao.telhado.telha','Telha','c')}
@@ -509,7 +551,7 @@ function reqs(step){
     if(S.adicionais.mezanino){add('mezanino.tipo','Mezanino','c');
       if(S.mezanino.tipo==='parcial'){add('mezanino.de','Mezanino: início','z');add('mezanino.ate','Mezanino: fim','n')}
       add('escada','Escada','c');add('esperaLaje','Espera de laje','c')}}
-  if(step===4)LADOS.forEach(l=>['divisa','alvenaria','platibanda','calha'].forEach(f=>add(`lados.${l}.${f}`,`${LN[l]}: ${LF[f]}`,'c')));
+  if(step===4)LADOS.forEach(l=>['divisa','alvenaria','calha',...(l==='esquerda'||l==='direita'?['platibanda']:[])].forEach(f=>add(`lados.${l}.${f}`,`${LN[l]}: ${LF[f]}`,'c')));
   if(step===5)add('captacaoAgua','Captação de água','c');
   return r}
 function okReq(x){
@@ -545,13 +587,21 @@ function s0(){
   const outra=S.ui.cidadeOutra, inList=CIDADES.includes(S.obra.cidade);
   const selVal=outra?'__outra':(inList?S.obra.cidade:'');
   return `<div class="card">
-  ${fText('cliente.nome','Nome do cliente',{req:true,ac:'name',ph:'Ex.: João da Silva'})}
+  ${fText('cliente.nome','Nome do cliente ou razão social',{req:true,ac:'name',ph:'Ex.: João da Silva'})}
+  ${fChoice('cliente.tipoPessoa','O cliente é pessoa física ou jurídica?',[{v:'fisica',l:'Pessoa física'},{v:'juridica',l:'Pessoa jurídica'}],{req:true,hint:'Dá para trocar depois, até o contrato. Orçamento pode nascer no nome físico e o contrato sair na jurídica.'})}
+  ${fText('cliente.documento',S.cliente.tipoPessoa==='juridica'?'CNPJ (opcional)':'CPF (opcional)',{inputmode:'numeric',ph:S.cliente.tipoPessoa==='juridica'?'00.000.000/0000-00':'000.000.000-00',hint:'Só aparece na planilha se informado. Obrigatório só no contrato.'})}
+  ${fText('cliente.email','E-mail (opcional)',{type:'email',inputmode:'email',ac:'email',ph:'cliente@exemplo.com'})}
   ${fText('cliente.telefone','Telefone com DDD (opcional)',{type:'tel',inputmode:'tel',ac:'tel',ph:'(73) 90000-0000',hint:'Sem telefone a solicitação é criada e enviada do mesmo jeito.'})}
   <div class="f">${contatoHTML()}</div>
   <div class="f${isErr('obra.cidade')?' err':''}"><div class="fl"><label for="cidade">Cidade da obra<b class="rq">*</b></label></div>
     <select id="cidade" data-cidade><option value="">Escolha…</option>${CIDADES.map(c=>`<option${selVal===c?' selected':''}>${c}</option>`).join('')}<option value="__outra"${outra?' selected':''}>Outra cidade…</option></select>
     ${outra?`<input id="cidade_outra" type="text" style="margin-top:8px" data-text="obra.cidade" value="${esc(S.obra.cidade)}" placeholder="Nome da cidade" aria-label="Nome da outra cidade">`:''}
-    ${errMsg('obra.cidade',{})}</div></div>
+    ${errMsg('obra.cidade',{})}</div>
+  ${fText('obra.uf','UF',{ph:'BA',hint:'Estado da obra.'})}
+  ${fText('obra.ruaBairro','Rua e bairro da obra (opcional)',{ph:'Ex.: Av. Principal, Centro'})}
+  ${fText('obra.quadraLote','Quadra e lote (opcional)',{ph:'Ex.: Quadra 12, lote 5'})}
+  ${fText('obra.referencia','Referência do local (opcional)',{ph:'Fazenda, estrada, km…',hint:'Campo em branco não aparece na planilha.'})}
+  </div>
   <div class="card"><h2>Tamanho do terreno</h2>
   ${fNum('obra.terrenoLargura','Largura do terreno',{unit:'m',ns:true,ph:'30',hint:'Frente do terreno, se souber.'})}
   ${fNum('obra.terrenoComprimento','Comprimento do terreno',{unit:'m',ns:true,ph:'60',hint:'Da frente até o fundo. Área: '+(S.obra.terrenoLargura>0&&S.obra.terrenoComprimento>0?fmt(Math.round(S.obra.terrenoLargura*S.obra.terrenoComprimento))+' m²':'largura x comprimento')+'.'})}
@@ -658,7 +708,10 @@ function s1(){
   ${fChoice('galpao.uso','Para que será usado?',USOS.map(u=>({v:u[0],l:u[1]})),{req:true})}
   ${g.uso==='outro'?fText('galpao.usoOutro','Qual uso?',{ph:'Descreva em poucas palavras'}):''}</div>
   <div class="card">
-  ${fNum('galpao.largura','Largura',{unit:'m',req:true,ns:true,ph:'10',hint:'Medida da frente, de um lado ao outro.'})}
+  ${fChoice('galpao.naves.quantidade','Quantas naves? (galpões geminados)',[{v:1,l:'1 nave (galpão único)'},{v:2,l:'2 naves'},{v:3,l:'3 naves'},{v:4,l:'4 naves'}],{hint:'Geminado é uma obra só, com pilar compartilhado entre as naves e duas calhas na divisa.'})}
+  ${g.naves.quantidade>1?g.naves.larguras.map((w,i)=>fNum('galpao.naves.larguras.'+i,'Largura da nave '+(i+1),{unit:'m',req:true,ph:'20',hint:i===0?'Larguras editáveis, da esquerda para a direita olhando da rua. A largura total é a soma.':''})).join('')+
+    `<p class="hint">Soma das naves: <b>${fmt(Math.round(g.naves.larguras.reduce((a,v)=>a+(v||0),0)*100)/100)} m</b> (largura total da frente). Cada nave até 23 m.</p>`:''}
+  ${fNum('galpao.largura',g.naves.quantidade>1?'Largura total (soma das naves)':'Largura',{unit:'m',req:true,ns:g.naves.quantidade===1,ph:'10',hint:'Medida da frente, de um lado ao outro.'})}
   ${fNum('galpao.comprimento','Comprimento',{unit:'m',req:true,ns:true,ph:'35',hint:'Da frente até o fundo.'})}
   ${fNum('galpao.peDireito','Pé-direito',{unit:'m',req:true,ns:true,ph:'6',hint:'Do piso acabado até o início do console (apoio da viga) na lateral. Não é até a cumeeira.'})}
   ${fChoice('galpao.pavimentos','Pavimentos',[{v:1,l:'1'},{v:2,l:'2'},{v:3,l:'3 ou mais'}],{req:true,ns:true})}
@@ -676,10 +729,9 @@ function s2(){
     <p class="lead">O galpão vai sem piso, baldrames, marquise, anexo e mezanino. Se mudar de ideia, volte aos Adicionais e marque.</p></div>`;
   let html='';
   if(a.piso)html+=`<div class="card"><h2>Piso</h2>
-    ${fChoice('piso.trafego','Tráfego mais pesado no piso',[{v:'pedestres',l:'Pedestres'},{v:'carros',l:'Carros'},{v:'empilhadeira',l:'Empilhadeira'},{v:'caminhoes',l:'Caminhões'}],{req:true,ns:true,hint:'Escolha o mais pesado que vai passar.'})}</div>`;
+    ${fChoice('piso.trafego','Tráfego mais pesado no piso',[{v:'leve',l:'Leve (pedestres/carros)'},{v:'medio',l:'Médio (empilhadeira)'},{v:'pesado',l:'Pesado (caminhões)'}],{req:true,ns:true,hint:'Escolha o mais pesado que vai passar. Define a espessura do piso (10/12/15 cm) e o topo do baldrame.'})}</div>`;
   if(a.baldrame)html+=`<div class="card"><h2>Vigas baldrames</h2>
-    ${fChoice('baldrame.onde','Onde vão as vigas baldrames?',[{v:'perimetro',l:'Perímetro todo'},{v:'laterais',l:'Só laterais'},{v:'frente_fundo',l:'Frente e fundo'}],{req:true,ns:true})}
-    ${fChoice('baldrame.nivel','Nível da viga',[{v:'acima_piso',l:'Acima do piso'},{v:'enterrada',l:'Enterrada'}],{ns:true})}</div>`;
+    ${fChoice('baldrame.onde','Onde vão as vigas baldrames?',[{v:'perimetro',l:'Perímetro todo'},{v:'laterais',l:'Só laterais'},{v:'frente_fundo',l:'Frente e fundo'}],{req:true,ns:true,hint:'O topo do baldrame fica logo abaixo do piso. Desnível diferente disso só o engenheiro define, no bloco técnico.'})}</div>`;
   if(a.marquise)html+=`<div class="card"><h2>Marquise</h2>
     ${fNum('marquiseDetalhe.projecao','Projeção da marquise',{unit:'m',req:true,ns:true,ph:'1,5',hint:'Quanto ela avança para fora da parede. O lado entra na etapa Lado a lado.'})}
     ${fNum('marquiseDetalhe.alturaLivre','Altura livre embaixo',{unit:'m',ns:true,ph:'3'})}</div>`;
@@ -713,7 +765,7 @@ function s3(){
   <div class="card"><h2>Preencher rápido</h2>
    <p class="hint" style="margin:0 0 10px">Atalhos para não responder lado a lado. Depois ajuste o lado que for diferente — os portões de cada lado não são apagados.</p>
    <div class="rapido">
-    <button type="button" class="btn ghost" data-act="padrao-lados">Padrão nos 4 lados: sem divisa · alvenaria de blocos · sem platibanda · com calha</button>
+    <button type="button" class="btn ghost" data-act="padrao-lados">Padrão nos 4 lados: sem divisa · alvenaria de blocos · sem platibanda nas laterais · com calha</button>
     <button type="button" class="btn ghost" data-act="aplicar-lado-todos">Aplicar as respostas de ${LN[l].toLowerCase()} aos outros 3 lados</button>
     <button type="button" class="btn ghost" data-act="nao-sei-lados">Marcar “não sei” em tudo que falta</button>
     <button type="button" class="btn" data-act="pular-lados">Pular esta etapa — completar depois</button>
@@ -724,17 +776,16 @@ function s3(){
   <div class="tabs" role="group" aria-label="Escolha o lado">${tabs}</div>
   <div class="card"><h2>${LN[l]}</h2>
   ${fChoice(b+'.divisa','Este lado é divisa com o vizinho?',YN,{req:true,ns:true})}
-  ${fChoice(b+'.alvenaria','Alvenaria',[{v:'nao',l:'Não'},{v:'blocos',l:'Blocos'},{v:'placas',l:'Placas'}],{req:true,ns:true})}
+  ${fChoice(b+'.alvenaria','Alvenaria neste lado',[{v:'nao',l:'Não'},{v:'blocos',l:'Blocos'},{v:'placas',l:'Placas'}],{req:true,ns:true,hint:'Só o tipo. A altura quem define é o engenheiro, na revisão.'})}
   <div class="f"><div class="fl"><span class="lb">Fechamento com telha neste lado?</span></div>
     <div class="chs"><button type="button" class="ch${tel?' on':''}" data-act="telha" data-val="1" aria-pressed="${!!tel}">Sim</button><button type="button" class="ch${!tel?' on':''}" data-act="telha" data-val="0" aria-pressed="${!tel}">Não</button></div></div>
-  ${tel?`<div class="note">Informe a faixa coberta, em metros a partir do chão.</div>
-    ${fChoice(b+'.telha.tipo','Tipo de telha',[{v:'galvanizada',l:'Galvanizada'},{v:'termoacustica',l:'Termoacústica'}])}
-    ${fNum(b+'.telha.de','De',{unit:'m',ph:'3'})}${fNum(b+'.telha.ate','Até',{unit:'m',ph:'6'})}`:''}
+  ${tel?`<div class="note">Só o tipo. A faixa (de/até) quem define é o engenheiro, na revisão.</div>
+    ${fChoice(b+'.telha.tipo','Tipo de telha',[{v:'galvanizada',l:'Galvanizada'},{v:'termoacustica',l:'Termoacústica'}])}`:''}
   <div class="f"><div class="fl"><span class="lb">Portões</span></div>${portoes||'<p class="hint" style="margin:0 0 8px">Nenhum portão neste lado.</p>'}
     <button type="button" class="btn sm ghost full" data-act="addPortao">Adicionar portão</button></div>
   ${fNum(b+'.beiral','Beiral',{unit:'m',ns:true,hint:'Telhado que passa da parede. 0 = não tem.'})}
   ${fNum(b+'.marquise','Marquise',{unit:'m',ns:true,hint:'0 = não tem.'})}
-  ${fChoice(b+'.platibanda','Platibanda',YN,{req:true,ns:true,hint:'Parede que esconde o telhado.'})}
+  ${(l==='esquerda'||l==='direita')?fChoice(b+'.platibanda','Platibanda',YN,{req:true,ns:true,hint:'Parede que esconde o telhado. Platibanda só nas laterais.'}):'<p class="hint">Frente e fundo são os oitões: sem platibanda.</p>'}
   ${fChoice(b+'.calha','Calha',YN,{req:true,ns:true})}
   <button type="button" class="btn sm full" style="margin-bottom:14px" data-act="copiar">Copiar para ${LN[OPP[l]].toLowerCase()}</button></div>`}
 
@@ -768,20 +819,36 @@ function avisos(){
       const gates=[];S.lados[l].portoes.forEach(p=>{for(let i=0;i<Math.min(p.qtd||0,8);i++)gates.push(p.largura>0?p.largura:3)});
       gates.forEach((gw,i)=>{const centro=(i+1)/(gates.length+1)*g.comprimento;
         eixos.slice(1,-1).forEach((x,k)=>{if(Math.abs(x-centro)<=gw/2)a.push(LN[l]+': pilar do eixo '+String.fromCharCode(66+k)+' cai no portão '+(i+1)+' (posição estimada). Ajustar vão ou portão.')})})});
-    const pilInt=g.largura>24?3:g.largura>12?2:1;
+    const largurasNaves=g.naves.quantidade>1?g.naves.larguras:[g.largura];
+    const apoiosFF=[];let x0Nave=0;
+    largurasNaves.forEach(w=>{let k=(S.tecnico.pilaresIntermediarios??1)+1;
+      while(w/k>7.2)k+=(S.tecnico.pilaresIntermediarios??1)+1;
+      for(let i2=1;i2<k;i2++)apoiosFF.push({x:x0Nave+w*i2/k,
+        rotulo:i2%((k/((S.tecnico.pilaresIntermediarios??1)+1)))===0?'pilar de oitão':'toco do baldrame'});
+      x0Nave+=w});
+    // Eixos internos do geminado também são apoio na frente/fundo.
+    let xEixoNave=0;largurasNaves.slice(0,-1).forEach(w=>{xEixoNave+=w;apoiosFF.push({x:xEixoNave,rotulo:'pilar geminado'})});
     ['frente','fundo'].forEach(l=>{
       const gates=[];S.lados[l].portoes.forEach(p=>{for(let i=0;i<Math.min(p.qtd||0,8);i++)gates.push(p.largura>0?p.largura:3)});
       gates.forEach((gw,i)=>{const centro=(i+1)/(gates.length+1)*g.largura;
-        for(let k=1;k<=pilInt;k++){const x=g.largura*k/(pilInt+1);
-          if(Math.abs(x-centro)<=gw/2)a.push(LN[l]+': pilar intermediário cai no portão '+(i+1)+' (posição estimada). Ajustar portão ou pilar.')}})})}
+        apoiosFF.forEach(ap=>{if(Math.abs(ap.x-centro)<=gw/2)
+          a.push(LN[l]+': '+ap.rotulo+' cai no portão '+(i+1)+' (posição estimada). Ajustar portão ou apoio.')})})})}
+  if(g.naves.quantidade>1){
+    const soma=g.naves.larguras.reduce((x,v)=>x+(v||0),0);
+    if(g.largura>0&&Math.abs(soma-g.largura)>0.02)a.push('Larguras das naves somam '+fmt(Math.round(soma*100)/100)+' m e a largura total é '+fmt(g.largura)+' m. Conferir.');
+    g.naves.larguras.forEach((w,i)=>{if(w>23)a.push('Nave '+(i+1)+' com '+fmt(w)+' m, acima de 23 m: fora do padrão da tesoura Delta.')});
+    a.push('Geminado com '+g.naves.quantidade+' naves: uma obra e um orçamento só, pilar compartilhado contado uma vez e duas calhas em cada divisa.')}
+  const pilOitao=S.tecnico.pilaresIntermediarios??1;
+  if(g.telhado.aguas===2&&pilOitao>0&&pilOitao%2===0&&(S.tecnico.apoioFrente==='viga'||S.tecnico.apoioFundo==='viga'))
+    a.push('ERRO: viga inclinada em duas águas com '+pilOitao+' pilares de oitão (número par): nenhum cai no centro/cumeeira e o plugin recusa. Use número ímpar ou tesoura — o envio fica barrado até corrigir.');
   LADOS.forEach(l=>{const d=S.lados[l],n=LN[l],len=(l==='frente'||l==='fundo')?g.largura:g.comprimento;
-    if(d.platibanda===true&&d.beiral>0)a.push(`${n}: platibanda e beiral no mesmo lado. Conferir.`);
+    if((l==='esquerda'||l==='direita')&&d.platibanda===true&&d.beiral>0)a.push(`${n}: platibanda e beiral no mesmo lado. Conferir.`);
     if(d.divisa===true&&d.beiral>0)a.push(`${n}: beiral em lado de divisa invade o vizinho.`);
     d.portoes.forEach(p=>{if((p.largura>0&&len>0&&p.largura>len)||(p.altura>0&&g.peDireito>0&&p.altura>g.peDireito))a.push(`${n}: portão ${fmt(p.largura||'?')} × ${fmt(p.altura||'?')} m não cabe no lado. Conferir medidas.`)})});
   if(S.captacaoAgua===true&&!LADOS.some(l=>S.lados[l].calha===true))a.push('Há captação de água, mas nenhum lado tem calha. Falta calha.');
   if(ladoALadoPendente())a.push('Lado a lado incompleto: completar as respostas dos lados depois. Não impede o envio.');
-  if(S.piso.tem===true&&S.piso.trafego==='caminhoes')a.push('Tráfego de caminhões: revisar espessura e armação do piso.');
-  if(g.largura>23)a.push('Largura acima de 23 m: fora do padrão da tesoura Delta.');
+  if(S.piso.tem===true&&S.piso.trafego==='pesado')a.push('Tráfego pesado (caminhões): revisar espessura e armação do piso.');
+  if(g.naves.quantidade===1&&g.largura>23)a.push('Largura acima de 23 m: fora do padrão da tesoura Delta.');
   if(m.tipo==='parcial'&&((m.ate>g.comprimento&&g.comprimento>0)||(m.de!=null&&m.ate!=null&&m.de>m.ate)))a.push('Mezanino parcial fora do comprimento ou início maior que o fim. Conferir.');
   return a}
 const nsTxt=(p,txt)=>S.ns[p]?'<span class="tag">Não sei</span>':(txt===null||txt===undefined||txt===''?'—':esc(txt));
@@ -791,16 +858,30 @@ const meters=v=>v==null?null:fmt(v)+' m';
 function sec(title,step,rows){return `<section class="sec"><div class="sec-h"><h2>${title}</h2><button type="button" class="link" data-act="goto" data-step="${step}">Editar</button></div>${rows}</section>`}
 function tecnicoHTML(){
   if(!(USER&&(USER.perfil==='engenheiro'||USER.perfil==='desenvolvedor')))return '';
-  const sec=(k,nome)=>`<p class="hint" style="margin:8px 0 4px"><b>${nome}</b> (largura × profundidade, em m)</p>
-    ${fNum('tecnico.secoesPilares.'+k+'.largura','Largura',{unit:'m',ns:true,ph:'0,30'})}
-    ${fNum('tecnico.secoesPilares.'+k+'.profundidade','Profundidade',{unit:'m',ns:true,ph:'0,35'})}`;
+  const sec=(k,nome,desc)=>`<p class="hint" style="margin:8px 0 4px"><b>${nome}</b> — ${desc}</p>
+    ${fNum('tecnico.secoesPilares.'+k+'.largura','Largura (ao longo do comprimento)',{unit:'m',ns:true,ph:'0,30'})}
+    ${fNum('tecnico.secoesPilares.'+k+'.profundidade','Profundidade (atravessa o galpão)',{unit:'m',ns:true,ph:'0,35'})}`;
+  const fech=(l)=>`<p class="hint" style="margin:8px 0 4px"><b>${LN[l]}</b></p>
+    ${fNum('tecnico.fechamentoLados.'+l+'.alvenariaAltura','Altura da alvenaria',{unit:'m',ns:true,ph:'3',hint:'Vazio = até o pé-direito.'})}
+    ${fNum('tecnico.fechamentoLados.'+l+'.telhaDe','Telha: de',{unit:'m',ns:true,hint:'Vazio = topo da alvenaria.'})}
+    ${fNum('tecnico.fechamentoLados.'+l+'.telhaAte','Telha: até',{unit:'m',ns:true,hint:'Vazio = pé-direito/cumeeira.'})}`;
   return `<section class="sec"><div class="sec-h"><h2>Bloco técnico do engenheiro</h2></div>
   <div style="padding:12px 14px">
-  <p class="hint" style="margin:0 0 10px">Só o engenheiro vê e edita aqui. Vai para o JSON do plugin Revit (contrato v1.1). Vazio = não informado.</p>
+  <p class="hint" style="margin:0 0 10px">Só o engenheiro vê e edita aqui. Vai para o JSON do plugin Revit (contrato v2.0). Vazio = não informado.</p>
   ${fText('tecnico.vaosPorticosTexto','Vãos dos pórticos, da frente ao fundo',{ph:'Ex.: 6; 6; 5,5',hint:'Separados por ponto e vírgula, em metros, somando o comprimento. Cada vão até 7,20 m. Vazio = sistema divide em módulos de até 7,20 m.'})}
   ${fNum('tecnico.profundidadeBasePilar','Profundidade da base do pilar',{unit:'m',ns:true,ph:'1,75',hint:'Abaixo do piso acabado.'})}
+  ${fChoice('tecnico.apoioFrente','Apoio da frente (oitão)',[{v:'tesoura',l:'Tesoura'},{v:'viga',l:'Viga inclinada'}],{hint:'Galpão pequeno (até 7,20 m de nave) sem tesoura Delta é decisão do gerador, não da ficha.'})}
+  ${fChoice('tecnico.apoioFundo','Apoio do fundo (oitão)',[{v:'tesoura',l:'Tesoura'},{v:'viga',l:'Viga inclinada'}])}
+  ${fNum('tecnico.pilaresIntermediarios','Pilares intermediários do oitão (por nave)',{ns:true,ph:'1',hint:'Vários valem, inclusive com viga. Em duas águas com viga, número par é barrado (nenhum apoio na cumeeira). Os tocos do baldrame saem da regra de espaçamento igual (vão até 7,20 m).'})}
+  ${fNum('tecnico.inclinacaoPct','Inclinação técnica da cobertura',{unit:'%',ns:true,ph:'20',hint:'É esta que vale no anteprojeto; a da solicitação é o pedido original.'})}
+  ${fNum('tecnico.baldrameDesnivel','Desnível do baldrame (opcional)',{unit:'m',ns:true,ph:'0',hint:'Positivo sobe o topo. Vazio = topo logo abaixo do piso (térreo − espessura do piso).'})}
+  <h3 style="margin:14px 0 4px">Fechamento por lado (alturas e faixas)</h3>
+  <p class="hint" style="margin:0 0 6px">A solicitação só traz o tipo (bloco/placa/telha); altura da alvenaria e faixa da telha são definidas aqui.</p>
+  ${LADOS.map(fech).join('')}
   <h3 style="margin:14px 0 4px">Seções dos pilares</h3>
-  ${sec('lateral','Pilar lateral')}${sec('oitao','Pilar de oitão')}${sec('intermediario','Pilar intermediário')}
+  ${sec('lateral','Pilar lateral','todos os de pórtico, inclusive cantos e o geminado compartilhado (padrão 30×35)')}
+  ${sec('oitao','Pilar de oitão','intermediários do oitão (padrão 30×30)')}
+  ${sec('intermediario','Pilar intermediário','apoio do mezanino (futuro)')}
   <h3 style="margin:14px 0 4px">Fundação e solo</h3>
   ${fChoice('tecnico.fundacao.tipo','Tipo de fundação',[{v:'sapata',l:'Sapata'},{v:'bloco',l:'Bloco'},{v:'estaca',l:'Estaca'},{v:'radier',l:'Radier'}],{ns:true})}
   ${fChoice('tecnico.fundacao.soloTipo','Solo',[{v:'arenoso',l:'Arenoso'},{v:'argiloso',l:'Argiloso'},{v:'rochoso',l:'Rochoso'},{v:'aterro',l:'Aterro'},{v:'desconhecido',l:'Desconhecido'}],{ns:true})}
@@ -821,13 +902,13 @@ function s5(){
     const q=d.portoes.reduce((s,p)=>s+(p.qtd||0),0);if(q)bits.push(q+(q>1?' portões':' portão'));
     if(d.beiral>0)bits.push('beiral '+fmt(d.beiral)+' m');if(d.marquise>0)bits.push('marquise '+fmt(d.marquise)+' m');
     if(d.telha)bits.push('telha');
-    bits.push('platibanda '+(S.ns[`lados.${l}.platibanda`]?'não sei':yn(d.platibanda)||'—'));
+    if(l==='esquerda'||l==='direita')bits.push('platibanda '+(S.ns[`lados.${l}.platibanda`]?'não sei':yn(d.platibanda)||'—'));
     bits.push('calha '+(S.ns[`lados.${l}.calha`]?'não sei':yn(d.calha)||'—'));
     return `<div class="kv"><span>${LN[l]}</span><span style="font-weight:600;font-size:15px">${bits.map(esc).join(' · ')}</span></div>`}).join('');
   const marcados=ADICIONAIS.filter(([k])=>S.adicionais[k]).map(([,nome])=>nome);
-  return `${tecnicoHTML()}${sec('Cliente e obra',0,kv('Nome','x',S.cliente.nome)+kv('Telefone (opcional)','x',S.cliente.telefone||'Não informado')+kv('Cidade','x',S.obra.cidade)+kv('Terreno','x',S.obra.terrenoLargura&&S.obra.terrenoComprimento?fmt(S.obra.terrenoLargura)+' x '+fmt(S.obra.terrenoComprimento)+' m ('+fmt(Math.round(S.obra.terrenoLargura*S.obra.terrenoComprimento))+' m²)':null)+kv('Afastamentos','x',(()=>{const af=S.obra.afastamentos||{};const b=[['frente',af.frente],['fundo',af.fundo],['esquerda',af.esquerda],['direita',af.direita]].filter(x=>x[1]!=null).map(x=>x[0]+' '+fmt(x[1])+' m');return b.length?b.join(' · '):'Não informado (opcional)'})())+kv('Localização','x',S.obra.lat!=null?String(S.obra.lat).replace('.',',')+', '+String(S.obra.lng).replace('.',',')+(S.obra.endereco?' · '+S.obra.endereco.slice(0,60):''):S.obra.localizacao)+kv('Prazo desejado do orçamento','x',S.obra.prazoDesejadoData?dataBR(S.obra.prazoDesejadoData+'T12:00:00'):null))}
+  return `${tecnicoHTML()}${sec('Cliente e obra',0,kv('Nome','x',S.cliente.nome)+kv('Pessoa','x',S.cliente.tipoPessoa==='juridica'?'Jurídica':S.cliente.tipoPessoa==='fisica'?'Física':'Não informado')+kv('Documento','x',S.cliente.documento||'Não informado')+kv('Telefone (opcional)','x',S.cliente.telefone||'Não informado')+kv('E-mail','x',S.cliente.email||'Não informado')+kv('Cidade','x',S.obra.cidade+(S.obra.uf?'/'+S.obra.uf:''))+kv('Endereço da obra','x',[S.obra.ruaBairro,S.obra.quadraLote,S.obra.referencia].filter(Boolean).join(' · ')||'Não informado')+kv('Terreno','x',S.obra.terrenoLargura&&S.obra.terrenoComprimento?fmt(S.obra.terrenoLargura)+' x '+fmt(S.obra.terrenoComprimento)+' m ('+fmt(Math.round(S.obra.terrenoLargura*S.obra.terrenoComprimento))+' m²)':null)+kv('Afastamentos','x',(()=>{const af=S.obra.afastamentos||{};const b=[['frente',af.frente],['fundo',af.fundo],['esquerda',af.esquerda],['direita',af.direita]].filter(x=>x[1]!=null).map(x=>x[0]+' '+fmt(x[1])+' m');return b.length?b.join(' · '):'Não informado (opcional)'})())+kv('Localização','x',S.obra.lat!=null?String(S.obra.lat).replace('.',',')+', '+String(S.obra.lng).replace('.',',')+(S.obra.endereco?' · '+S.obra.endereco.slice(0,60):''):S.obra.localizacao)+kv('Prazo desejado do orçamento','x',S.obra.prazoDesejadoData?dataBR(S.obra.prazoDesejadoData+'T12:00:00'):null))}
   ${sec('Adicionais',2,kv('Marcados','x',marcados.length?marcados.join(', '):'Nenhum'))}
-  ${sec('Galpão',1,kv('Uso','x',uso)+kv('Largura','galpao.largura',meters(g.largura))+kv('Comprimento','galpao.comprimento',meters(g.comprimento))+kv('Pé-direito','galpao.peDireito',meters(g.peDireito))+kv('Pavimentos','galpao.pavimentos',g.pavimentos===3?'3 ou mais':g.pavimentos)+kv('Águas','galpao.telhado.aguas',g.telhado.aguas)+(g.telhado.aguas===1?kv('Caimento da água','galpao.telhado.caimentoUmaAgua',({esquerda_para_direita:'Da esquerda para a direita',direita_para_esquerda:'Da direita para a esquerda'})[g.telhado.caimentoUmaAgua]||'Não informado'):'')+kv('Cobertura','galpao.telhado.cobertura',yn(g.telhado.cobertura)+(g.telhado.cobertura&&g.telhado.telha?' · '+g.telhado.telha:'')))}
+  ${sec('Galpão',1,kv('Uso','x',uso)+kv('Largura','galpao.largura',meters(g.largura)+(g.naves.quantidade>1?' ('+g.naves.quantidade+' naves: '+g.naves.larguras.map(w=>fmt(w)).join(' + ')+' m)':''))+kv('Comprimento','galpao.comprimento',meters(g.comprimento))+kv('Pé-direito','galpao.peDireito',meters(g.peDireito))+kv('Pavimentos','galpao.pavimentos',g.pavimentos===3?'3 ou mais':g.pavimentos)+kv('Águas','galpao.telhado.aguas',g.telhado.aguas)+(g.telhado.aguas===1?kv('Caimento da água','galpao.telhado.caimentoUmaAgua',({esquerda_para_direita:'Da esquerda para a direita',direita_para_esquerda:'Da direita para a esquerda'})[g.telhado.caimentoUmaAgua]||'Não informado'):'')+kv('Cobertura','galpao.telhado.cobertura',yn(g.telhado.cobertura)+(g.telhado.cobertura&&g.telhado.telha?' · '+g.telhado.telha:'')))}
   ${sec('Detalhes dos adicionais',3,
     (S.adicionais.piso?kv('Piso','piso.trafego','Sim'+(S.piso.trafego?' · '+S.piso.trafego:'')):'')+
     (S.adicionais.baldrame?kv('Vigas baldrames','baldrame.onde',({perimetro:'Perímetro todo',laterais:'Só laterais',frente_fundo:'Frente e fundo'}[S.baldrame.onde]||'—')):'')+
@@ -886,18 +967,21 @@ function buildJSON(){
   const g=S.galpao,m=S.mezanino,nz=p=>S.ns[p]?null:undefined;
   const lados={};
   LADOS.forEach(l=>{const d=S.lados[l];
-    lados[l]={divisa:d.divisa,alvenaria:d.alvenaria==='nao'?null:d.alvenaria,
-      telha:d.telha?{tipo:d.telha.tipo||null,de:d.telha.de,ate:d.telha.ate}:null,
+    lados[l]={divisa:d.divisa,alvenaria:d.alvenaria,
+      telha:d.telha?{tipo:d.telha.tipo||null}:null,
       portoes:d.portoes.filter(p=>p.qtd>0).map(p=>({qtd:p.qtd,largura:p.largura,altura:p.altura})),
-      beiral:d.beiral||0,marquise:d.marquise||0,platibanda:d.platibanda,calha:d.calha}});
-  return {versao:'0.3',status:(FICHA&&FICHA.status)||'rascunho',unidades:'m',
-    cliente:{nome:S.cliente.nome.trim(),telefone:S.cliente.telefone.trim()||null},
-    obra:{codigo:(FICHA&&FICHA.codigo)||null,cidade:S.obra.cidade.trim(),distanciaKm:null,prazoDesejadoDias:S.obra.prazoDesejadoDias,prazoDesejadoData:S.obra.prazoDesejadoData||null,terrenoLargura:S.obra.terrenoLargura,terrenoComprimento:S.obra.terrenoComprimento,afastamentos:{...S.obra.afastamentos},localizacao:S.obra.localizacao.trim()||null,lat:S.obra.lat,lng:S.obra.lng,endereco:S.obra.endereco||null},
+      beiral:d.beiral||0,marquise:d.marquise||0,calha:d.calha,
+      ...((l==='esquerda'||l==='direita')?{platibanda:d.platibanda}:{})}});
+  return {versao:'0.4',status:(FICHA&&FICHA.status)||'rascunho',unidades:'m',
+    cliente:{nome:S.cliente.nome.trim(),telefone:S.cliente.telefone.trim()||null,tipoPessoa:S.cliente.tipoPessoa||null},
+    obra:{codigo:(FICHA&&FICHA.codigo)||null,cidade:S.obra.cidade.trim(),uf:(S.obra.uf||'').trim().toUpperCase()||null,ruaBairro:S.obra.ruaBairro.trim()||null,quadraLote:S.obra.quadraLote.trim()||null,referencia:S.obra.referencia.trim()||null,distanciaKm:null,prazoDesejadoDias:S.obra.prazoDesejadoDias,prazoDesejadoData:S.obra.prazoDesejadoData||null,terrenoLargura:S.obra.terrenoLargura,terrenoComprimento:S.obra.terrenoComprimento,afastamentos:{...S.obra.afastamentos},localizacao:S.obra.localizacao.trim()||null,lat:S.obra.lat,lng:S.obra.lng,endereco:S.obra.endereco||null},
     adicionais:{...S.adicionais},
-    baldrame:S.adicionais.baldrame?{onde:S.baldrame.onde,nivel:S.baldrame.nivel}:null,
+    baldrame:S.adicionais.baldrame?{onde:S.baldrame.onde}:null,
     marquise:S.adicionais.marquise?{projecao:S.marquiseDetalhe.projecao,alturaLivre:S.marquiseDetalhe.alturaLivre}:null,
     anexo:S.adicionais.anexo?{uso:S.anexo.uso.trim()||null,largura:S.anexo.largura,comprimento:S.anexo.comprimento,peDireito:S.anexo.peDireito,lado:S.anexo.lado}:null,
-    galpao:{uso:g.uso,...(g.uso==='outro'?{usoOutro:g.usoOutro.trim()}:{}),largura:g.largura,comprimento:g.comprimento,peDireito:g.peDireito,
+    galpao:{uso:g.uso,...(g.uso==='outro'?{usoOutro:g.usoOutro.trim()}:{}),largura:g.largura,
+      naves:{quantidade:g.naves.quantidade,larguras:g.naves.quantidade>1?[...g.naves.larguras]:[g.largura]},
+      comprimento:g.comprimento,peDireito:g.peDireito,
       pavimentos:g.pavimentos,vaoLivreDesejado:g.vaoLivreDesejado,
       telhado:{aguas:g.telhado.aguas,caimentoUmaAgua:g.telhado.aguas===1?(g.telhado.caimentoUmaAgua||null):null,inclinacaoPct:null,cobertura:g.telhado.cobertura,telha:g.telhado.cobertura===true?g.telhado.telha:null}},
     mezanino:{tipo:S.adicionais.mezanino?m.tipo:'nao',de:S.adicionais.mezanino&&m.tipo==='parcial'?m.de:null,ate:S.adicionais.mezanino&&m.tipo==='parcial'?m.ate:null},
@@ -909,7 +993,11 @@ function buildJSON(){
         solo:{tipo:S.tecnico.fundacao.soloTipo,descricao:S.tecnico.fundacao.soloDescricao||null,resistenciaAdmissivelKpa:S.tecnico.fundacao.resistenciaAdmissivelKpa,nivelAguaProfundidade:S.tecnico.fundacao.nivelAguaProfundidade},
         sapata:{largura:S.tecnico.fundacao.sapataLargura,comprimento:S.tecnico.fundacao.sapataComprimento,altura:S.tecnico.fundacao.sapataAltura},
         caliceAltura:S.tecnico.fundacao.caliceAltura},
-      apoioFrente:null,apoioFundo:null,inclinacaoPct:20,mezanino:null,protensao:null,secador:null,observacoes:''},
+      apoioFrente:S.tecnico.apoioFrente,apoioFundo:S.tecnico.apoioFundo,
+      pilaresIntermediarios:S.tecnico.pilaresIntermediarios,inclinacaoPct:S.tecnico.inclinacaoPct,
+      baldrameDesnivel:S.tecnico.baldrameDesnivel,
+      fechamentoLados:JSON.parse(JSON.stringify(S.tecnico.fechamentoLados)),
+      mezanino:null,protensao:null,secador:null,observacoes:''},
     anexos:S.anexos.map(a=>({tipo:a.tipo,nome:a.nome})),observacoes:S.observacoes.trim(),
     ladoALadoPulado:!!S.ladoALadoPulado&&ladoALadoPendente(),
     pendencias:[...Object.keys(S.ns).filter(k=>S.ns[k]),...(ladoALadoPendente()?['lados']:[])],
@@ -986,7 +1074,10 @@ async function baixarPdfObra(){
 /* ===== Eventos ===== */
 const app=$('#app');
 app.addEventListener('input',e=>{const t=e.target;
-  if(t.dataset.num){set(t.dataset.num,parseNum(t.value));after()}
+  if(t.dataset.num){set(t.dataset.num,parseNum(t.value));
+    if(t.dataset.num.startsWith('galpao.naves.larguras.'))
+      S.galpao.largura=Math.round(S.galpao.naves.larguras.reduce((a,v)=>a+(v||0),0)*100)/100;
+    after()}
   else if(t.dataset.text){set(t.dataset.text,t.value);after()}});
 app.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='atuarcomo'){const f=t.value;
@@ -999,22 +1090,28 @@ app.addEventListener('change',async e=>{const t=e.target;
 app.addEventListener('click',e=>{
   const c=e.target.closest('[data-choice]');
   if(c){const p=c.dataset.choice;set(p,JSON.parse(c.dataset.val));delete S.ns[p];
+    if(p==='galpao.naves.quantidade'){const q=S.galpao.naves.quantidade;
+      S.galpao.naves.larguras=q>1?(S.galpao.largura>0
+        ? Array.from({length:q},()=>Math.round(S.galpao.largura/q*100)/100)
+        : Array.from({length:q},()=>null)):[];}
     if(S.ladoALadoPulado&&!ladoALadoPendente())S.ladoALadoPulado=false;render();return}
   const n=e.target.closest('[data-ns]');
   if(n){const p=n.dataset.ns;if(S.ns[p]){delete S.ns[p]}else{S.ns[p]=true;set(p,null)}
     if(S.ladoALadoPulado&&!ladoALadoPendente())S.ladoALadoPulado=false;render();return}
   const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
   if(act==='side'){S.sel=a.dataset.lado;render()}
-  else if(act==='telha'){const d=S.lados[S.sel];d.telha=a.dataset.val==='1'?(d.telha||{tipo:null,de:null,ate:null}):null;render()}
+  else if(act==='telha'){const d=S.lados[S.sel];d.telha=a.dataset.val==='1'?(d.telha||{tipo:null}):null;render()}
   else if(act==='addPortao'){S.lados[S.sel].portoes.push({qtd:1,largura:null,altura:null});render()}
   else if(act==='rmPortao'){S.lados[S.sel].portoes.splice(+a.dataset.i,1);render()}
   else if(act==='rmAnexo'){S.anexos.splice(+a.dataset.i,1);render()}
   else if(act==='copiar'){const l=S.sel,o=OPP[l];S.lados[o]=clone(S.lados[l]);
+    if(o==='frente'||o==='fundo')delete S.lados[o].platibanda;
     Object.keys(S.ns).forEach(k=>{if(k.startsWith(`lados.${o}.`))delete S.ns[k]});
     Object.keys(S.ns).filter(k=>k.startsWith(`lados.${l}.`)).forEach(k=>S.ns[k.replace(`lados.${l}.`,`lados.${o}.`)]=true);
     render();toast(`Copiado para ${LN[o].toLowerCase()}.`)}
   else if(act==='padrao-lados'){
-    LADOS.forEach(l=>{Object.assign(S.lados[l],{divisa:false,alvenaria:'blocos',platibanda:false,calha:true});
+    LADOS.forEach(l=>{Object.assign(S.lados[l],{divisa:false,alvenaria:'blocos',calha:true});
+      if(l==='esquerda'||l==='direita')S.lados[l].platibanda=false;
       ['divisa','alvenaria','platibanda','calha'].forEach(f=>delete S.ns[`lados.${l}.${f}`])});
     S.ladoALadoPulado=false;save();render();toast('Padrão aplicado aos 4 lados. Ajuste o lado que for diferente.')}
   else if(act==='aplicar-lado-todos'){
@@ -1022,6 +1119,7 @@ app.addEventListener('click',e=>{
     LADOS.filter(l=>l!==S.sel).forEach(l=>{
       const portoes=S.lados[l].portoes;
       S.lados[l]={...clone(origem),portoes};
+      if(l==='frente'||l==='fundo')delete S.lados[l].platibanda;
       Object.keys(S.ns).forEach(k=>{if(k.startsWith(`lados.${l}.`))delete S.ns[k]});
       Object.keys(S.ns).filter(k=>k.startsWith(`lados.${S.sel}.`)).forEach(k=>S.ns[k.replace(`lados.${S.sel}.`,`lados.${l}.`)]=true)});
     if(!ladoALadoPendente())S.ladoALadoPulado=false;
@@ -1062,7 +1160,11 @@ app.addEventListener('click',e=>{
       toast(S.step===4?'Falta preencher '+m.length+' campo(s) — ou toque em Pular para completar depois.':'Falta preencher '+m.length+(m.length>1?' campos.':' campo.'))}
     else{TRIED=-1;S.step++;render(true)}}
   else if(act==='goto'){TRIED=-1;S.step=+a.dataset.step;render(true)}
-  else if(act==='enviar'){const pend=[0,1,3,5].find(i=>missing(i).length);
+  else if(act==='enviar'){
+    const pilO=S.tecnico.pilaresIntermediarios??1;
+    if(S.galpao.telhado.aguas===2&&pilO>0&&pilO%2===0&&(S.tecnico.apoioFrente==='viga'||S.tecnico.apoioFundo==='viga')){
+      S.step=6;render(true);toast('Barrado: viga em duas águas com número par de pilares de oitão não tem apoio na cumeeira. Use número ímpar ou tesoura.');return}
+    const pend=[0,1,3,5].find(i=>missing(i).length);
     if(pend!==undefined){TRIED=pend;S.step=pend;render(true);toast('Ainda há campos obrigatórios nesta etapa.');return}
     ask(FICHA.origem==='cadastro_manual'?'Enviar a ficha da obra em andamento?':(ladoALadoPendente()?'Enviar e solicitar o orçamento com o Lado a lado pendente para completar depois?':'Enviar a ficha e solicitar o orçamento ao engenheiro?'),'Enviar',async()=>{
       await gravar();if(CONFLITO)return;
@@ -1365,11 +1467,12 @@ async function abaOrcamento(){
   const engenheiro=USER.perfil==='engenheiro'||USER.perfil==='desenvolvedor';
   const diretor=USER.perfil==='diretor'||USER.perfil==='desenvolvedor';
   let html='';
-  if(engenheiro&&temPerm('orcamento.elaborar'))html+=`<div class="card"><h2>Nova variante</h2>
-    <p class="hint" style="margin:0 0 10px">Variantes ficam lado a lado na mesma solicitação (ex.: com/sem baldrame). Aprova-se uma; as demais ficam registradas.</p>
-    <div class="sol-row"><input type="text" id="variante-nome" placeholder="Ex.: Com baldrame" aria-label="Nome da variante">
-    <button type="button" class="btn pri" data-act="nova-variante">Criar variante</button></div></div>`;
-  if(!r.variantes.length)html+='<p class="lead">Nenhuma variante ainda.</p>';
+  // Engenheiro elabora nos passos do motor; o resultado (variantes e
+  // revisões) vem depois, já preenchido pelo cálculo.
+  if(podeMotor())html+=await motorCardHTML(r);
+  html+=`<h2 style="margin:18px 0 4px">${podeMotor()?'Resultado: variantes e revisões':'Orçamento'}</h2>
+  <p class="hint" style="margin:0 0 12px">${podeMotor()?'Valor, área e prazo nascem do cálculo (passo 5) e aparecem aqui preenchidos. Você confere, anexa o anteprojeto e publica a revisão para o diretor.':'Variantes lado a lado na mesma solicitação. A planilha com valor e o resumo são o que o diretor recebe.'}</p>`;
+  if(!r.variantes.length)html+='<div class="note">Nenhuma variante ainda. '+(podeMotor()?'Crie uma variante pequena no fim desta tela para o cálculo ter onde pousar (ex.: “Com baldrame”), depois siga os passos acima.':'O engenheiro ainda não criou variantes.')+'</div>';
   html+='<div class="variantes-grid">'+r.variantes.map(v=>{
     const ultima=v.revisoes[v.revisoes.length-1];
     let corpo=`<div class="card variante"><h2>${esc(v.nome)}</h2>
@@ -1389,13 +1492,12 @@ async function abaOrcamento(){
         <div class="hint">${rev.tem_planilha?'Planilha completa enviada (só o engenheiro vê).':'Sem planilha ainda.'}
         ${rev.anteprojeto_arquivo_id?' Anteprojeto enviado.':' Sem anteprojeto ainda.'}</div>
         ${rev.aprovada_interna_em?`<div class="hint">Aprovação interna em ${esc(dataBR(rev.aprovada_interna_em))}.</div>`:''}
+        ${rev.valor_centavos?`<div class="sol-row" style="margin:6px 0"><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="xlsx">Planilha com valor (XLSX)</button><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="pdf">Planilha com valor (PDF)</button></div>`:''}
         ${rev.aceite_cliente_em?`<div class="hint">Aceite do cliente registrado em ${esc(dataBR(rev.aceite_cliente_em))}${rev.aceite_cliente_obs?': '+esc(rev.aceite_cliente_obs):''}.</div>`:''}
         ${(rev.descontos||[]).map(d=>`<div class="hint">Desconto registrado: ${brl(d.valor_desconto_centavos)}${d.percentual?' ('+esc(String(d.percentual).replace('.',','))+'%)':''} → final <b>${brl(d.valor_final_centavos)}</b>${d.motivo?' · '+esc(d.motivo):''}</div>`).join('')}`;
       if(rev.status==='rascunho'&&engenheiro){
         b+=`<div class="form-rev" data-rev="${esc(rev.id)}">
-          <label class="mini">Valor (R$)<input type="text" inputmode="decimal" id="rev-valor-${esc(rev.id)}" value="${rev.valor_centavos?esc(String(rev.valor_centavos/100).replace('.',',')):''}"></label>
-          <label class="mini">Área (m²)<input type="text" inputmode="decimal" id="rev-area-${esc(rev.id)}" value="${rev.area_m2?esc(String(rev.area_m2).replace('.',',')):''}"></label>
-          <label class="mini">Prazo (dias)<input type="text" inputmode="numeric" id="rev-prazo-${esc(rev.id)}" value="${rev.prazo_dias?esc(rev.prazo_dias):''}"></label>
+          <p class="hint" style="margin:0">${rev.valor_centavos?'Valor, área e prazo acima vieram do cálculo do motor. Para mudar, recalcule no passo 4 e aplique de novo.':'Valor, área e prazo ainda vazios: eles nascem do cálculo do motor (passos 1 a 5 acima), não se digita aqui.'}</p>
           <label class="mini">Condições<input type="text" id="rev-cond-${esc(rev.id)}" value="${esc(rev.condicoes||'')}"></label>
           <label class="mini">Resumo para o diretor<textarea id="rev-resumo-${esc(rev.id)}" rows="3">${esc(rev.resumo||'')}</textarea></label>
           <label class="mini">Planilha completa (privada, só você vê)<input type="file" id="rev-planilha-${esc(rev.id)}"></label>
@@ -1430,7 +1532,226 @@ async function abaOrcamento(){
     }
     return corpo+'</div>';
   }).join('')+'</div>';
+  if(engenheiro&&temPerm('orcamento.elaborar'))html+=`<details class="motor-extra"><summary>Nova variante (opcional)</summary>
+    <p class="hint">Só quando o cliente quer comparar opções lado a lado (ex.: com/sem baldrame). Aprova-se uma; as demais ficam registradas.</p>
+    <div class="sol-row"><input type="text" id="variante-nome" placeholder="Ex.: Sem baldrame" aria-label="Nome da variante">
+    <button type="button" class="btn xs" data-act="nova-variante">Criar variante</button></div></details>`;
   return html;
+}
+
+
+// Motor interno de orçamento (só engenheiro): tabela, quantitativos e
+// cálculo. Diretor/cliente/encarregado não veem este cartão nem a API.
+const podeMotor=()=>USER&&(USER.perfil==='engenheiro'||USER.perfil==='desenvolvedor')&&temPerm('orcamento.motor');
+const reaisParaCentavos=v=>{const n=parseNum(v);return n==null?0:Math.round(n*100)};
+async function motorCardHTML(orc){
+  if(!podeMotor())return '';
+  let tabelas=[],quants=[],orcs=[],insumos=null,textos=null,histInsumos=[],histTextos=[];
+  try{
+    tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
+    quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
+    orcs=(await api('GET','/api/v1/obras/'+OBRA+'/motor/orcamentos')).orcamentos||[];
+    insumos=await api('GET','/api/v1/motor/insumos');
+    textos=await api('GET','/api/v1/motor/textos');
+    try{histInsumos=(await api('GET','/api/v1/motor/insumos/historico')).versoes||[]}catch(e){}
+    try{histTextos=(await api('GET','/api/v1/motor/textos/historico')).versoes||[]}catch(e){}
+  }catch(e){return `<div class="card"><h2>Elaborar orçamento</h2><p class="lead">${esc(e.message)}</p></div>`}
+  const ativa=tabelas.find(t=>t.status==='ativa');
+  let precos=[];
+  if(ativa){try{precos=(await api('GET','/api/v1/motor/tabelas/'+ativa.id)).precos||[]}catch(e){}}
+  const ins=(insumos&&insumos.insumos)||{};
+  const txt=(textos&&textos.textos)||{};
+  const dadosObra=(OBRA_DADOS&&OBRA_DADOS.obra&&OBRA_DADOS.obra.dados&&OBRA_DADOS.obra.dados.obra)||{};
+  const temQuant=quants.length>0;
+  const temPrecos=!!ativa&&precos.some(p=>p.preco_padrao_centavos>0);
+  const temCalculo=orcs.length>0;
+  const tabelaFicticia=ativa&&/fict|exemplo|teste/i.test(ativa.nome||'');
+  let rascunho=null;
+  for(const v of (orc&&orc.variantes)||[])for(const rev of v.revisoes||[])if(rev.status==='rascunho')rascunho={variante:v.nome,rotulo:rev.rotulo};
+  const passo=(n,titulo,ok,estado,corpo)=>`<section class="passo">
+    <div class="passo-h"><span class="passo-num${ok?' ok':''}">${ok?'✓':n}</span><h3>${titulo}</h3><span class="st">${estado}</span></div>${corpo}</section>`;
+  const numBR=v=>v==null||v===''?'':esc(String(v).replace('.',','));
+  const reais=v=>v?esc(String(v/100).replace('.',',')):'';
+  let h=`<div class="card"><h2>Elaborar orçamento (só você vê)</h2>
+  <p class="hint" style="margin:0 0 12px">Siga os passos na ordem. Tabela, custos e memória ficam só com você; o diretor recebe só a planilha com valor e o resumo da revisão.</p>`;
+
+  h+=passo(1,'Quantitativos do Revit',temQuant,temQuant?'pronto':'comece aqui',`
+    <p class="hint" style="margin:0 0 10px">É o que volta do plugin depois do anteprojeto: áreas, peças e peso. Importe o arquivo JSON, cole o conteúdo, ou preencha as áreas à mão enquanto o plugin não devolve.</p>
+    <label class="mini">Arquivo JSON de quantitativos<input type="file" id="motor-quant-arquivo" accept=".json,application/json"></label>
+    <button type="button" class="btn pri full" data-act="motor-importar-arquivo" style="margin:8px 0">Importar arquivo do Revit</button>
+    <details class="motor-extra"><summary>Ou colar o JSON</summary>
+      <label class="mini">JSON de quantitativos<textarea id="motor-quant-json" rows="4" placeholder='{"areas":{"projecao_m2":800,"cobertura_m2":840},"comprimentos":{"calha_m":40},"pecas":[],"itens":[]}'></textarea></label>
+      <button type="button" class="btn sm" data-act="motor-importar-quant">Importar JSON colado</button>
+    </details>
+    <details class="motor-extra"><summary>Ou preencher à mão (sem Revit)</summary>
+      <div class="grid2">
+        <label class="mini">Projeção do galpão (m²)<input type="text" inputmode="decimal" id="motor-area-proj" placeholder="Ex.: 800"></label>
+        <label class="mini">Cobertura (m²)<input type="text" inputmode="decimal" id="motor-area-cob" placeholder="Ex.: 840"></label>
+        <label class="mini">Calha (m)<input type="text" inputmode="decimal" id="motor-calha" placeholder="Ex.: 80"></label>
+      </div>
+      <button type="button" class="btn sm" data-act="motor-quant-manual" style="margin-top:8px">Salvar quantitativo manual</button>
+    </details>
+    ${temQuant?`<p class="hint">Último quantitativo: <b>${esc(quants[0].origem==='revit'?'do Revit':'manual')}</b> em ${esc(dataBR(quants[0].criado_em))}.${quants[0].avisos&&quants[0].avisos.length?'<br>Avisos da conferência com a ficha: '+esc(quants[0].avisos.join(' ')):''}</p>`
+      :'<p class="hint"><b>Próximo passo:</b> importe o JSON do Revit ou preencha à mão. Sem quantitativo não há cálculo.</p>'}`);
+
+  let corpo2='';
+  if(!ativa){
+    corpo2=`<p class="hint" style="margin:0 0 10px">Ainda não há tabela de preços. Crie a sua (preço padrão de Eunápolis) e preencha os valores.</p>
+    <div class="grid2">
+      <label class="mini">Nome da tabela<input type="text" id="motor-tab-nome" placeholder="Ex.: Padrão Eunápolis"></label>
+      <label class="mini">Região<input type="text" id="motor-tab-regiao" placeholder="Ex.: Eunápolis"></label>
+    </div>
+    <button type="button" class="btn pri" data-act="motor-criar-tabela" style="margin-top:8px">Criar tabela</button>`;
+  }else{
+    corpo2=`<p class="hint" style="margin:0 0 8px"><b>${esc(ativa.nome)}</b> · ${esc(ativa.regiao||'sem região')} · ${esc(ativa.ano)} · versão ${esc(ativa.versao)}. Preço padrão é o que entra no cálculo; mínimo e máximo são sua faixa de negociação. Salvar gera versão nova.</p>
+    ${tabelaFicticia?'<div class="note" style="margin:0 0 10px"><b>Valor de teste:</b> esta tabela é fictícia, só para testar o fluxo. O total que sair daqui <b>não é preço real</b> — troque pelos seus preços antes de usar de verdade.</div>':''}
+    <div style="overflow-x:auto"><table class="preco-tab">
+    <tr><th>Item</th><th>Un</th><th>Padrão R$</th><th>Mínimo R$</th><th>Máximo R$</th></tr>
+    ${precos.map(p=>`<tr><td>${esc(p.descricao)}</td><td>${esc(p.unidade)}</td>
+      <td><input type="text" inputmode="decimal" id="mp-padrao-${esc(p.codigo)}" value="${reais(p.preco_padrao_centavos)}" aria-label="Preço padrão de ${esc(p.descricao)}"></td>
+      <td><input type="text" inputmode="decimal" id="mp-min-${esc(p.codigo)}" value="${reais(p.preco_min_centavos)}" aria-label="Preço mínimo de ${esc(p.descricao)}"></td>
+      <td><input type="text" inputmode="decimal" id="mp-max-${esc(p.codigo)}" value="${reais(p.preco_max_centavos)}" aria-label="Preço máximo de ${esc(p.descricao)}"></td></tr>`).join('')}
+    </table></div>
+    <button type="button" class="btn pri" data-act="motor-salvar-precos" data-id="${esc(ativa.id)}" style="margin-top:8px">Salvar preços</button>
+    <details class="motor-extra"><summary>Criar outra tabela</summary>
+      <div class="grid2">
+        <label class="mini">Nome<input type="text" id="motor-tab-nome" placeholder="Ex.: Padrão Eunápolis 2027"></label>
+        <label class="mini">Região<input type="text" id="motor-tab-regiao" placeholder="Ex.: Eunápolis"></label>
+      </div>
+      <button type="button" class="btn xs" data-act="motor-criar-tabela" style="margin-top:8px">Criar tabela</button>
+    </details>
+    <details class="motor-extra"><summary>Histórico das tabelas padrão (${tabelas.length} versão${tabelas.length===1?'':'ões'})</summary>
+      <p class="hint">Toda vez que você salva preços, nasce uma versão nova e a antiga fica guardada aqui para consulta. Voltar a usar uma versão antiga cria uma versão nova com aqueles preços — nada é apagado.</p>
+      ${[...tabelas].sort((a,b)=>String(b.criado_em).localeCompare(String(a.criado_em))).map(t=>`
+      <div class="revisao"><b>${esc(t.nome)}</b> <span class="tag">${t.status==='ativa'?'padrão atual':'versão antiga'}</span>
+        <div class="hint" style="margin:4px 0">${esc(t.regiao||'sem região')} · ${esc(t.ano)} · versão ${esc(t.versao)} · salva em ${esc(dataBR(t.criado_em))}</div>
+        <div class="sol-row">
+          <button type="button" class="btn xs" data-act="motor-tabela-consultar" data-id="${esc(t.id)}">Consultar</button>
+          ${t.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-tabela-comparar" data-id="${esc(t.id)}" data-atual="${esc(ativa.id)}">Comparar com a atual</button>
+          <button type="button" class="btn xs pri" data-act="motor-tabela-restaurar" data-id="${esc(t.id)}" data-versao="${esc(t.versao)}">Voltar a usar esta</button>`:''}
+        </div>
+      </div>`).join('')}
+      <div id="motor-tabela-consulta"></div>
+    </details>`;
+  }
+  const campoIns=(id,rotulo,valor)=>`<label class="mini">${rotulo}<input type="text" inputmode="decimal" id="ins-${id}" value="${numBR(valor)}"></label>`;
+  const campoInsR=(id,rotulo,cent)=>`<label class="mini">${rotulo} (R$)<input type="text" inputmode="decimal" id="ins-${id}" value="${reais(cent)}"></label>`;
+  corpo2+=`<details class="motor-extra"><summary>Insumos de distância e equipe (versão ${esc(insumos?insumos.versao:0)})</summary>
+    <p class="hint">Seus números internos: caminhão, combustível, equipe e segurança. Salvar gera versão nova; cálculo antigo guarda a foto dos insumos que usou.</p>
+    <div class="grid2">
+      ${campoIns('capacidadeCaminhaoT','Caminhão leva (toneladas)',ins.capacidadeCaminhaoT)}
+      ${campoIns('aproveitamentoCargaPct','Aproveitamento da carga (%)',ins.aproveitamentoCargaPct)}
+      ${campoInsR('motoristaPorViagemCentavos','Motorista por viagem',ins.motoristaPorViagemCentavos)}
+      ${campoInsR('dieselCentavosLitro','Diesel por litro',ins.dieselCentavosLitro)}
+      ${campoIns('consumoIdaCarregadoKmL','Consumo ida carregado (km/l)',ins.consumoIdaCarregadoKmL)}
+      ${campoIns('consumoVoltaVazioKmL','Consumo volta vazio (km/l)',ins.consumoVoltaVazioKmL)}
+      ${campoInsR('desgasteCentavosKm','Desgaste por km',ins.desgasteCentavosKm)}
+      ${campoInsR('pedagioPorViagemCentavos','Pedágio por viagem',ins.pedagioPorViagemCentavos)}
+      ${campoInsR('marmitaCentavos','Marmita por refeição',ins.marmitaCentavos)}
+      ${campoIns('refeicoesPorDia','Refeições por dia',ins.refeicoesPorDia)}
+      ${campoInsR('hospedagemCentavosPessoaNoite','Hospedagem pessoa/noite',ins.hospedagemCentavosPessoaNoite)}
+      ${campoIns('carroConsumoKmL','Carro da equipe (km/l)',ins.carroConsumoKmL)}
+      ${campoInsR('carroCombustivelCentavosLitro','Combustível do carro por litro',ins.carroCombustivelCentavosLitro)}
+      ${campoInsR('carroAluguelCentavosDia','Aluguel de carro por dia',ins.carroAluguelCentavosDia)}
+      ${campoInsR('tecnicoSegurancaCentavosDia','Técnico de segurança por dia',ins.tecnicoSegurancaCentavosDia)}
+      ${campoInsR('certificadosCentavos','Certificados (empresa exigente)',ins.certificadosCentavos)}
+      ${campoInsR('epiCentavosPessoa','EPI reforçado por pessoa',ins.epiCentavosPessoa)}
+      ${campoInsR('examesCentavosPessoa','Exames por pessoa',ins.examesCentavosPessoa)}
+      <label class="mini">Responsável técnico (sai na planilha)<input type="text" id="ins-responsavelTecnico" value="${esc(ins.responsavelTecnico||'')}"></label>
+      <label class="mini">CREA do responsável<input type="text" id="ins-creaResponsavel" value="${esc(ins.creaResponsavel||'')}"></label>
+    </div>
+    <button type="button" class="btn sm pri" data-act="motor-salvar-insumos" style="margin-top:8px">Salvar insumos</button>
+    ${histInsumos.length?`<p class="hint" style="margin-top:12px"><b>Histórico dos insumos:</b> salvar cria versão nova; voltar a usar uma antiga também cria versão nova, sem apagar nada.</p>
+    ${histInsumos.map(v=>`<div class="kv"><span>Versão ${esc(v.versao)} · ${esc(dataBR(v.criado_em))}${v.status==='ativa'?' · atual':''}</span>
+      <span>${v.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-insumos-restaurar" data-id="${esc(v.id)}" data-versao="${esc(v.versao)}">Voltar a usar</button>`:''}</span></div>`).join('')}`:''}
+  </details>
+  <details class="motor-extra"><summary>Textos da planilha (versão ${esc(textos?textos.versao:1)})</summary>
+    <p class="hint">Condições, obrigações e considerações que saem na planilha com valor. Corrigir aqui vale para as próximas propostas; as antigas guardam a versão delas.</p>
+    <label class="mini">Condição de prazo<textarea id="txt-prazo" rows="2">${esc(txt.condicaoPrazo||'')}</textarea></label>
+    <label class="mini">Condição de pagamento<textarea id="txt-pagamento" rows="2">${esc(txt.condicaoPagamento||'')}</textarea></label>
+    <label class="mini">Condição de validade<textarea id="txt-validade" rows="2">${esc(txt.condicaoValidade||'')}</textarea></label>
+    <label class="mini">Garantia<textarea id="txt-garantia" rows="2">${esc(txt.garantia||'')}</textarea></label>
+    <label class="mini">Obrigações do contratante (uma por linha)<textarea id="txt-contratante" rows="6">${esc((txt.obrigacoesContratante||[]).join('\n'))}</textarea></label>
+    <label class="mini">Obrigações do contratado (uma por linha)<textarea id="txt-contratado" rows="6">${esc((txt.obrigacoesContratado||[]).join('\n'))}</textarea></label>
+    <label class="mini">Considerações importantes (uma por linha)<textarea id="txt-consideracoes" rows="6">${esc((txt.consideracoes||[]).join('\n'))}</textarea></label>
+    <button type="button" class="btn sm pri" data-act="motor-salvar-textos" style="margin-top:8px">Salvar textos</button>
+    ${histTextos.length?`<p class="hint" style="margin-top:12px"><b>Histórico dos textos:</b> propostas antigas guardam a versão delas; voltar a usar uma antiga cria versão nova.</p>
+    ${histTextos.map(v=>`<div class="kv"><span>Versão ${esc(v.versao)} · ${esc(dataBR(v.criado_em))}${v.status==='ativa'?' · atual':''}</span>
+      <span>${v.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-textos-restaurar" data-id="${esc(v.id)}" data-versao="${esc(v.versao)}">Voltar a usar</button>`:''}</span></div>`).join('')}`:''}
+  </details>`;
+  h+=passo(2,'Tabela de preços e insumos',temPrecos,temPrecos?'pronto':'falta preço',corpo2);
+
+  h+=passo(3,'Distância, equipe e itens especiais',false,'desta obra',`
+    <p class="hint" style="margin:0 0 10px">O preço padrão já é Eunápolis com entrega local. Aqui entra só o <b>acréscimo</b> de ir mais longe — descontado o que já está incluso, para não cobrar duas vezes. A memória fica só com você; na planilha o acréscimo vai embutido nos itens.</p>
+    <div class="grid2">
+      <label class="mini">Distância até a obra (km)<input type="text" inputmode="decimal" id="dist-km" value="${numBR(dadosObra.distanciaKm||'')}" placeholder="Ex.: 62"></label>
+      <label class="mini">Peso das peças (toneladas, se souber)<input type="text" inputmode="decimal" id="dist-peso" placeholder="Vem dos quantitativos"></label>
+      <label class="mini">Já incluso no preço padrão (R$)<input type="text" inputmode="decimal" id="dist-ja-incluso" placeholder="Ex.: 2.000"></label>
+      <label class="mini">Pessoas na equipe<input type="text" inputmode="numeric" id="dist-pessoas" placeholder="Ex.: 6"></label>
+      <label class="mini">Dias de montagem<input type="text" inputmode="numeric" id="dist-dias" placeholder="Ex.: 10"></label>
+      <label class="mini">Noites dormindo fora (0 = volta todo dia)<input type="text" inputmode="numeric" id="dist-noites" value="0"></label>
+      <label class="mini">Viagens de carro da equipe<input type="text" inputmode="numeric" id="dist-carro" placeholder="Ex.: 10"></label>
+      <label class="mini">Dias de técnico de segurança<input type="text" inputmode="numeric" id="dist-tecnico" placeholder="Só empresa exigente"></label>
+    </div>
+    <label class="check-row"><input type="checkbox" id="dist-exigente"><span>Empresa exigente em segurança (técnico, certificados, EPI reforçado e exames entram no custo)</span></label>
+    <p class="hint" style="margin:10px 0 4px"><b>Na planilha, o cliente fornece:</b></p>
+    <label class="check-row"><input type="checkbox" id="int-hospedagem" checked><span>Hospedagem e alimentação dos montadores</span></label>
+    <label class="check-row"><input type="checkbox" id="int-materiais" checked><span>Materiais de fundação (areia, cimento e brita)</span></label>
+    <label class="check-row"><input type="checkbox" id="int-canteiro" checked><span>Canteiro de obras (água, energia, banheiro...)</span></label>
+    <label class="check-row"><input type="checkbox" id="int-placa" checked><span>Placa de publicidade da Renovar na obra</span></label>
+    <label class="mini" style="margin-top:10px">Itens especiais desta obra (muro de arrimo, fundação em estaca, secador, obras civis)
+      <textarea id="motor-itens-manuais" rows="2" placeholder="Um por linha: descrição; unidade; quantidade; preço — ex.: Muro de arrimo; vb; 1; 45000"></textarea></label>
+    <p class="hint">Item especial entra aqui na elaboração, não na solicitação. Quando entra, ele aparece na planilha e sai do “Não inclui” sozinho.</p>
+    <label class="mini">“Não inclui” extra (separado por vírgula, opcional)<input type="text" id="motor-nao-inclui" placeholder="Deixe vazio para gerar do escopo"></label>`);
+
+  const falta=[];
+  if(!temQuant)falta.push('quantitativos (passo 1)');
+  if(!temPrecos)falta.push('preços na tabela (passo 2)');
+  h+=passo(4,'Calcular',temCalculo,temCalculo?'já calculado':'',`
+    <div class="grid2">
+      <label class="mini">Prazo de entrega (dias corridos)<input type="text" inputmode="numeric" id="motor-prazo" placeholder="Ex.: 90"></label>
+      <label class="mini">Pagamento<input type="text" id="motor-pagamento" placeholder="Ex.: a combinar"></label>
+      <label class="mini">Validade da proposta (dias)<input type="text" inputmode="numeric" id="motor-validade" value="15"></label>
+    </div>
+    <p class="hint">Prazo conta da mais tarde entre assinatura e pagamento inicial. Valor e área saem do cálculo — não se digita.</p>
+    <button type="button" class="btn pri full" data-act="motor-calcular" ${falta.length?'disabled':''} style="margin-top:8px">Calcular orçamento</button>
+    ${falta.length?`<p class="hint"><b>Para calcular falta:</b> ${esc(falta.join(' e '))}.</p>`:''}`);
+
+  let corpo5='';
+  if(!temCalculo){
+    corpo5='<p class="hint" style="margin:0">Nenhum cálculo ainda. Depois de calcular, o resultado aparece aqui: total, planilha com valor para baixar e o botão para aplicar na revisão que o diretor vai ver.</p>';
+  }else{
+    corpo5=orcs.slice(0,3).map(o=>{
+      const dist=o.distancia&&o.distancia.resultado?o.distancia.resultado:null;
+      return `<div class="revisao"><b>Cálculo de ${esc(dataBR(o.criado_em))}</b> <span class="tag">${esc(o.status==='aplicado'?'aplicado na revisão':'rascunho interno')}</span>
+      <div class="kv"><span>Total</span><span>${brl(o.total_centavos)}</span></div>
+      ${o.area_m2?`<div class="kv"><span>Área</span><span>${esc(String(o.area_m2).replace('.',','))} m²</span></div>`:''}
+      ${o.prazo_dias?`<div class="kv"><span>Prazo</span><span>${esc(o.prazo_dias)} dias</span></div>`:''}
+      ${o.tabela_nome?`<div class="kv"><span>Tabela de preços usada</span><span>${esc(o.tabela_nome)} · ${esc(o.tabela_regiao||'sem região')} · ${esc(o.tabela_ano)} · versão ${esc(o.tabela_versao)}</span></div>`:''}
+      ${o.textos_versao?`<div class="kv"><span>Textos da planilha</span><span>versão ${esc(o.textos_versao)}</span></div>`:''}
+      ${(o.itens||[]).map(i=>`<div class="kv"><span>${esc(i.descricao)} · ${esc(String(i.quantidade).replace('.',','))} ${esc(i.unidade)}</span><span>${brl(i.total_centavos)}</span></div>`).join('')}
+      ${dist&&dist.acrescimoCentavos?`<div class="hint">Distância (memória só sua): ${esc(dist.viagensCaminhao)} viagens de caminhão · transporte ${brl(dist.transporteCentavos)} · equipe ${brl(dist.equipeCentavos)}${dist.segurancaCentavos?' · segurança '+brl(dist.segurancaCentavos):''} · bruto ${brl(dist.brutoCentavos)} − já incluso ${brl(dist.jaInclusoCentavos)} = acréscimo embutido <b>${brl(dist.acrescimoCentavos)}</b></div>`:''}
+      ${(o.nao_inclui||[]).length?`<div class="hint">Não inclui: ${esc(o.nao_inclui.join(', '))}</div>`:''}
+      ${(o.avisos||[]).length?`<div class="hint"><b>Avisos:</b> ${esc(o.avisos.join(' '))}</div>`:''}
+      <div class="sol-row" style="margin-top:8px">
+        <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="xlsx">Planilha com valor (Excel)</button>
+        <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o.id)}" data-tipo="pdf">Planilha com valor (PDF)</button>
+        <button type="button" class="btn sm pri" data-act="motor-aplicar" data-id="${esc(o.id)}">${rascunho?'Aplicar na '+esc(rascunho.rotulo)+' ('+esc(rascunho.variante)+')':'Aplicar na revisão em rascunho'}</button>
+      </div>
+      ${rascunho?'<p class="hint">Aplicar preenche valor, área, prazo e resumo da revisão. Depois confira abaixo, anexe o anteprojeto e publique para o diretor.</p>'
+        :'<p class="hint"><b>Falta a revisão:</b> crie a variante/revisão no resultado abaixo para o cálculo ter onde pousar.</p>'}
+      </div>`;
+    }).join('');
+  }
+  h+=passo(5,'Resultado e planilha',temCalculo,temCalculo?'pronto':'aguardando cálculo',corpo5);
+  return h+'</div>';
+}
+async function baixarMotor(url,nome){
+  const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();
+  const r=await fetch(url,{headers:h,credentials:'same-origin'});
+  if(!r.ok){let j=null;try{j=await r.json()}catch(e){}throw new Error((j&&j.erro)||'Não foi possível baixar.')}
+  const blob=await r.blob();const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
 
 async function abaArquivos(){
@@ -1524,6 +1845,113 @@ app.addEventListener('click',async e=>{
       ask('Aceitar todas as sugestões pendentes do cliente e aplicar à ficha?','Aceitar tudo',async()=>{
         const r=await api('POST','/api/v1/sugestoes/'+a.dataset.id+'/aceitar-tudo',{});
         toast((r.aceitos?r.aceitos.length:0)+' campo(s) aceito(s) e aplicado(s) à ficha.');recarregarObra()})}
+    else if(act==='planilha-valor'){await baixarMotor('/api/v1/orcamento/revisoes/'+a.dataset.id+'/planilha-valor.'+a.dataset.tipo,'planilha-valor.'+a.dataset.tipo)}
+    else if(act==='motor-baixar'){await baixarMotor('/api/v1/motor/orcamentos/'+a.dataset.id+'/planilha.'+a.dataset.tipo,'planilha-valor.'+a.dataset.tipo)}
+    else if(act==='motor-criar-tabela'){
+      const nome=val('motor-tab-nome');if(!nome){toast('Dê um nome à tabela.');return}
+      await api('POST','/api/v1/motor/tabelas',{nome,regiao:val('motor-tab-regiao')});
+      toast('Tabela criada. Preencha os preços.');recarregarObra()}
+    else if(act==='motor-salvar-precos'){
+      const codigos=[...document.querySelectorAll('[id^="mp-padrao-"]')].map(el=>el.id.slice(10));
+      const precos=codigos.map(codigo=>({codigo,
+        preco_min_centavos:reaisParaCentavos(val('mp-min-'+codigo)),
+        preco_max_centavos:reaisParaCentavos(val('mp-max-'+codigo)),
+        preco_padrao_centavos:reaisParaCentavos(val('mp-padrao-'+codigo))}));
+      const r=await api('PUT','/api/v1/motor/tabelas/'+a.dataset.id+'/precos',{precos});
+      toast('Preços salvos na versão '+r.versao+' da tabela.');recarregarObra()}
+    else if(act==='motor-importar-arquivo'){
+      const input=document.getElementById('motor-quant-arquivo');
+      if(!input||!input.files[0]){toast('Escolha o arquivo JSON de quantitativos do Revit.');return}
+      let q=null;try{q=JSON.parse(await input.files[0].text())}catch(e){toast('Esse arquivo não é um JSON válido de quantitativos.');return}
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'revit',quantitativos:q});
+      toast('Quantitativos importados do arquivo.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
+    else if(act==='motor-importar-quant'){
+      let q=null;try{q=JSON.parse(val('motor-quant-json'))}catch(e){toast('JSON inválido. Cole o JSON de quantitativos do plugin.');return}
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'revit',quantitativos:q});
+      toast('Quantitativos importados.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
+    else if(act==='motor-quant-manual'){
+      const q={areas:{projecao_m2:parseNum(val('motor-area-proj')),cobertura_m2:parseNum(val('motor-area-cob'))},
+        comprimentos:{calha_m:parseNum(val('motor-calha'))},pecas:[],itens:[]};
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'manual',quantitativos:q});
+      toast('Quantitativo manual salvo.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
+    else if(act==='motor-calcular'){
+      const tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
+      const ativa=tabelas.find(t=>t.status==='ativa');
+      const quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
+      let manuais=[];const txtManuais=val('motor-itens-manuais');
+      if(txtManuais){
+        if(txtManuais.startsWith('[')){try{manuais=JSON.parse(txtManuais)}catch(e){toast('Itens especiais: JSON inválido.');return}}
+        else{for(const linha of txtManuais.split('\n').map(x=>x.trim()).filter(Boolean)){
+          const partes=linha.split(';').map(x=>x.trim());
+          if(partes.length<4||!parseNum(partes[2])||parseNum(partes[3])==null){toast('Item especial fora do formato: descrição; unidade; quantidade; preço. Linha: '+linha);return}
+          manuais.push({descricao:partes[0],unidade:partes[1]||'vb',quantidade:parseNum(partes[2]),preco:parseNum(partes[3])});}}}
+      const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/calcular',{
+        tabela_id:ativa&&ativa.id,quantitativo_id:quants[0]&&quants[0].id,
+        prazo_dias:parseNum(val('motor-prazo')),pagamento:val('motor-pagamento'),
+        validade_dias:parseNum(val('motor-validade'))||15,itens_manuais:manuais,
+        distancia:{distanciaKm:parseNum(val('dist-km')),pesoPecasT:parseNum(val('dist-peso')),
+          jaInclusoCentavos:reaisParaCentavos(val('dist-ja-incluso')),pessoasEquipe:parseNum(val('dist-pessoas')),
+          diasMontagem:parseNum(val('dist-dias')),noitesFora:parseNum(val('dist-noites')),
+          viagensCarro:parseNum(val('dist-carro')),empresaExigente:!!(document.getElementById('dist-exigente')||{}).checked,
+          diasTecnicoSeguranca:parseNum(val('dist-tecnico'))},
+        interruptores:{hospedagem:!!(document.getElementById('int-hospedagem')||{}).checked,
+          materiaisFundacao:!!(document.getElementById('int-materiais')||{}).checked,
+          canteiro:!!(document.getElementById('int-canteiro')||{}).checked,placa:!!(document.getElementById('int-placa')||{}).checked},
+        nao_inclui:val('motor-nao-inclui')?val('motor-nao-inclui').split(',').map(x=>x.trim()).filter(Boolean):undefined});
+      toast('Orçamento calculado: '+brl(r.total_centavos)+(r.completo?'':' (faltam preços — veja os avisos)'));recarregarObra()}
+    else if(act==='motor-aplicar'){
+      const orc=await api('GET','/api/v1/obras/'+OBRA+'/orcamento');
+      let rascunho=null;
+      for(const v of orc.variantes||[])for(const rev of v.revisoes||[])if(rev.status==='rascunho')rascunho=rev;
+      if(!rascunho){toast('Crie uma variante e a Rev. em rascunho antes de aplicar.');return}
+      const r=await api('POST','/api/v1/motor/orcamentos/'+a.dataset.id+'/aplicar-revisao',{revisao_id:rascunho.id});
+      toast('Aplicado na '+r.rotulo+': '+brl(r.total_centavos)+'. Confira e publique.');recarregarObra()}
+
+        else if(act==='motor-tabela-consultar'||act==='motor-tabela-comparar'){
+      const caixa=document.getElementById('motor-tabela-consulta');
+      const r=await api('GET','/api/v1/motor/tabelas/'+a.dataset.id);
+      const t=r.tabela;
+      if(act==='motor-tabela-consultar'){
+        caixa.innerHTML=`<div class="revisao"><b>${esc(t.nome)} · versão ${esc(t.versao)}</b>
+          <div class="hint" style="margin:4px 0">${esc(t.regiao||'sem região')} · ${esc(t.ano)} · salva em ${esc(dataBR(t.criado_em))} · somente consulta, não altera nada</div>
+          <div style="overflow-x:auto"><table class="preco-tab"><tr><th>Item</th><th>Un</th><th>Padrão R$</th><th>Mínimo R$</th><th>Máximo R$</th></tr>
+          ${(r.precos||[]).map(p=>`<tr><td>${esc(p.descricao)}</td><td>${esc(p.unidade)}</td><td>${brl(p.preco_padrao_centavos)}</td><td>${brl(p.preco_min_centavos)}</td><td>${brl(p.preco_max_centavos)}</td></tr>`).join('')}
+          </table></div></div>`;
+      }else{
+        const atual=await api('GET','/api/v1/motor/tabelas/'+a.dataset.atual);
+        const mapa=new Map((atual.precos||[]).map(p=>[p.codigo,p]));
+        const difs=(r.precos||[]).filter(p=>{const q=mapa.get(p.codigo);return !q||q.preco_padrao_centavos!==p.preco_padrao_centavos||q.preco_min_centavos!==p.preco_min_centavos||q.preco_max_centavos!==p.preco_max_centavos});
+        caixa.innerHTML=`<div class="revisao"><b>Versão ${esc(t.versao)} comparada com a atual (versão ${esc(atual.tabela.versao)})</b>
+          ${difs.length?difs.map(p=>{const q=mapa.get(p.codigo);return `<div class="kv"><span>${esc(p.descricao)}</span><span>${brl(p.preco_padrao_centavos)} → ${q?brl(q.preco_padrao_centavos):'—'}</span></div>`}).join('')
+            :'<p class="hint">Nenhuma diferença de preço entre as duas versões.</p>'}
+          <p class="hint">Mostra o preço padrão: versão antiga → atual. ${difs.length} item(ns) diferente(s).</p></div>`;
+      }
+      caixa.scrollIntoView({behavior:'smooth',block:'nearest'})}
+    else if(act==='motor-tabela-restaurar'){
+      ask('Voltar a usar os preços da versão '+a.dataset.versao+' como padrão atual? Isso cria uma versão nova com aqueles preços; o histórico inteiro continua guardado.','Voltar a usar',async()=>{
+        const r=await api('POST','/api/v1/motor/tabelas/'+a.dataset.id+'/restaurar',{});
+        toast('Tabela padrão agora é a versão '+r.versao+', com os preços da versão '+r.versao_origem+'.');recarregarObra()})}
+    else if(act==='motor-insumos-restaurar'){
+      ask('Voltar a usar os insumos da versão '+a.dataset.versao+'? Isso cria uma versão nova com aqueles valores; nada é apagado.','Voltar a usar',async()=>{
+        const r=await api('POST','/api/v1/motor/insumos/'+a.dataset.id+'/restaurar',{});
+        toast('Insumos agora na versão '+r.versao+', com os valores da versão '+r.versao_origem+'.');recarregarObra()})}
+    else if(act==='motor-textos-restaurar'){
+      ask('Voltar a usar os textos da versão '+a.dataset.versao+'? Isso cria uma versão nova com aqueles textos; propostas antigas não mudam.','Voltar a usar',async()=>{
+        const r=await api('POST','/api/v1/motor/textos/'+a.dataset.id+'/restaurar',{});
+        toast('Textos agora na versão '+r.versao+', com o conteúdo da versão '+r.versao_origem+'.');recarregarObra()})}
+    else if(act==='motor-salvar-insumos'){
+      const campos=['capacidadeCaminhaoT','aproveitamentoCargaPct','motoristaPorViagemCentavos','dieselCentavosLitro','consumoIdaCarregadoKmL','consumoVoltaVazioKmL','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','refeicoesPorDia','hospedagemCentavosPessoaNoite','carroConsumoKmL','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa'];
+      const dinheiro=['motoristaPorViagemCentavos','dieselCentavosLitro','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','hospedagemCentavosPessoaNoite','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa'];
+      const insumos={};for(const c of campos){const v=parseNum(val('ins-'+c));insumos[c]=v==null?null:(dinheiro.includes(c)?Math.round(v*100):v)}
+      insumos.responsavelTecnico=val('ins-responsavelTecnico');insumos.creaResponsavel=val('ins-creaResponsavel');
+      const r=await api('PUT','/api/v1/motor/insumos',{insumos});
+      toast('Insumos salvos na versão '+r.versao+'.');recarregarObra()}
+    else if(act==='motor-salvar-textos'){
+      const linhas=id=>val(id).split('\n').map(x=>x.trim()).filter(Boolean);
+      const r=await api('PUT','/api/v1/motor/textos',{textos:{condicaoPrazo:val('txt-prazo'),condicaoPagamento:val('txt-pagamento'),condicaoValidade:val('txt-validade'),garantia:val('txt-garantia'),
+        obrigacoesContratante:linhas('txt-contratante'),obrigacoesContratado:linhas('txt-contratado'),consideracoes:linhas('txt-consideracoes')}});
+      toast('Textos salvos na versão '+r.versao+'; propostas antigas mantêm a versão delas.');recarregarObra()}
+
     else if(act==='nova-variante'){
       const nome=val('variante-nome');if(!nome){toast('Dê um nome à variante.');return}
       await api('POST','/api/v1/obras/'+OBRA+'/orcamento/variantes',{nome});toast('Variante criada.');recarregarObra()}
@@ -1540,8 +1968,7 @@ app.addEventListener('click',async e=>{
       if(anteFile&&anteFile.files[0]){toast('Subindo o anteprojeto…');
         anteId=(await subirArquivo(OBRA,anteFile.files[0],'Arquitetonico','anteprojeto')).id}
       await api('PUT','/api/v1/orcamento/revisoes/'+id,{
-        valor:parseNum(val('rev-valor-'+id)),area_m2:parseNum(val('rev-area-'+id)),
-        prazo_dias:parseNum(val('rev-prazo-'+id)),condicoes:val('rev-cond-'+id),resumo:val('rev-resumo-'+id),
+        condicoes:val('rev-cond-'+id),resumo:val('rev-resumo-'+id),
         planilha_arquivo_id:planilhaId||undefined,anteprojeto_arquivo_id:anteId||undefined});
       if(act==='publicar-revisao'){
         const r=await api('POST','/api/v1/orcamento/revisoes/'+id+'/publicar',{});
