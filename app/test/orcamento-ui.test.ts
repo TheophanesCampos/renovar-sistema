@@ -6,6 +6,16 @@ import { describe, expect, it } from 'vitest';
 // Nova variante discreta. Regressão do "não vi onde importar o JSON".
 const html = readFileSync('public/index.html', 'utf8');
 
+describe('página carrega (regressão tela em branco 16/12/2026)', () => {
+  it('script inline da página tem sintaxe válida', () => {
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    expect(scripts.length).toBeGreaterThan(0);
+    // new Function só compila (não executa): erro de sintaxe aqui =
+    // página em branco no navegador, mesmo com HTTP 200.
+    for (const s of scripts) expect(() => new Function(s)).not.toThrow();
+  });
+});
+
 describe('aba Orçamento em passos', () => {
   it('motor é chamado na aba e vem antes do resultado', () => {
     expect(html).toContain('if(podeMotor())html+=await motorCardHTML(r)');
