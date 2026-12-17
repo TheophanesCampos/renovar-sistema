@@ -310,6 +310,9 @@ input[type=file]{width:100%;padding:10px;border:1.5px dashed #cfd6de;border-radi
 .preco-tab th{text-align:left;color:var(--muted);font-size:12px;padding:4px}
 .preco-tab td{padding:4px;vertical-align:middle}
 .preco-tab input{min-height:44px;padding:6px 8px;text-align:right}
+.preco-tab select{min-height:44px;padding:6px 8px;width:100%}
+.preco-tab .tot{font-weight:800;white-space:nowrap;text-align:right}
+.preco-tab input[type=checkbox]{width:22px;height:22px;min-height:22px}
 /* E1: página da obra */
 .abas-obra{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;margin:0 -16px;padding-left:16px;padding-right:16px}
 .abas-obra button{flex:0 0 auto;border:1.5px solid #cfd6de;background:#fff;border-radius:99px;padding:9px 14px;font:600 14px var(--f-body);color:var(--muted);cursor:pointer}
@@ -1306,6 +1309,7 @@ async function mostrarLista(){
   window.scrollTo(0,0)}
 async function rota(){
   if(FICHA&&!CONFLITO)await gravar();
+  if(location.hash==='#orcamentos'){await mostrarOrcamentos();return}
   const obra=/^#obra\/([\w-]+)(?:\/(\w+))?$/.exec(location.hash);
   if(obra){await mostrarObra(obra[1],obra[2]||'visao');return}
   const m=/^#f\/([\w-]+)(\/resumo)?$/.exec(location.hash);
@@ -1392,7 +1396,7 @@ async function mostrarObra(id,aba){
     else alvo.innerHTML=`<div class="card"><h2>${esc((ABAS_OBRA.find(a=>a[0]===OBRA_ABA)||[])[1]||'')}</h2><p class="lead">Em breve: esta etapa entra nas próximas entregas (contrato, projetos, fabricação e montagem), sem fingir que já funciona.</p></div>`;
   }catch(e){alvo.innerHTML=`<div class="errbox">${esc(e.message)}</div>`}
 }
-const recarregarObra=()=>mostrarObra(OBRA,OBRA_ABA);
+const recarregarObra=()=>location.hash==='#orcamentos'?mostrarOrcamentos():mostrarObra(OBRA,OBRA_ABA);
 
 async function abaVisao(){
   const o=OBRA_DADOS.obra,d=o.dados||{},cli=d.cliente||{},gal=d.galpao||{};
@@ -1546,7 +1550,7 @@ const podeMotor=()=>USER&&(USER.perfil==='engenheiro'||USER.perfil==='desenvolve
 const reaisParaCentavos=v=>{const n=parseNum(v);return n==null?0:Math.round(n*100)};
 async function motorCardHTML(orc){
   if(!podeMotor())return '';
-  let tabelas=[],quants=[],orcs=[],insumos=null,textos=null,histInsumos=[],histTextos=[];
+  let tabelas=[],quants=[],orcs=[],insumos=null,textos=null,histInsumos=[],histTextos=[],catalogo=[];
   try{
     tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
     quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
@@ -1555,6 +1559,7 @@ async function motorCardHTML(orc){
     textos=await api('GET','/api/v1/motor/textos');
     try{histInsumos=(await api('GET','/api/v1/motor/insumos/historico')).versoes||[]}catch(e){}
     try{histTextos=(await api('GET','/api/v1/motor/textos/historico')).versoes||[]}catch(e){}
+    try{catalogo=(await api('GET','/api/v1/motor/itens-especiais')).itens||[]}catch(e){}
   }catch(e){return `<div class="card"><h2>Elaborar orçamento</h2><p class="lead">${esc(e.message)}</p></div>`}
   const ativa=tabelas.find(t=>t.status==='ativa');
   let precos=[];
@@ -1562,6 +1567,21 @@ async function motorCardHTML(orc){
   const ins=(insumos&&insumos.insumos)||{};
   const txt=(textos&&textos.textos)||{};
   const dadosObra=(OBRA_DADOS&&OBRA_DADOS.obra&&OBRA_DADOS.obra.dados&&OBRA_DADOS.obra.dados.obra)||{};
+  const ladosFicha=(OBRA_DADOS&&OBRA_DADOS.obra&&OBRA_DADOS.obra.dados&&OBRA_DADOS.obra.dados.lados)||{};
+  const portoesFicha=['frente','fundo','esquerda','direita'].flatMap(lado=>
+    ((ladosFicha[lado]&&ladosFicha[lado].portoes)||[]).map(p=>({lado,qtd:p.qtd||1,largura:p.largura,altura:p.altura})));
+  const linhaEspecial=(prefill)=>`<tr class="item-especial">
+      <td><select class="ie-catalogo" aria-label="Item especial cadastrado ou novo">
+        <option value="">Novo item…</option>
+        ${catalogo.map(i=>`<option value="${esc(i.id)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_centavos)}">${esc(i.descricao)}</option>`).join('')}
+      </select>
+      <input type="text" class="ie-descricao" placeholder="Descrição do item" value="${esc((prefill&&prefill.descricao)||'')}" aria-label="Descrição do item especial"></td>
+      <td><input type="text" inputmode="decimal" class="ie-qtd" value="${esc((prefill&&prefill.quantidade)||1)}" aria-label="Quantidade"></td>
+      <td><select class="ie-unidade" aria-label="Unidade">${['vb','un','m2','m3','m'].map(u=>`<option value="${u}"${prefill&&prefill.unidade===u?' selected':''}>${u}</option>`).join('')}</select></td>
+      <td><input type="text" inputmode="decimal" class="ie-preco" placeholder="0,00" aria-label="Preço unitário em reais"></td>
+      <td class="tot ie-total">R$ 0,00</td>
+      <td><label class="hint" style="display:flex;gap:4px;align-items:center"><input type="checkbox" class="ie-cadastrar"> adicionar ao cadastro</label>
+      <button type="button" class="link" data-act="motor-item-remover">remover</button></td></tr>`;
   const temQuant=quants.length>0;
   const temPrecos=!!ativa&&precos.some(p=>p.preco_padrao_centavos>0);
   const temCalculo=orcs.length>0;
@@ -1588,7 +1608,21 @@ async function motorCardHTML(orc){
         <label class="mini">Projeção do galpão (m²)<input type="text" inputmode="decimal" id="motor-area-proj" placeholder="Ex.: 800"></label>
         <label class="mini">Cobertura (m²)<input type="text" inputmode="decimal" id="motor-area-cob" placeholder="Ex.: 840"></label>
         <label class="mini">Calha (m)<input type="text" inputmode="decimal" id="motor-calha" placeholder="Ex.: 80"></label>
+        <label class="mini">Fechamento (m²)<input type="text" inputmode="decimal" id="motor-fechamento" placeholder="Ex.: 300"></label>
+        <label class="mini">Laje PI (m²)<input type="text" inputmode="decimal" id="motor-laje" placeholder="Ex.: 200"></label>
+        <label class="mini">Lanternim (m²)<input type="text" inputmode="decimal" id="motor-lanternim" placeholder="Sem preço Eunápolis ainda"></label>
+        <label class="mini">Peso total das peças (t) — do Revit, obrigatório p/ transporte/fechar<input type="text" inputmode="decimal" id="motor-peso" placeholder="Ex.: 80"></label>
+        <label class="mini">Escada: quantidade (un)<input type="text" inputmode="numeric" id="motor-escada-qtd" placeholder="Ex.: 1"></label>
+        <label class="mini">Escada: volume interno (m³)<input type="text" inputmode="decimal" id="motor-escada-vol" placeholder="Cliente vê unidade"></label>
+        <label class="mini">Piso: área (m²)<input type="text" inputmode="decimal" id="motor-piso-area" placeholder="Ex.: 800"></label>
+        <label class="mini">Piso: volume interno (m³)<input type="text" inputmode="decimal" id="motor-piso-vol" placeholder="Cliente vê m²"></label>
+        <label class="mini">Piso: espessura (cm)<input type="text" inputmode="decimal" id="motor-piso-esp" placeholder="12"></label>
+        <label class="mini">Banheiro: quantidade (un)<input type="text" inputmode="numeric" id="motor-banheiro-qtd" placeholder="Ex.: 1"></label>
+        <label class="mini">Banheiro: área interna p/ CUB (m²)<input type="text" inputmode="decimal" id="motor-banheiro-area" placeholder="Cliente vê unidade"></label>
+        <label class="mini">Portões (execução): quantidade (un)<input type="text" inputmode="numeric" id="motor-portao-qtd" placeholder="Decisão do orçamento"></label>
+        <label class="mini">Portões: área total interna (m²)<input type="text" inputmode="decimal" id="motor-portao-area" placeholder="Cliente vê valor unitário"></label>
       </div>
+      <p class="hint">Conversões: escada e piso calculam por dentro em m³, banheiro em m² × CUB e portão em m²; na planilha do cliente sai unidade, m² e valor unitário. CUB e preço do portão por m² ficam nos insumos (passo 2), vazios até você preencher — sem inventar.</p>
       <button type="button" class="btn sm" data-act="motor-quant-manual" style="margin-top:8px">Salvar quantitativo manual</button>
     </details>
     ${temQuant?`<p class="hint">Último quantitativo: <b>${esc(quants[0].origem==='revit'?'do Revit':'manual')}</b> em ${esc(dataBR(quants[0].criado_em))}.${quants[0].avisos&&quants[0].avisos.length?'<br>Avisos da conferência com a ficha: '+esc(quants[0].avisos.join(' ')):''}</p>`
@@ -1605,6 +1639,7 @@ async function motorCardHTML(orc){
   }else{
     corpo2=`<p class="hint" style="margin:0 0 8px"><b>${esc(ativa.nome)}</b> · ${esc(ativa.regiao||'sem região')} · ${esc(ativa.ano)} · versão ${esc(ativa.versao)}. Preço padrão é o que entra no cálculo; mínimo e máximo são sua faixa de negociação. Salvar gera versão nova.</p>
     ${tabelaFicticia?'<div class="note" style="margin:0 0 10px"><b>Valor de teste:</b> esta tabela é fictícia, só para testar o fluxo. O total que sair daqui <b>não é preço real</b> — troque pelos seus preços antes de usar de verdade.</div>':''}
+    <div class="note" style="margin:0 0 10px"><b>Conferir (provisório):</b> tabela oficial inicial = Eunápolis RENOVAR-2025 da planilha modelo. Padrão = máximo da planilha e faixas mínimo/máximo da planilha mantidas; +25%/−15% só onde a planilha traz valor único (porta automática e banheiro). Confirmar: 2025 continua vigente em 2026? O +25%/−15% vale para todas as linhas? Anexo, marquise e lanternim só têm preço INCOLAJES, sem Eunápolis — estão zerados, sem inventar.</div>
     <div style="overflow-x:auto"><table class="preco-tab">
     <tr><th>Item</th><th>Un</th><th>Padrão R$</th><th>Mínimo R$</th><th>Máximo R$</th></tr>
     ${precos.map(p=>`<tr><td>${esc(p.descricao)}</td><td>${esc(p.unidade)}</td>
@@ -1657,6 +1692,8 @@ async function motorCardHTML(orc){
       ${campoInsR('certificadosCentavos','Certificados (empresa exigente)',ins.certificadosCentavos)}
       ${campoInsR('epiCentavosPessoa','EPI reforçado por pessoa',ins.epiCentavosPessoa)}
       ${campoInsR('examesCentavosPessoa','Exames por pessoa',ins.examesCentavosPessoa)}
+      ${campoInsR('cubCentavosM2','CUB do banheiro por m² (vazio = usar banheiro padrão)',ins.cubCentavosM2)}
+      ${campoInsR('portaoCentavosM2','Portão por m² (vazio = usar porta da tabela)',ins.portaoCentavosM2)}
       <label class="mini">Responsável técnico (sai na planilha)<input type="text" id="ins-responsavelTecnico" value="${esc(ins.responsavelTecnico||'')}"></label>
       <label class="mini">CREA do responsável<input type="text" id="ins-creaResponsavel" value="${esc(ins.creaResponsavel||'')}"></label>
     </div>
@@ -1682,26 +1719,32 @@ async function motorCardHTML(orc){
   h+=passo(2,'Tabela de preços e insumos',temPrecos,temPrecos?'pronto':'falta preço',corpo2);
 
   h+=passo(3,'Distância, equipe e itens especiais',false,'desta obra',`
-    <p class="hint" style="margin:0 0 10px">O preço padrão já é Eunápolis com entrega local. Aqui entra só o <b>acréscimo</b> de ir mais longe — descontado o que já está incluso, para não cobrar duas vezes. A memória fica só com você; na planilha o acréscimo vai embutido nos itens.</p>
+    <p class="hint" style="margin:0 0 10px">O preço padrão já é Eunápolis com entrega local. Aqui entra só o <b>acréscimo</b> de ir mais longe — descontada a entrega local já embutida no preço, para não cobrar duas vezes. A memória fica só com você; na planilha o acréscimo vai embutido nos itens.</p>
     <div class="grid2">
       <label class="mini">Distância até a obra (km)<input type="text" inputmode="decimal" id="dist-km" value="${numBR(dadosObra.distanciaKm||'')}" placeholder="Ex.: 62"></label>
-      <label class="mini">Peso das peças (toneladas, se souber)<input type="text" inputmode="decimal" id="dist-peso" placeholder="Vem dos quantitativos"></label>
-      <label class="mini">Já incluso no preço padrão (R$)<input type="text" inputmode="decimal" id="dist-ja-incluso" placeholder="Ex.: 2.000"></label>
+      <label class="mini">Peso das peças (toneladas, explícito do Revit)<input type="text" inputmode="decimal" id="dist-peso" placeholder="Obrigatório com distância"></label>
+      <label class="mini">Entrega local já embutida no preço (R$)<input type="text" inputmode="decimal" id="dist-ja-incluso" placeholder="Ex.: 2.000"></label>
       <label class="mini">Pessoas na equipe<input type="text" inputmode="numeric" id="dist-pessoas" placeholder="Ex.: 6"></label>
       <label class="mini">Dias de montagem<input type="text" inputmode="numeric" id="dist-dias" placeholder="Ex.: 10"></label>
       <label class="mini">Noites dormindo fora (0 = volta todo dia)<input type="text" inputmode="numeric" id="dist-noites" value="0"></label>
       <label class="mini">Viagens de carro da equipe<input type="text" inputmode="numeric" id="dist-carro" placeholder="Ex.: 10"></label>
       <label class="mini">Dias de técnico de segurança<input type="text" inputmode="numeric" id="dist-tecnico" placeholder="Só empresa exigente"></label>
     </div>
+    <p class="hint">O preço padrão já embute a entrega local em Eunápolis (fabricação, entrega e montagem local). <b>Entrega local já embutida no preço</b> é quanto dessa entrega local já está dentro do preço: ela é descontada do custo de ir mais longe para não cobrar duas vezes. Sem peso explícito das peças, cálculo com distância e fechamento bloqueiam — não estimamos por volume.</p>
     <label class="check-row"><input type="checkbox" id="dist-exigente"><span>Empresa exigente em segurança (técnico, certificados, EPI reforçado e exames entram no custo)</span></label>
     <p class="hint" style="margin:10px 0 4px"><b>Na planilha, o cliente fornece:</b></p>
     <label class="check-row"><input type="checkbox" id="int-hospedagem" checked><span>Hospedagem e alimentação dos montadores</span></label>
     <label class="check-row"><input type="checkbox" id="int-materiais" checked><span>Materiais de fundação (areia, cimento e brita)</span></label>
     <label class="check-row"><input type="checkbox" id="int-canteiro" checked><span>Canteiro de obras (água, energia, banheiro...)</span></label>
     <label class="check-row"><input type="checkbox" id="int-placa" checked><span>Placa de publicidade da Renovar na obra</span></label>
-    <label class="mini" style="margin-top:10px">Itens especiais desta obra (muro de arrimo, fundação em estaca, secador, obras civis)
-      <textarea id="motor-itens-manuais" rows="2" placeholder="Um por linha: descrição; unidade; quantidade; preço — ex.: Muro de arrimo; vb; 1; 45000"></textarea></label>
-    <p class="hint">Item especial entra aqui na elaboração, não na solicitação. Quando entra, ele aparece na planilha e sai do “Não inclui” sozinho.</p>
+    ${portoesFicha.length?`<div class="note" style="margin:10px 0"><b>Portões da ficha (vão):</b> ${portoesFicha.map(p=>esc(p.qtd)+'× '+esc(p.lado)+' '+esc(p.largura||'?')+'×'+esc(p.altura||'?')+' m').join(' · ')}. Isso é só o vão do Lado a lado: a <b>execução</b> do portão é decisão sua aqui no orçamento e não entra automática. Para incluir, adicione como item especial abaixo ou informe os portões nos quantitativos (passo 1).</div>`:''}
+    <p class="hint" style="margin:10px 0 4px"><b>Itens especiais desta obra</b> (muro de arrimo, fundação em estaca, secador, obras civis, execução de portão): escolha um item do cadastro ou crie um novo na linha. Item novo pode entrar no cadastro para as próximas obras.</p>
+    <div style="overflow-x:auto"><table class="preco-tab" id="motor-itens-especiais">
+      <tr><th>Item especial</th><th>Qtd</th><th>Un</th><th>Preço R$</th><th>Total</th><th>Cadastro</th></tr>
+      <tbody id="motor-itens-corpo">${linhaEspecial()}</tbody>
+    </table></div>
+    <button type="button" class="btn sm" data-act="motor-item-adicionar" style="margin-top:8px">Adicionar linha de item especial</button>
+    <p class="hint">Item especial entra aqui na elaboração, não na solicitação. Quando entra, ele aparece na planilha e sai do “Não inclui” sozinho. Cadastro completo na página Orçamentos do menu.</p>
     <label class="mini">“Não inclui” extra (separado por vírgula, opcional)<input type="text" id="motor-nao-inclui" placeholder="Deixe vazio para gerar do escopo"></label>`);
 
   const falta=[];
@@ -1729,8 +1772,8 @@ async function motorCardHTML(orc){
       ${o.prazo_dias?`<div class="kv"><span>Prazo</span><span>${esc(o.prazo_dias)} dias</span></div>`:''}
       ${o.tabela_nome?`<div class="kv"><span>Tabela de preços usada</span><span>${esc(o.tabela_nome)} · ${esc(o.tabela_regiao||'sem região')} · ${esc(o.tabela_ano)} · versão ${esc(o.tabela_versao)}</span></div>`:''}
       ${o.textos_versao?`<div class="kv"><span>Textos da planilha</span><span>versão ${esc(o.textos_versao)}</span></div>`:''}
-      ${(o.itens||[]).map(i=>`<div class="kv"><span>${esc(i.descricao)} · ${esc(String(i.quantidade).replace('.',','))} ${esc(i.unidade)}</span><span>${brl(i.total_centavos)}</span></div>`).join('')}
-      ${dist&&dist.acrescimoCentavos?`<div class="hint">Distância (memória só sua): ${esc(dist.viagensCaminhao)} viagens de caminhão · transporte ${brl(dist.transporteCentavos)} · equipe ${brl(dist.equipeCentavos)}${dist.segurancaCentavos?' · segurança '+brl(dist.segurancaCentavos):''} · bruto ${brl(dist.brutoCentavos)} − já incluso ${brl(dist.jaInclusoCentavos)} = acréscimo embutido <b>${brl(dist.acrescimoCentavos)}</b></div>`:''}
+      ${(o.itens||[]).map(i=>`<div class="kv"><span>${esc(i.descricao)} · ${esc(String(i.quantidade).replace('.',','))} ${esc(i.unidade)}${i.memoria?'<br><span class="hint">'+esc(i.memoria)+'</span>':''}</span><span>${brl(i.total_centavos)}</span></div>`).join('')}
+      ${dist&&dist.acrescimoCentavos?`<div class="hint">Distância (memória só sua): ${esc(dist.viagensCaminhao)} viagens de caminhão · transporte ${brl(dist.transporteCentavos)} · equipe ${brl(dist.equipeCentavos)}${dist.segurancaCentavos?' · segurança '+brl(dist.segurancaCentavos):''} · bruto ${brl(dist.brutoCentavos)} − entrega local já embutida ${brl(dist.jaInclusoCentavos)} = acréscimo embutido <b>${brl(dist.acrescimoCentavos)}</b></div>`:''}
       ${(o.nao_inclui||[]).length?`<div class="hint">Não inclui: ${esc(o.nao_inclui.join(', '))}</div>`:''}
       ${(o.avisos||[]).length?`<div class="hint"><b>Avisos:</b> ${esc(o.avisos.join(' '))}</div>`:''}
       <div class="sol-row" style="margin-top:8px">
@@ -1750,8 +1793,10 @@ async function baixarMotor(url,nome){
   const h={};if(ATUAR())h['X-Atuar-Como']=ATUAR();
   const r=await fetch(url,{headers:h,credentials:'same-origin'});
   if(!r.ok){let j=null;try{j=await r.json()}catch(e){}throw new Error((j&&j.erro)||'Não foi possível baixar.')}
+  const disp=r.headers.get('content-disposition')||'';
+  const m=/filename="?([^";]+)"?/.exec(disp);
   const blob=await r.blob();const a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  a.href=URL.createObjectURL(blob);a.download=m?m[1]:nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
 
 async function abaArquivos(){
@@ -1870,21 +1915,51 @@ app.addEventListener('click',async e=>{
       const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'revit',quantitativos:q});
       toast('Quantitativos importados.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
     else if(act==='motor-quant-manual'){
-      const q={areas:{projecao_m2:parseNum(val('motor-area-proj')),cobertura_m2:parseNum(val('motor-area-cob'))},
-        comprimentos:{calha_m:parseNum(val('motor-calha'))},pecas:[],itens:[]};
+      const espCm=parseNum(val('motor-piso-esp'));
+      const q={areas:{projecao_m2:parseNum(val('motor-area-proj')),cobertura_m2:parseNum(val('motor-area-cob')),
+          fechamento_m2:parseNum(val('motor-fechamento')),laje_m2:parseNum(val('motor-laje')),
+          lanternim_m2:parseNum(val('motor-lanternim')),piso_m2:parseNum(val('motor-piso-area')),
+          banheiro_m2:parseNum(val('motor-banheiro-area'))},
+        comprimentos:{calha_m:parseNum(val('motor-calha'))},
+        peso_total_t:parseNum(val('motor-peso')),
+        escada:{quantidade:parseNum(val('motor-escada-qtd')),volume_m3:parseNum(val('motor-escada-vol'))},
+        piso:{area_m2:parseNum(val('motor-piso-area')),volume_m3:parseNum(val('motor-piso-vol')),
+          espessura_m:espCm?espCm/100:null},
+        banheiro:{quantidade:parseNum(val('motor-banheiro-qtd')),area_m2:parseNum(val('motor-banheiro-area'))},
+        portoes:parseNum(val('motor-portao-qtd'))||parseNum(val('motor-portao-area'))
+          ?[{descricao:'Portão (execução)',quantidade:parseNum(val('motor-portao-qtd'))||1,area_m2:parseNum(val('motor-portao-area'))}]:[],
+        pecas:[],itens:[]};
       const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',{origem:'manual',quantitativos:q});
       toast('Quantitativo manual salvo.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));recarregarObra()}
+    else if(act==='motor-item-adicionar'){
+      const corpo=document.getElementById('motor-itens-corpo');
+      const primeira=corpo.querySelector('.item-especial');
+      if(primeira){const nova=primeira.cloneNode(true);
+        nova.querySelector('.ie-catalogo').value='';nova.querySelector('.ie-descricao').value='';
+        nova.querySelector('.ie-qtd').value='1';nova.querySelector('.ie-preco').value='';
+        nova.querySelector('.ie-cadastrar').checked=false;nova.querySelector('.ie-total').textContent='R$ 0,00';
+        corpo.appendChild(nova)}}
+    else if(act==='motor-item-remover'){
+      const linha=a.closest('.item-especial');const corpo=document.getElementById('motor-itens-corpo');
+      if(linha&&corpo.querySelectorAll('.item-especial').length>1)linha.remove();
+      else if(linha){linha.querySelector('.ie-descricao').value='';linha.querySelector('.ie-preco').value='';
+        linha.querySelector('.ie-catalogo').value='';linha.querySelector('.ie-total').textContent='R$ 0,00'}}
     else if(act==='motor-calcular'){
       const tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
       const ativa=tabelas.find(t=>t.status==='ativa');
       const quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
-      let manuais=[];const txtManuais=val('motor-itens-manuais');
-      if(txtManuais){
-        if(txtManuais.startsWith('[')){try{manuais=JSON.parse(txtManuais)}catch(e){toast('Itens especiais: JSON inválido.');return}}
-        else{for(const linha of txtManuais.split('\n').map(x=>x.trim()).filter(Boolean)){
-          const partes=linha.split(';').map(x=>x.trim());
-          if(partes.length<4||!parseNum(partes[2])||parseNum(partes[3])==null){toast('Item especial fora do formato: descrição; unidade; quantidade; preço. Linha: '+linha);return}
-          manuais.push({descricao:partes[0],unidade:partes[1]||'vb',quantidade:parseNum(partes[2]),preco:parseNum(partes[3])});}}}
+      const manuais=[];
+      for(const linha of document.querySelectorAll('#motor-itens-corpo .item-especial')){
+        const descricao=linha.querySelector('.ie-descricao').value.trim();
+        const catalogoId=linha.querySelector('.ie-catalogo').value||null;
+        if(!descricao&&!catalogoId)continue;
+        const qtd=parseNum(linha.querySelector('.ie-qtd').value);
+        const preco=parseNum(linha.querySelector('.ie-preco').value);
+        if(!qtd){toast('Item especial "'+(descricao||'do cadastro')+'": informe a quantidade.');return}
+        if(preco==null&&!catalogoId){toast('Item especial "'+descricao+'": informe o preço.');return}
+        manuais.push({descricao:descricao||'Item especial',unidade:linha.querySelector('.ie-unidade').value,
+          quantidade:qtd,preco:preco,catalogo_id:catalogoId,
+          adicionar_ao_catalogo:!!linha.querySelector('.ie-cadastrar').checked});}
       const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/calcular',{
         tabela_id:ativa&&ativa.id,quantitativo_id:quants[0]&&quants[0].id,
         prazo_dias:parseNum(val('motor-prazo')),pagamento:val('motor-pagamento'),
@@ -1940,8 +2015,8 @@ app.addEventListener('click',async e=>{
         const r=await api('POST','/api/v1/motor/textos/'+a.dataset.id+'/restaurar',{});
         toast('Textos agora na versão '+r.versao+', com o conteúdo da versão '+r.versao_origem+'.');recarregarObra()})}
     else if(act==='motor-salvar-insumos'){
-      const campos=['capacidadeCaminhaoT','aproveitamentoCargaPct','motoristaPorViagemCentavos','dieselCentavosLitro','consumoIdaCarregadoKmL','consumoVoltaVazioKmL','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','refeicoesPorDia','hospedagemCentavosPessoaNoite','carroConsumoKmL','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa'];
-      const dinheiro=['motoristaPorViagemCentavos','dieselCentavosLitro','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','hospedagemCentavosPessoaNoite','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa'];
+      const campos=['capacidadeCaminhaoT','aproveitamentoCargaPct','motoristaPorViagemCentavos','dieselCentavosLitro','consumoIdaCarregadoKmL','consumoVoltaVazioKmL','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','refeicoesPorDia','hospedagemCentavosPessoaNoite','carroConsumoKmL','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa','cubCentavosM2','portaoCentavosM2'];
+      const dinheiro=['motoristaPorViagemCentavos','dieselCentavosLitro','desgasteCentavosKm','pedagioPorViagemCentavos','marmitaCentavos','hospedagemCentavosPessoaNoite','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa','cubCentavosM2','portaoCentavosM2'];
       const insumos={};for(const c of campos){const v=parseNum(val('ins-'+c));insumos[c]=v==null?null:(dinheiro.includes(c)?Math.round(v*100):v)}
       insumos.responsavelTecnico=val('ins-responsavelTecnico');insumos.creaResponsavel=val('ins-creaResponsavel');
       const r=await api('PUT','/api/v1/motor/insumos',{insumos});
@@ -1952,6 +2027,44 @@ app.addEventListener('click',async e=>{
         obrigacoesContratante:linhas('txt-contratante'),obrigacoesContratado:linhas('txt-contratado'),consideracoes:linhas('txt-consideracoes')}});
       toast('Textos salvos na versão '+r.versao+'; propostas antigas mantêm a versão delas.');recarregarObra()}
 
+    else if(act==='orcamentos-pagina'){location.hash='#orcamentos'}
+    else if(act==='catalogo-criar'){
+      const descricao=val('cat-descricao');if(!descricao){toast('Dê a descrição do item especial.');return}
+      await api('POST','/api/v1/motor/itens-especiais',{descricao,unidade:val('cat-unidade'),
+        preco_centavos:reaisParaCentavos(val('cat-preco'))});
+      toast('Item especial adicionado ao cadastro.');mostrarOrcamentos()}
+    else if(act==='catalogo-arquivar'){
+      ask('Arquivar "'+a.dataset.nome+'" do cadastro de itens especiais? Orçamentos antigos não mudam.','Arquivar',async()=>{
+        await api('DELETE','/api/v1/motor/itens-especiais/'+a.dataset.id);
+        toast('Item arquivado.');mostrarOrcamentos()})}
+    else if(act==='composicao-criar'){
+      const descricao=val('comp-descricao');if(!descricao){toast('Dê a descrição da composição.');return}
+      const itens=[];
+      for(const linha of val('comp-itens').split('\n').map(x=>x.trim()).filter(Boolean)){
+        const partes=linha.split(';').map(x=>x.trim());
+        if(partes.length<4||!parseNum(partes[2])){toast('Item da composição fora do formato: descrição; unidade; quantidade; preço. Linha: '+linha);return}
+        itens.push({descricao:partes[0],unidade:partes[1]||'vb',quantidade:parseNum(partes[2]),
+          preco_centavos:reaisParaCentavos(partes[3])});}
+      await api('POST','/api/v1/motor/composicoes',{descricao,codigo:val('comp-codigo'),
+        unidade:val('comp-unidade'),itens});
+      toast('Composição cadastrada (base manual, sem integração OrçaObra ainda).');mostrarOrcamentos()}
+    else if(act==='transporte-simular'){
+      const r=await api('POST','/api/v1/motor/transporte/simular',{distancia:{
+        distanciaKm:parseNum(val('sim-km')),pesoPecasT:parseNum(val('sim-peso')),
+        jaInclusoCentavos:reaisParaCentavos(val('sim-ja-incluso')),
+        pessoasEquipe:parseNum(val('sim-pessoas')),diasMontagem:parseNum(val('sim-dias')),
+        noitesFora:parseNum(val('sim-noites')),
+        empresaExigente:!!(document.getElementById('sim-exigente')||{}).checked}});
+      const d=r.distancia;const alvo=document.getElementById('sim-resultado');
+      if(alvo)alvo.innerHTML=`<div class="revisao"><b>Simulação (insumos versão ${esc(r.insumos_versao)})</b>
+        <div class="kv"><span>Viagens de caminhão</span><span>${esc(d.viagensCaminhao)}</span></div>
+        <div class="kv"><span>Custo por viagem</span><span>${brl(d.custoPorViagemCentavos)}</span></div>
+        <div class="kv"><span>Transporte</span><span>${brl(d.transporteCentavos)}</span></div>
+        <div class="kv"><span>Equipe</span><span>${brl(d.equipeCentavos)}</span></div>
+        ${d.segurancaCentavos?`<div class="kv"><span>Segurança</span><span>${brl(d.segurancaCentavos)}</span></div>`:''}
+        <div class="kv"><span>Bruto − entrega local já embutida</span><span>${brl(d.brutoCentavos)} − ${brl(d.jaInclusoCentavos)}</span></div>
+        <div class="kv"><span><b>Acréscimo de distância</b></span><span><b>${brl(d.acrescimoCentavos)}</b></span></div>
+        ${(d.avisos||[]).length?`<div class="hint"><b>Avisos:</b> ${esc(d.avisos.join(' '))}</div>`:''}</div>`}
     else if(act==='nova-variante'){
       const nome=val('variante-nome');if(!nome){toast('Dê um nome à variante.');return}
       await api('POST','/api/v1/obras/'+OBRA+'/orcamento/variantes',{nome});toast('Variante criada.');recarregarObra()}
@@ -2021,6 +2134,158 @@ app.addEventListener('click',async e=>{
   }catch(err){toast(err.message)}
 });
 
+/* Tabelinha de itens especiais: escolher do cadastro preenche a linha;
+   digitar quantidade/preço atualiza o total da linha. */
+document.addEventListener('change',e=>{
+  const sel=e.target.closest&&e.target.closest('.ie-catalogo');if(!sel)return;
+  const linha=sel.closest('.item-especial');const opt=sel.selectedOptions[0];
+  if(!linha||!opt||!sel.value)return;
+  linha.querySelector('.ie-descricao').value=opt.dataset.descricao||'';
+  linha.querySelector('.ie-unidade').value=opt.dataset.unidade||'vb';
+  const preco=Number(opt.dataset.preco||0);
+  linha.querySelector('.ie-preco').value=preco?String(preco/100).replace('.',','):'';
+  linha.querySelector('.ie-preco').dispatchEvent(new Event('input',{bubbles:true}));});
+document.addEventListener('input',e=>{
+  const campo=e.target.closest&&e.target.closest('.ie-qtd,.ie-preco');if(!campo)return;
+  const linha=campo.closest('.item-especial');if(!linha)return;
+  const qtd=parseNum(linha.querySelector('.ie-qtd').value)||0;
+  const preco=parseNum(linha.querySelector('.ie-preco').value)||0;
+  linha.querySelector('.ie-total').textContent=brl(Math.round(qtd*preco*100));});
+
+
+/* ===== Página Orçamentos (só engenheiro): preços padrão/histórico,
+   transporte, catálogo de itens especiais e base de composições.
+   Diretor/encarregado não veem o menu e a API responde 403. ===== */
+async function mostrarOrcamentos(){
+  FICHA=null;
+  const cabecalho=`<header class="top"><div class="wrap"><div class="top-row"><img class="logo claro" src="/logo/renovar-logo-light.svg" alt="Renovar" width="109" height="58"><img class="logo escuro" src="/logo/renovar-logo-dark.svg" alt="Renovar" width="109" height="58"><span class="pill">${esc(USER?USER.nome:'')}</span></div></div></header>`;
+  if(!podeMotor()){
+    $('#app').innerHTML=`${cabecalho}<main class="wrap">${devBar()}<h1>Orçamentos</h1>
+    <div class="card"><p class="lead">Esta página é ferramenta interna do engenheiro. Valores, tabelas e custos não ficam visíveis para a sua função.</p>
+    <button type="button" class="btn" data-act="lista">Voltar às obras</button></div></main>`;return}
+  let tabelas=[],insumos=null,histInsumos=[],catalogo=[],composicoes=[];
+  try{
+    tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
+    insumos=await api('GET','/api/v1/motor/insumos');
+    try{histInsumos=(await api('GET','/api/v1/motor/insumos/historico')).versoes||[]}catch(e){}
+    catalogo=(await api('GET','/api/v1/motor/itens-especiais')).itens||[];
+    composicoes=(await api('GET','/api/v1/motor/composicoes')).composicoes||[];
+  }catch(e){$('#app').innerHTML=`${cabecalho}<main class="wrap">${devBar()}<h1>Orçamentos</h1><div class="errbox">${esc(e.message)}</div></main>`;return}
+  const ativa=tabelas.find(t=>t.status==='ativa');
+  let precos=[];
+  if(ativa){try{precos=(await api('GET','/api/v1/motor/tabelas/'+ativa.id)).precos||[]}catch(e){}}
+  const ins=(insumos&&insumos.insumos)||{};
+  const reais=v=>v?esc(String(v/100).replace('.',',')):'';
+  const numBR=v=>v==null||v===''?'':esc(String(v).replace('.',','));
+  const campoIns=(id,rotulo,valor)=>`<label class="mini">${rotulo}<input type="text" inputmode="decimal" id="ins-${id}" value="${numBR(valor)}"></label>`;
+  const campoInsR=(id,rotulo,cent)=>`<label class="mini">${rotulo} (R$)<input type="text" inputmode="decimal" id="ins-${id}" value="${reais(cent)}"></label>`;
+  $('#app').innerHTML=`${cabecalho}<main class="wrap">${devBar()}
+  <button type="button" class="link" data-act="lista">← Obras e solicitações</button>
+  <h1>Orçamentos (só você vê)</h1>
+  <p class="lead">Preços padrão, transporte, itens especiais e composições da sua ferramenta de orçamento. O diretor recebe só a planilha com valor e o resumo da revisão.</p>
+
+  <div class="card"><h2>Preços padrão</h2>
+  ${ativa?`<p class="hint" style="margin:0 0 8px"><b>${esc(ativa.nome)}</b> · ${esc(ativa.regiao||'sem região')} · ${esc(ativa.ano)} · versão ${esc(ativa.versao)}. Preço padrão entra no cálculo; mínimo e máximo são a faixa de negociação. Salvar gera versão nova e a antiga fica no histórico.</p>
+  <div class="note" style="margin:0 0 10px"><b>Conferir (provisório):</b> oficial inicial = Eunápolis RENOVAR-2025 da planilha modelo; padrão = máximo, faixas da planilha mantidas, +25%/−15% só em porta automática e banheiro (valor único). Confirmar se 2025 vale em 2026 e se o +25%/−15% vale para todas as linhas. Anexo/marquise/lanternim sem preço Eunápolis: zerados.</div>
+  <div style="overflow-x:auto"><table class="preco-tab">
+  <tr><th>Item</th><th>Un</th><th>Padrão R$</th><th>Mínimo R$</th><th>Máximo R$</th></tr>
+  ${precos.map(p=>`<tr><td>${esc(p.descricao)}</td><td>${esc(p.unidade)}</td>
+    <td><input type="text" inputmode="decimal" id="mp-padrao-${esc(p.codigo)}" value="${reais(p.preco_padrao_centavos)}" aria-label="Preço padrão de ${esc(p.descricao)}"></td>
+    <td><input type="text" inputmode="decimal" id="mp-min-${esc(p.codigo)}" value="${reais(p.preco_min_centavos)}" aria-label="Preço mínimo de ${esc(p.descricao)}"></td>
+    <td><input type="text" inputmode="decimal" id="mp-max-${esc(p.codigo)}" value="${reais(p.preco_max_centavos)}" aria-label="Preço máximo de ${esc(p.descricao)}"></td></tr>`).join('')}
+  </table></div>
+  <button type="button" class="btn pri" data-act="motor-salvar-precos" data-id="${esc(ativa.id)}" style="margin-top:8px">Salvar preços (versão nova)</button>`
+  :`<p class="hint">Ainda não há tabela de preços ativa.</p>
+    <div class="grid2"><label class="mini">Nome da tabela<input type="text" id="motor-tab-nome" placeholder="Ex.: Padrão Eunápolis"></label>
+    <label class="mini">Região<input type="text" id="motor-tab-regiao" placeholder="Ex.: Eunápolis"></label></div>
+    <button type="button" class="btn pri" data-act="motor-criar-tabela" style="margin-top:8px">Criar tabela</button>`}
+  <details class="motor-extra"><summary>Histórico das tabelas padrão (${tabelas.length} versão${tabelas.length===1?'':'ões'})</summary>
+    <p class="hint">Consultar não altera nada. Voltar a usar uma versão antiga cria uma versão nova com aqueles preços — nada é apagado.</p>
+    ${[...tabelas].sort((a,b)=>String(b.criado_em).localeCompare(String(a.criado_em))).map(t=>`
+    <div class="revisao"><b>${esc(t.nome)}</b> <span class="tag">${t.status==='ativa'?'padrão atual':'versão antiga'}</span>
+      <div class="hint" style="margin:4px 0">${esc(t.regiao||'sem região')} · ${esc(t.ano)} · versão ${esc(t.versao)} · salva em ${esc(dataBR(t.criado_em))}</div>
+      <div class="sol-row"><button type="button" class="btn xs" data-act="motor-tabela-consultar" data-id="${esc(t.id)}">Consultar</button>
+      ${t.status!=='ativa'&&ativa?`<button type="button" class="btn xs" data-act="motor-tabela-comparar" data-id="${esc(t.id)}" data-atual="${esc(ativa.id)}">Comparar com a atual</button>
+      <button type="button" class="btn xs pri" data-act="motor-tabela-restaurar" data-id="${esc(t.id)}" data-versao="${esc(t.versao)}">Voltar a usar esta</button>`:''}</div>
+    </div>`).join('')}
+    <div id="motor-tabela-consulta"></div>
+  </details></div>
+
+  <div class="card"><h2>Transporte e distância</h2>
+  <p class="hint" style="margin:0 0 10px">O preço padrão já embute a <b>entrega local em Eunápolis</b>. Outra cidade entra só como acréscimo: viagens de caminhão pelo teto do peso explícito das peças ÷ capacidade útil, custo por viagem (motorista + diesel ida carregado/volta vazio + desgaste + pedágio), equipe e segurança de empresa exigente — descontada a entrega local já embutida no preço. Sem peso explícito do Revit, não calcula: não estimamos por volume.</p>
+  <div class="grid2">
+    ${campoIns('capacidadeCaminhaoT','Caminhão leva (toneladas)',ins.capacidadeCaminhaoT)}
+    ${campoIns('aproveitamentoCargaPct','Aproveitamento da carga (%)',ins.aproveitamentoCargaPct)}
+    ${campoInsR('motoristaPorViagemCentavos','Motorista por viagem',ins.motoristaPorViagemCentavos)}
+    ${campoInsR('dieselCentavosLitro','Diesel por litro',ins.dieselCentavosLitro)}
+    ${campoIns('consumoIdaCarregadoKmL','Consumo ida carregado (km/l)',ins.consumoIdaCarregadoKmL)}
+    ${campoIns('consumoVoltaVazioKmL','Consumo volta vazio (km/l)',ins.consumoVoltaVazioKmL)}
+    ${campoInsR('desgasteCentavosKm','Desgaste por km',ins.desgasteCentavosKm)}
+    ${campoInsR('pedagioPorViagemCentavos','Pedágio por viagem',ins.pedagioPorViagemCentavos)}
+    ${campoInsR('marmitaCentavos','Marmita por refeição',ins.marmitaCentavos)}
+    ${campoIns('refeicoesPorDia','Refeições por dia',ins.refeicoesPorDia)}
+    ${campoInsR('hospedagemCentavosPessoaNoite','Hospedagem pessoa/noite',ins.hospedagemCentavosPessoaNoite)}
+    ${campoIns('carroConsumoKmL','Carro da equipe (km/l)',ins.carroConsumoKmL)}
+    ${campoInsR('carroCombustivelCentavosLitro','Combustível do carro por litro',ins.carroCombustivelCentavosLitro)}
+    ${campoInsR('carroAluguelCentavosDia','Aluguel de carro por dia',ins.carroAluguelCentavosDia)}
+    ${campoInsR('tecnicoSegurancaCentavosDia','Técnico de segurança por dia',ins.tecnicoSegurancaCentavosDia)}
+    ${campoInsR('certificadosCentavos','Certificados (empresa exigente)',ins.certificadosCentavos)}
+    ${campoInsR('epiCentavosPessoa','EPI reforçado por pessoa',ins.epiCentavosPessoa)}
+    ${campoInsR('examesCentavosPessoa','Exames por pessoa',ins.examesCentavosPessoa)}
+    ${campoInsR('cubCentavosM2','CUB do banheiro por m² (vazio = banheiro padrão)',ins.cubCentavosM2)}
+    ${campoInsR('portaoCentavosM2','Portão por m² (vazio = porta da tabela)',ins.portaoCentavosM2)}
+    <label class="mini">Responsável técnico (sai na planilha)<input type="text" id="ins-responsavelTecnico" value="${esc(ins.responsavelTecnico||'')}"></label>
+    <label class="mini">CREA do responsável<input type="text" id="ins-creaResponsavel" value="${esc(ins.creaResponsavel||'')}"></label>
+  </div>
+  <button type="button" class="btn sm pri" data-act="motor-salvar-insumos" style="margin-top:8px">Salvar insumos (versão ${esc(insumos?insumos.versao:0)} → nova)</button>
+  ${histInsumos.length?`<p class="hint" style="margin-top:12px"><b>Histórico dos insumos:</b></p>
+  ${histInsumos.map(v=>`<div class="kv"><span>Versão ${esc(v.versao)} · ${esc(dataBR(v.criado_em))}${v.status==='ativa'?' · atual':''}</span>
+    <span>${v.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-insumos-restaurar" data-id="${esc(v.id)}" data-versao="${esc(v.versao)}">Voltar a usar</button>`:''}</span></div>`).join('')}`:''}
+  <details class="motor-extra"><summary>Simular transporte (sem gravar orçamento)</summary>
+    <div class="grid2">
+      <label class="mini">Distância até a obra (km, ida)<input type="text" inputmode="decimal" id="sim-km" placeholder="Ex.: 62"></label>
+      <label class="mini">Peso explícito das peças (t)<input type="text" inputmode="decimal" id="sim-peso" placeholder="Do Revit"></label>
+      <label class="mini">Entrega local já embutida no preço (R$)<input type="text" inputmode="decimal" id="sim-ja-incluso" placeholder="Ex.: 2.000"></label>
+      <label class="mini">Pessoas na equipe<input type="text" inputmode="numeric" id="sim-pessoas" placeholder="Ex.: 6"></label>
+      <label class="mini">Dias de montagem<input type="text" inputmode="numeric" id="sim-dias" placeholder="Ex.: 10"></label>
+      <label class="mini">Noites dormindo fora<input type="text" inputmode="numeric" id="sim-noites" value="0"></label>
+    </div>
+    <label class="check-row"><input type="checkbox" id="sim-exigente"><span>Empresa exigente em segurança</span></label>
+    <button type="button" class="btn sm pri" data-act="transporte-simular">Simular</button>
+    <div id="sim-resultado" style="margin-top:10px"></div>
+  </details></div>
+
+  <div class="card"><h2>Itens especiais (cadastro)</h2>
+  <p class="hint" style="margin:0 0 10px">Itens recorrentes para escolher na tabelinha do orçamento da obra (muro de arrimo, fundação em estaca, secador...). Arquivar tira da escolha, sem apagar orçamento antigo.</p>
+  ${catalogo.length?`<div style="overflow-x:auto"><table class="preco-tab">
+    <tr><th>Item</th><th>Un</th><th>Preço R$</th><th></th></tr>
+    ${catalogo.map(i=>`<tr><td>${esc(i.descricao)}</td><td>${esc(i.unidade)}</td><td class="tot">${brl(i.preco_centavos)}</td>
+    <td><button type="button" class="link" data-act="catalogo-arquivar" data-id="${esc(i.id)}" data-nome="${esc(i.descricao)}">arquivar</button></td></tr>`).join('')}
+  </table></div>`:'<p class="hint">Cadastro vazio ainda. Crie o primeiro item abaixo ou marque “adicionar ao cadastro” numa linha de item especial do orçamento.</p>'}
+  <div class="grid2" style="margin-top:10px">
+    <label class="mini">Novo item: descrição<input type="text" id="cat-descricao" placeholder="Ex.: Muro de arrimo"></label>
+    <label class="mini">Unidade<select id="cat-unidade"><option value="vb">vb</option><option value="un">un</option><option value="m2">m²</option><option value="m3">m³</option><option value="m">m</option></select></label>
+    <label class="mini">Preço (R$)<input type="text" inputmode="decimal" id="cat-preco" placeholder="Ex.: 45000"></label>
+  </div>
+  <button type="button" class="btn sm pri" data-act="catalogo-criar">Adicionar ao cadastro</button></div>
+
+  <div class="card"><h2>Composições (base futura do OrçaObra)</h2>
+  <div class="note" style="margin:0 0 10px">Base preparada para as composições futuras do OrçaObra. <b>Hoje não há integração ligada</b>: é cadastro manual honesto, nasce vazio e nada é importado ou calculado daqui ainda.</div>
+  ${composicoes.length?composicoes.map(comp=>`<div class="revisao"><b>${esc(comp.descricao)}</b> <span class="tag">${esc(comp.unidade)}</span>
+    <div class="hint" style="margin:4px 0">${esc(comp.codigo||'sem código')} · fonte: ${esc(comp.fonte)} · total dos itens: ${brl(comp.total_centavos)}</div>
+    ${(comp.itens||[]).map(i=>`<div class="kv"><span>${esc(i.descricao)} · ${esc(String(i.quantidade).replace('.',','))} ${esc(i.unidade)}</span><span>${brl(Math.round(i.quantidade*i.preco_centavos))}</span></div>`).join('')}
+  </div>`).join(''):'<p class="hint">Nenhuma composição cadastrada ainda.</p>'}
+  <div class="grid2" style="margin-top:10px">
+    <label class="mini">Nova composição: descrição<input type="text" id="comp-descricao" placeholder="Ex.: Fundação em estaca (composição)"></label>
+    <label class="mini">Código (opcional)<input type="text" id="comp-codigo" placeholder="Ex.: COMP-001"></label>
+    <label class="mini">Unidade<select id="comp-unidade"><option value="vb">vb</option><option value="un">un</option><option value="m2">m²</option><option value="m3">m³</option><option value="m">m</option></select></label>
+  </div>
+  <label class="mini">Itens da composição (um por linha: descrição; unidade; quantidade; preço)
+    <textarea id="comp-itens" rows="3" placeholder="Ex.: Estaca escavada; m; 120; 180"></textarea></label>
+  <button type="button" class="btn sm pri" data-act="composicao-criar">Cadastrar composição</button></div>
+  </main>`;
+  window.scrollTo(0,0)}
+
 /* Navegação principal com itens futuros (em breve), sem fingir que funcionam. */
 function navHTML(){
   const enc=USER&&USER.perfil==='encarregado';
@@ -2035,10 +2300,12 @@ function navHTML(){
   return `<nav class="mainnav" aria-label="Navegação principal">
     <button type="button" class="on" data-act="lista">Início</button>
     <button type="button" data-act="lista">Obras e solicitações</button>
+    ${podeMotor()?'<button type="button" data-act="orcamentos-pagina">Orçamentos</button>':''}
     ${futuros.map(item).join('')}</nav>
   <nav class="bottomnav" aria-label="Navegação principal">
     <button type="button" class="on" data-act="lista">Início</button>
     <button type="button" data-act="lista">Obras</button>
+    ${podeMotor()?'<button type="button" data-act="orcamentos-pagina">Orçamentos</button>':''}
     <button type="button" data-soon="Projetos" data-desc="Projeto montagem/legal com verificação e fabricação por partes." aria-disabled="true">Projetos<span class="soon">em breve</span></button>
     <button type="button" data-soon="Fabricação" data-desc="Checklist por peça, cura e lista do que falta." aria-disabled="true">Fabricação<span class="soon">em breve</span></button>
   </nav>`}

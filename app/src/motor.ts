@@ -5,11 +5,11 @@ import {
   embutirAcrescimo, INSUMOS_PADRAO, itensPublicos, MODELO_PRECOS, naoIncluiDoEscopo,
   pesoPecasToneladas, resumoPublico, validarEntradaDistancia, validarInsumos,
   validarQuantitativos,
-  type InsumosMotor, type ItemCalculado, type ItemQuantitativo, type PrecoTabela, type Quantitativos,
+  UNIDADES, type InsumosMotor, type ItemCalculado, type ItemQuantitativo, type PrecoTabela, type Quantitativos, type Unidade,
 } from './motor-calculo';
 import { TEXTOS_V1, validarInterruptores, validarTextos, type TextosBiblioteca } from './motor-textos';
 import { rotuloDocumento } from './cliente-dados';
-import { gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx, type CabecalhoPlanilha } from './motor-planilha';
+import { gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx, nomeArquivoPlanilha, type CabecalhoPlanilha } from './motor-planilha';
 import { carregarFicha, dadosDaFicha } from './obra-base';
 import { rotuloRevisao } from './orcamento';
 import type { Env, Usuario } from './types';
@@ -285,6 +285,133 @@ motor.put('/motor/textos', async (c) => {
   return c.json({ id, versao, textos }, 201);
 });
 
+// ---------- Catálogo de itens especiais + composições (só engenheiro) ----------
+// Itens especiais recorrentes (muro de arrimo, estaca, secador...) num
+// cadastro dele; composições são a base futura do OrçaObra, hoje cadastro
+// manual vazio e honesto, sem integração fingida.
+const unidadeValida = (v: unknown): Unidade =>
+  UNIDADES.includes(v as Unidade) ? (v as Unidade) : 'vb';
+const centavosValidos = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= 1_000_000_000 ? n : 0;
+};
+
+motor.get('/motor/itens-especiais', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, descricao, unidade, preco_centavos, secao, ativo, criado_em, atualizado_em FROM motor_itens_especiais WHERE ativo = 1 ORDER BY descricao',
+  ).all<any>().catch(() => ({ results: [] as any[] }));
+  return c.json({ itens: results });
+});
+
+motor.post('/motor/itens-especiais', async (c) => {
+  const u = c.get('usuario');
+  const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const descricao = String(corpo?.descricao ?? '').trim().slice(0, 200);
+  if (!descricao) return c.json({ erro: 'informe a descrição do item especial' }, 400);
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `INSERT INTO motor_itens_especiais (id, descricao, unidade, preco_centavos, secao, ativo, criado_por, criado_em, atualizado_em)
+     VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+  ).bind(id, descricao, unidadeValida(corpo?.unidade), centavosValidos(corpo?.preco_centavos),
+    String(corpo?.secao ?? '').trim().slice(0, 80) || 'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
+    u.email, agora, agora).run();
+  await registrarAuditoria(c.env.DB, u, 'motor.item_especial_criado', 'motor_item_especial', id, { descricao });
+  return c.json({ id, descricao }, 201);
+});
+
+motor.put('/motor/itens-especiais/:id', async (c) => {
+  const u = c.get('usuario');
+  const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const descricao = String(corpo?.descricao ?? '').trim().slice(0, 200);
+  if (!descricao) return c.json({ erro: 'informe a descrição do item especial' }, 400);
+  const r = await c.env.DB.prepare(
+    `UPDATE motor_itens_especiais SET descricao = ?, unidade = ?, preco_centavos = ?,
+       secao = ?, atualizado_em = ? WHERE id = ? AND ativo = 1`,
+  ).bind(descricao, unidadeValida(corpo?.unidade), centavosValidos(corpo?.preco_centavos),
+    String(corpo?.secao ?? '').trim().slice(0, 80) || 'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
+    new Date().toISOString(), c.req.param('id')).run() as any;
+  if (!r?.meta?.changes) return c.json({ erro: 'item especial não encontrado' }, 404);
+  await registrarAuditoria(c.env.DB, u, 'motor.item_especial_editado', 'motor_item_especial', c.req.param('id'), { descricao });
+  return c.json({ ok: true });
+});
+
+motor.delete('/motor/itens-especiais/:id', async (c) => {
+  const u = c.get('usuario');
+  const r = await c.env.DB.prepare(
+    'UPDATE motor_itens_especiais SET ativo = 0, atualizado_em = ? WHERE id = ? AND ativo = 1',
+  ).bind(new Date().toISOString(), c.req.param('id')).run() as any;
+  if (!r?.meta?.changes) return c.json({ erro: 'item especial não encontrado' }, 404);
+  await registrarAuditoria(c.env.DB, u, 'motor.item_especial_arquivado', 'motor_item_especial', c.req.param('id'), {});
+  return c.json({ ok: true });
+});
+
+motor.get('/motor/composicoes', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    "SELECT id, codigo, descricao, unidade, fonte, status, criado_em, atualizado_em FROM motor_composicoes WHERE status = 'ativa' ORDER BY descricao",
+  ).all<any>().catch(() => ({ results: [] as any[] }));
+  const composicoes = [];
+  for (const comp of results) {
+    const { results: itens } = await c.env.DB.prepare(
+      'SELECT id, descricao, unidade, quantidade, preco_centavos, ordem FROM motor_composicao_itens WHERE composicao_id = ? ORDER BY ordem',
+    ).bind(comp.id).all<any>().catch(() => ({ results: [] as any[] }));
+    composicoes.push({
+      ...comp, itens,
+      total_centavos: itens.reduce((soma: number, i: any) => soma + Math.round(i.quantidade * i.preco_centavos), 0),
+    });
+  }
+  return c.json({
+    composicoes,
+    integracao_orcaobra: false,
+    aviso: 'Base de composições para o futuro OrçaObra. Hoje é cadastro manual; nenhuma integração está ligada.',
+  });
+});
+
+motor.post('/motor/composicoes', async (c) => {
+  const u = c.get('usuario');
+  const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const descricao = String(corpo?.descricao ?? '').trim().slice(0, 200);
+  if (!descricao) return c.json({ erro: 'informe a descrição da composição' }, 400);
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    `INSERT INTO motor_composicoes (id, codigo, descricao, unidade, fonte, status, criado_por, criado_em, atualizado_em)
+     VALUES (?, ?, ?, ?, 'manual', 'ativa', ?, ?, ?)`,
+  ).bind(id, String(corpo?.codigo ?? '').trim().slice(0, 60), descricao,
+    unidadeValida(corpo?.unidade), u.email, agora, agora).run();
+  const itensBrutos = Array.isArray(corpo?.itens) ? corpo.itens.slice(0, 200) : [];
+  let ordem = 0;
+  for (const bruto of itensBrutos) {
+    const b = (bruto ?? {}) as Record<string, unknown>;
+    const descItem = String(b.descricao ?? '').trim().slice(0, 200);
+    if (!descItem) continue;
+    const qtd = Number(b.quantidade);
+    await c.env.DB.prepare(
+      `INSERT INTO motor_composicao_itens (id, composicao_id, descricao, unidade, quantidade, preco_centavos, ordem)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(crypto.randomUUID(), id, descItem, unidadeValida(b.unidade),
+      Number.isFinite(qtd) && qtd > 0 ? qtd : 1, centavosValidos(b.preco_centavos), ordem++).run();
+  }
+  await registrarAuditoria(c.env.DB, u, 'motor.composicao_criada', 'motor_composicao', id, { descricao, itens: ordem });
+  return c.json({ id, descricao, itens: ordem }, 201);
+});
+
+/** Simulador de transporte da página Orçamentos: mesma conta do cálculo,
+ * sem gravar orçamento. Peso explícito é obrigatório com distância. */
+motor.post('/motor/transporte/simular', async (c) => {
+  const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const entrada = validarEntradaDistancia(corpo?.distancia ?? corpo);
+  const peso = entrada.pesoPecasT ?? null;
+  if (entrada.distanciaKm && entrada.distanciaKm > 0 && !peso) {
+    return c.json({
+      erro: 'Informe o peso_total_t explícito das peças (Revit) para calcular o transporte. Não estimamos o peso por volume.',
+      codigo: 'peso_obrigatorio',
+    }, 422);
+  }
+  const { insumos, versao } = await insumosAtuais(c.env);
+  return c.json({ distancia: calcularDistancia(entrada, insumos, peso), insumos_versao: versao });
+});
+
 // ---------- Quantitativos (Revit ou manual assistido) ----------
 motor.post('/obras/:fichaId/motor/quantitativos', async (c) => {
   const u = c.get('usuario');
@@ -371,11 +498,42 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
   }
   const manuaisBrutos = Array.isArray(corpo.itens_manuais) ? corpo.itens_manuais : [];
   const manuais: ItemQuantitativo[] = (validarQuantitativos({ itens: manuaisBrutos })?.itens ?? []);
+  // Itens especiais: linha do cadastro resolve descrição/unidade/preço
+  // dele; item novo com "adicionar ao cadastro" entra no catálogo.
+  for (const item of manuais) {
+    if (item.catalogo_id) {
+      const catalogo = await c.env.DB.prepare(
+        'SELECT descricao, unidade, preco_centavos, secao FROM motor_itens_especiais WHERE id = ? AND ativo = 1',
+      ).bind(item.catalogo_id).first<any>().catch(() => null);
+      if (!catalogo) return c.json({ erro: `item especial do cadastro não encontrado: ${item.descricao}` }, 404);
+      item.descricao = catalogo.descricao;
+      item.unidade = catalogo.unidade;
+      item.secao = catalogo.secao;
+      if (item.preco_centavos == null) item.preco_centavos = catalogo.preco_centavos;
+    } else if (item.adicionar_ao_catalogo && item.descricao) {
+      const existente = await c.env.DB.prepare(
+        'SELECT id FROM motor_itens_especiais WHERE ativo = 1 AND descricao = ? AND unidade = ?',
+      ).bind(item.descricao, item.unidade).first<any>().catch(() => null);
+      const agoraCatalogo = new Date().toISOString();
+      if (existente) {
+        await c.env.DB.prepare(
+          'UPDATE motor_itens_especiais SET preco_centavos = ?, atualizado_em = ? WHERE id = ?',
+        ).bind(item.preco_centavos ?? 0, agoraCatalogo, existente.id).run().catch(() => null);
+        item.catalogo_id = existente.id;
+      } else {
+        const novoId = crypto.randomUUID();
+        await c.env.DB.prepare(
+          `INSERT INTO motor_itens_especiais (id, descricao, unidade, preco_centavos, secao, ativo, criado_por, criado_em, atualizado_em)
+           VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+        ).bind(novoId, item.descricao, item.unidade, item.preco_centavos ?? 0,
+          item.secao || 'SERVIÇOS ADICIONAIS/OBRAS CIVIS', u.email, agoraCatalogo, agoraCatalogo)
+          .run().catch(() => null);
+        item.catalogo_id = novoId;
+      }
+    }
+  }
   const dadosFicha = dadosDaFicha(ficha);
   const fichaMotor = dadosFichaMotor(dadosFicha);
-  const base = calcularOrcamentoMotor(fichaMotor, quantitativos, tabela, escolhidos, manuais);
-  // Custo de distância incremental sobre o preço padrão Eunápolis,
-  // embutido nos itens; memória fica só aqui (engenheiro).
   const { insumos } = await insumosAtuais(c.env);
   const entradaDistancia = validarEntradaDistancia(corpo.distancia);
   if (entradaDistancia.distanciaKm == null) {
@@ -383,6 +541,22 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
     const km = Number(obraDados.distanciaKm);
     if (Number.isFinite(km) && km > 0) entradaDistancia.distanciaKm = km;
   }
+  // Peso das peças obrigatório do Revit para transporte: sem
+  // peso_total_t explícito (quantitativos) nem peso manual explícito,
+  // cálculo com distância bloqueia. Nunca estimar por volume.
+  const pesoExplicito = entradaDistancia.pesoPecasT ?? pesoPecasToneladas(quantitativos);
+  if (entradaDistancia.distanciaKm && entradaDistancia.distanciaKm > 0 && !pesoExplicito) {
+    return c.json({
+      erro: 'Informe o peso_total_t explícito das peças (Revit) para calcular com distância/transporte. Não estimamos o peso por volume.',
+      codigo: 'peso_obrigatorio',
+    }, 422);
+  }
+  const base = calcularOrcamentoMotor(fichaMotor, quantitativos, tabela, escolhidos, manuais, {
+    cubCentavosM2: insumos.cubCentavosM2,
+    portaoCentavosM2: insumos.portaoCentavosM2,
+  });
+  // Custo de distância incremental sobre o preço padrão Eunápolis,
+  // embutido nos itens; memória fica só aqui (engenheiro).
   const distancia = calcularDistancia(entradaDistancia, insumos, pesoPecasToneladas(quantitativos));
   const itensFinais = embutirAcrescimo(base.itens, distancia.acrescimoCentavos);
   const totalFinal = itensFinais.reduce((soma, i) => soma + i.total_centavos, 0);
@@ -530,6 +704,18 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
   if (orc.total_centavos <= 0 || !orc.area_m2 || !orc.prazo_dias) {
     return c.json({ erro: 'complete preços, área e prazo do cálculo antes de aplicar' }, 422);
   }
+  // Fechar exige peso explícito das peças (Revit ou manual conferido),
+  // guardado na memória de distância do cálculo. Sem peso, não fecha:
+  // recalcular informando peso_total_t.
+  const memoriaDistancia = JSON.parse(orc.distancia || '{}') as any;
+  const pesoFechamento = memoriaDistancia?.resultado?.pesoPecasT
+    ?? memoriaDistancia?.entrada?.pesoPecasT ?? null;
+  if (!pesoFechamento || !(pesoFechamento > 0)) {
+    return c.json({
+      erro: 'Informe o peso_total_t explícito das peças (Revit) e recalcule antes de fechar/aplicar na revisão. Não estimamos o peso por volume.',
+      codigo: 'peso_obrigatorio',
+    }, 422);
+  }
   const itens = JSON.parse(orc.itens || '[]') as ItemCalculado[];
   const secoesMap = new Map<string, number>();
   for (const i of itens) secoesMap.set(i.secao, (secoesMap.get(i.secao) ?? 0) + i.total_centavos);
@@ -567,7 +753,7 @@ motor.get('/motor/orcamentos/:id/planilha.xlsx', async (c) => {
   return new Response(gerarPlanilhaValorXlsx(cab, itens) as BodyInit, {
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="ORC-${cab.codigoObra ?? 'obra'}-${cab.revisaoRotulo.replace(/\s/g, '')}.xlsx"`,
+      'Content-Disposition': `attachment; filename="${nomeArquivoPlanilha(cab, 'xlsx')}"`,
     },
   });
 });
@@ -581,7 +767,7 @@ motor.get('/motor/orcamentos/:id/planilha.pdf', async (c) => {
   return new Response(gerarPlanilhaValorPdf(cab, itens) as BodyInit, {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="ORC-${cab.codigoObra ?? 'obra'}-${cab.revisaoRotulo.replace(/\s/g, '')}.pdf"`,
+      'Content-Disposition': `attachment; filename="${nomeArquivoPlanilha(cab, 'pdf')}"`,
     },
   });
 });
@@ -609,7 +795,7 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.xlsx', async (c) => {
   return new Response(gerarPlanilhaValorXlsx(cab, itens) as BodyInit, {
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="ORC-${cab.codigoObra ?? 'obra'}-${cab.revisaoRotulo.replace(/\s/g, '')}.xlsx"`,
+      'Content-Disposition': `attachment; filename="${nomeArquivoPlanilha(cab, 'xlsx')}"`,
     },
   });
 });
@@ -625,7 +811,7 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.pdf', async (c) => {
   return new Response(gerarPlanilhaValorPdf(cab, itens) as BodyInit, {
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="ORC-${cab.codigoObra ?? 'obra'}-${cab.revisaoRotulo.replace(/\s/g, '')}.pdf"`,
+      'Content-Disposition': `attachment; filename="${nomeArquivoPlanilha(cab, 'pdf')}"`,
     },
   });
 });

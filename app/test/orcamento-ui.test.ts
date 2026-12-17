@@ -49,10 +49,55 @@ describe('aba Orçamento em passos', () => {
 
   it('distância, interruptores e insumos têm campo na tela', () => {
     for (const id of ['dist-km', 'dist-ja-incluso', 'dist-exigente', 'int-hospedagem',
-      'int-materiais', 'int-canteiro', 'int-placa', 'motor-itens-manuais', 'motor-nao-inclui']) {
+      'int-materiais', 'int-canteiro', 'int-placa', 'motor-itens-especiais', 'motor-nao-inclui']) {
       expect(html).toContain(`id="${id}"`);
     }
     expect(html).toContain("campoIns('capacidadeCaminhaoT'");
     expect(html).toContain('txt-contratante');
+  });
+});
+
+describe('pacote orçamento: página, tabelinha e conversões', () => {
+  it('menu Orçamentos só para quem pode usar o motor', () => {
+    expect(html).toContain("podeMotor()?'<button type=\"button\" data-act=\"orcamentos-pagina\">Orçamentos</button>'");
+    expect(html).toContain("location.hash==='#orcamentos'");
+    expect(html).toContain('async function mostrarOrcamentos()');
+    expect(html).toContain('ferramenta interna do engenheiro');
+  });
+
+  it('página Orçamentos: preços/histórico, transporte, catálogo e composições honestas', () => {
+    for (const trecho of ['Preços padrão', 'Histórico das tabelas padrão', 'Transporte e distância',
+      'Simular transporte', 'Itens especiais (cadastro)', 'Composições (base futura do OrçaObra)',
+      'Hoje não há integração ligada', 'entrega local em Eunápolis']) {
+      expect(html).toContain(trecho);
+    }
+  });
+
+  it('itens especiais em tabelinha com cadastro, quantidade, unidade, preço e total', () => {
+    for (const trecho of ['id="motor-itens-especiais"', 'class="ie-catalogo"', 'class="ie-descricao"',
+      'class="ie-qtd"', 'class="ie-unidade"', 'class="ie-preco"', 'ie-total',
+      'adicionar ao cadastro', 'data-act="motor-item-adicionar"']) {
+      expect(html).toContain(trecho);
+    }
+    expect(html).not.toContain('id="motor-itens-manuais"');
+  });
+
+  it('entrega local já embutida, peso obrigatório e portão vão x execução', () => {
+    expect(html).toContain('Entrega local já embutida no preço (R$)');
+    expect(html).not.toContain('Já incluso no preço padrão (R$)');
+    expect(html).toContain('obrigatório p/ transporte/fechar');
+    expect(html).toContain('Portões da ficha (vão)');
+    expect(html).toContain('não entra automática');
+  });
+
+  it('conversões e dúvidas da tabela oficial na tela', () => {
+    for (const id of ['motor-escada-vol', 'motor-piso-vol', 'motor-piso-esp',
+      'motor-banheiro-area', 'motor-portao-area', 'motor-peso']) {
+      expect(html).toContain(`id="${id}"`);
+    }
+    expect(html).toContain('RENOVAR-2025');
+    expect(html).toContain('2025 continua vigente em 2026');
+    expect(html).toContain('cubCentavosM2');
+    expect(html).toContain('portaoCentavosM2');
   });
 });

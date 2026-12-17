@@ -140,3 +140,71 @@ Decisões do Theophanes aplicadas sobre a primeira fatia:
   `motor_textos` + colunas de distância/interruptores/textos no orçamento).
   Para publicar: merge, migrações `0009` e `0010` em produção, deploy,
   preencher tabela real e insumos/responsável técnico.
+
+## Pacote orçamento: tabela oficial, conversões e página Orçamentos (16/12/2026)
+
+- **Tabela oficial inicial** (`app/scripts/seed-tabela-oficial-eunapolis-2025.sql`,
+  idempotente, sem apagar histórico): Eunápolis, bloco RENOVAR-2025 da aba
+  PREÇOS PADRÃO de `MODELO_DE_ORCAMENTO-RENOVAR-REV04.xlsx`. Fundação m²
+  55/70, fundação m³ 1250/1350, esqueleto m² 270/300, cobertura comum m²
+  110/120, fechamento alvenaria/telha m² 240/260 (mesmo preço, um código),
+  peças adicionais m³ 5550/5700 (baldrame m³ usa esse preço), calha m
+  350/440, laje PI m² 350/380, piso estrutural 12 cm m² 230/250, escada un
+  25000/29000, porta automática 5x6 un 15000 e banheiro padrão un 20000.
+  Se a tabela fictícia de teste estiver ativa, o seed a **arquiva** (fica no
+  histórico) e a oficial vira a ativa; rodar de novo não duplica nem
+  atropela versão nova do engenheiro.
+- **Dúvidas registradas na tela e no seed (provisório até ele confirmar):**
+  (1) a tabela 2025 continua vigente em 2026? (2) **padrão = máximo da
+  planilha** e faixas mínimo/máximo da planilha mantidas; o **+25%/−15%**
+  pedido só foi aplicado onde a planilha traz valor único sem faixa (porta
+  automática: 12750/15000/18750; banheiro: 17000/20000/25000). Se o
+  +25%/−15% vale para todas as linhas substituindo as faixas, gerar versão
+  nova. (3) Anexo/marquise/lanternim só têm valor na coluna INCOLAJES
+  (230/180/150), sem Eunápolis: nascem **zerados**, sem inventar.
+- **Conversões interno → cliente:** escada calcula por volume interno
+  (m³ × peças adicionais) e sai em **un**; piso por volume/espessura e sai
+  em **m²**; banheiro por área × **CUB** (insumo editável, nasce vazio) e
+  sai em **un**; portão por m² (preço editável nos insumos, nasce vazio) e
+  sai em **valor unitário**. Sem CUB/preço do portão, cai no preço por
+  unidade da tabela com aviso. A memória interna guarda a origem de cada
+  conversão e nunca vai para planilha/resumo. Quantitativos aceitam
+  `escada{quantidade,volume_m3}`, `piso{area_m2,volume_m3,espessura_m}`,
+  `banheiro{quantidade,area_m2}`, `portoes[{descricao,quantidade,largura_m,
+  altura_m,area_m2}]`, `areas.lanternim_m2/banheiro_m2` e
+  `volumes.fundacao_m3/escada_m3/piso_m3`.
+- **Peso obrigatório:** só `peso_total_t` explícito do Revit (ou peso
+  manual explícito dele). Sem peso, **cálculo com distância bloqueia
+  (422)** e **fechar/aplicar na revisão bloqueia (422)**. Não se estima
+  peso por volume.
+- **"Já incluso" renomeado** para **entrega local já embutida no preço**,
+  com explicação na tela: o preço padrão já embute fabricação, entrega e
+  montagem local em Eunápolis; o campo desconta essa parcela do custo de
+  ir mais longe para não cobrar duas vezes.
+- **Itens especiais em tabelinha** (linhas/colunas com títulos): escolher
+  do **cadastro** (`motor_itens_especiais`, só engenheiro) ou item novo,
+  com opção **adicionar ao cadastro**; quantidade/unidade/preço/total por
+  linha. Cadastro completo na página Orçamentos.
+- **Portão da ficha = vão.** O Lado a lado registra a abertura; a execução
+  é decisão do orçamento (item especial ou `portoes` dos quantitativos) e
+  **não entra automática** — a conferência avisa quando há vão sem decisão.
+- **Página Orçamentos no menu, só engenheiro** (`#orcamentos`): preços
+  padrão + histórico (consultar/comparar/voltar a usar), transporte
+  (insumos versionados + simulador `POST /motor/transporte/simular`, sem
+  gravar), catálogo de itens especiais e **base de composições**
+  (`motor_composicoes`/`motor_composicao_itens`, migração `0011`) para o
+  futuro OrçaObra — nasce vazia, cadastro manual honesto,
+  `integracao_orcaobra: false`, sem fingir integração. Diretor/encarregado
+  não veem o menu e recebem 403 nas rotas novas.
+- **Resumo do diretor autocompletado** do cálculo ao aplicar (valor, área,
+  prazo, condições e resumo por seção), sem memória/faixa/CUB.
+- **Nome do Excel/PDF:** `cliente-projeto-revisão-obra-cidade` sanitizado
+  (sem acento/espaço), ex.:
+  `Cliente-Exemplo-LTDA-Com-baldrame-Rev-00-2026-010-Porto-Seguro.xlsx`.
+  Vale para o download do engenheiro e o do diretor.
+- Rotas novas (só engenheiro): `GET/POST /motor/itens-especiais`,
+  `PUT/DELETE /motor/itens-especiais/:id`, `GET/POST /motor/composicoes`,
+  `POST /motor/transporte/simular`. Migração `0011_motor_catalogo_composicoes.sql`.
+  Para publicar: merge, migrações `0009`–`0011`, rodar o seed oficial uma
+  vez e preencher CUB/preço do portão/anexo/marquise/lanternim quando ele
+  confirmar os valores.

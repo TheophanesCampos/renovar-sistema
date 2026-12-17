@@ -251,7 +251,7 @@ describe('pacote ficha→planilha + distância (regra pura)', () => {
     // já incluso maior que o bruto: acréscimo zero, com aviso
     const d2 = calcularDistancia({ ...entrada, jaInclusoCentavos: 99_000_000 }, insumos, pesoPecasToneladas(q));
     expect(d2.acrescimoCentavos).toBe(0);
-    expect(d2.avisos.some((a) => a.includes('Já incluso'))).toBe(true);
+    expect(d2.avisos.some((a) => a.includes('Entrega local já embutida'))).toBe(true);
   });
 
   it('acréscimo embutido soma no total sem memória', () => {
@@ -383,6 +383,7 @@ describe('motor de ponta a ponta + fronteira no servidor', () => {
         areas: { projecao_m2: 800, cobertura_m2: 840, piso_m2: 800 },
         comprimentos: { calha_m: 40 },
         volumes: { baldrame_m3: 12 },
+        peso_total_t: 80,
         pecas: [{ tipo: 'pilar', descricao: 'Pilares', quantidade: 14, volume_m3: 8.4 }],
         tecnico: { vaosPorticos: [6.67, 6.67] },
       },

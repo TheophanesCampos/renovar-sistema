@@ -44,6 +44,32 @@ export interface CabecalhoPlanilha {
   condicoes: string;
 }
 
+/** Sanitiza um trecho do nome do arquivo: sem acento, sem espaço, seguro. */
+export function sanitizarNomeArquivo(texto: string | null | undefined, max = 48): string {
+  const limpo = String(texto ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, max).replace(/-+$/g, '');
+  return limpo || 'sem-nome';
+}
+
+/**
+ * Nome do Excel/PDF da planilha com valor:
+ * cliente-projeto-revisão-obra-cidade (projeto = variante, obra =
+ * código da obra), sanitizado para baixar em qualquer sistema.
+ */
+export function nomeArquivoPlanilha(cab: CabecalhoPlanilha, extensao: 'xlsx' | 'pdf'): string {
+  const partes = [
+    sanitizarNomeArquivo(cab.cliente),
+    sanitizarNomeArquivo(cab.variante),
+    sanitizarNomeArquivo(cab.revisaoRotulo, 16),
+    sanitizarNomeArquivo(cab.codigoObra ?? 'obra', 24),
+    sanitizarNomeArquivo(cab.cidade, 32),
+  ];
+  return `${partes.join('-')}.${extensao}`;
+}
+
 // Cabeçalho de impressão das planilhas dele.
 const CABECALHO_IMPRESSAO = [
   'Rua Padre João Galberto, 365, Centro, Eunápolis/BA',

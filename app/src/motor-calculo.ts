@@ -37,22 +37,77 @@ export interface PrecoTabela {
  * zerado: quem preenche é o engenheiro, na tela do motor. */
 export const MODELO_PRECOS: Omit<PrecoTabela, 'preco_min_centavos' | 'preco_max_centavos' | 'preco_padrao_centavos'>[] = [
   { codigo: 'fundacao_m2', descricao: 'Fundação do galpão (sapatas e cálices)', secao: 'ESTRUTURA GERAL', unidade: 'm2', ordem: 10 },
-  { codigo: 'estrutura_m2', descricao: 'Estrutura pré-fabricada do galpão', secao: 'ESTRUTURA GERAL', unidade: 'm2', ordem: 20 },
-  { codigo: 'cobertura_m2', descricao: 'Cobertura (telhas e terças)', secao: 'ESTRUTURA GERAL', unidade: 'm2', ordem: 30 },
+  { codigo: 'fundacao_m3', descricao: 'Fundação (volume de concreto)', secao: 'ESTRUTURA GERAL', unidade: 'm3', ordem: 15 },
+  { codigo: 'estrutura_m2', descricao: 'Esqueleto/estrutura pré-fabricada do galpão', secao: 'ESTRUTURA GERAL', unidade: 'm2', ordem: 20 },
+  { codigo: 'cobertura_m2', descricao: 'Cobertura comum (telhas e terças)', secao: 'ESTRUTURA GERAL', unidade: 'm2', ordem: 30 },
   { codigo: 'calha_m', descricao: 'Calha pré-fabricada', secao: 'ESTRUTURA GERAL', unidade: 'm', ordem: 40 },
-  { codigo: 'fechamento_m2', descricao: 'Fechamento (placas/alvenaria/telha)', secao: 'FECHAMENTOS', unidade: 'm2', ordem: 50 },
+  { codigo: 'fechamento_m2', descricao: 'Fechamento em alvenaria ou telha', secao: 'FECHAMENTOS', unidade: 'm2', ordem: 50 },
   { codigo: 'baldrame_m3', descricao: 'Vigas baldrames (peças)', secao: 'ADICIONAIS', unidade: 'm3', ordem: 60 },
   { codigo: 'peca_m3', descricao: 'Peças adicionais pré-moldadas (pilares, vigas)', secao: 'ADICIONAIS', unidade: 'm3', ordem: 70 },
   { codigo: 'marquise_m2', descricao: 'Marquise pré-fabricada', secao: 'ADICIONAIS', unidade: 'm2', ordem: 80 },
   { codigo: 'anexo_m2', descricao: 'Anexo pré-fabricado (estrutura e cobertura)', secao: 'ADICIONAIS', unidade: 'm2', ordem: 90 },
-  { codigo: 'laje_m2', descricao: 'Laje pré-moldada do mezanino/pavimento', secao: 'MEZANINO', unidade: 'm2', ordem: 100 },
+  { codigo: 'lanternim_m2', descricao: 'Lanternim (largura 2 m)', secao: 'ADICIONAIS', unidade: 'm2', ordem: 95 },
+  { codigo: 'laje_m2', descricao: 'Laje PI pré-moldada do mezanino/pavimento', secao: 'MEZANINO', unidade: 'm2', ordem: 100 },
   { codigo: 'escada_un', descricao: 'Escada pré-moldada', secao: 'MEZANINO', unidade: 'un', ordem: 110 },
-  { codigo: 'piso_m2', descricao: 'Piso de concreto', secao: 'ADICIONAIS', unidade: 'm2', ordem: 120 },
-  { codigo: 'porta_un', descricao: 'Porta/portão', secao: 'ITENS COMPLEMENTARES', unidade: 'un', ordem: 130 },
-  { codigo: 'banheiro_un', descricao: 'Banheiro (levante e instalações)', secao: 'ITENS COMPLEMENTARES', unidade: 'un', ordem: 140 },
+  { codigo: 'piso_m2', descricao: 'Piso estrutural 12 cm (30 ton, FCK 30)', secao: 'ADICIONAIS', unidade: 'm2', ordem: 120 },
+  { codigo: 'porta_un', descricao: 'Porta automática 5x6 / portão (execução)', secao: 'ITENS COMPLEMENTARES', unidade: 'un', ordem: 130 },
+  { codigo: 'banheiro_un', descricao: 'Banheiro padrão (levante e instalações)', secao: 'ITENS COMPLEMENTARES', unidade: 'un', ordem: 140 },
   { codigo: 'captacao_vb', descricao: 'Captação de águas pluviais', secao: 'ITENS COMPLEMENTARES', unidade: 'vb', ordem: 150 },
   { codigo: 'obra_civil_vb', descricao: 'Obras civis especiais (composição manual)', secao: 'SERVIÇOS ADICIONAIS/OBRAS CIVIS', unidade: 'vb', ordem: 160 },
 ];
+
+/**
+ * Tabela oficial inicial: Eunápolis, bloco RENOVAR-2025 da aba
+ * PREÇOS PADRÃO de MODELO_DE_ORCAMENTO-RENOVAR-REV04.xlsx.
+ * DÚVIDAS registradas (confirmar com Theophanes): (1) a tabela 2025
+ * continua vigente em 2026? (2) padrão = máximo da planilha e faixas
+ * mínimo/máximo da planilha mantidas; o +25%/-15% pedido só foi
+ * aplicado onde a planilha traz um valor único sem faixa (porta
+ * automática e banheiro padrão) — se o +25%/-15% vale para todas as
+ * linhas substituindo as faixas da planilha, é trocar aqui e gerar
+ * versão nova. Anexo/marquise/lanternim só têm valor na coluna
+ * INCOLAJES (230/180/150), sem Eunápolis: nascem ZERADOS, sem inventar.
+ * Fechamento alvenaria e telha têm o mesmo preço em 2025 (240/260),
+ * por isso um código só. Baldrame por m³ usa o preço de peças
+ * adicionais; fundação por m³ é linha própria da planilha.
+ */
+export const TABELA_OFICIAL_NOME = 'Padrão Eunápolis 2025 (oficial inicial)';
+const faixa = (min: number, max: number) => ({
+  preco_min_centavos: Math.round(min * 100),
+  preco_max_centavos: Math.round(max * 100),
+  preco_padrao_centavos: Math.round(max * 100), // padrão = máximo (provisório)
+});
+const unico = (valor: number) => ({
+  preco_min_centavos: Math.round(valor * 0.85 * 100),
+  preco_max_centavos: Math.round(valor * 1.25 * 100),
+  preco_padrao_centavos: Math.round(valor * 100),
+});
+const zerado = { preco_min_centavos: 0, preco_max_centavos: 0, preco_padrao_centavos: 0 };
+export const PRECOS_OFICIAIS_EUNAPOLIS_2025: Record<string, {
+  preco_min_centavos: number; preco_max_centavos: number; preco_padrao_centavos: number;
+}> = {
+  fundacao_m2: faixa(55, 70),
+  fundacao_m3: faixa(1250, 1350),
+  estrutura_m2: faixa(270, 300),
+  cobertura_m2: faixa(110, 120),
+  calha_m: faixa(350, 440),
+  fechamento_m2: faixa(240, 260),
+  baldrame_m3: faixa(5550, 5700),
+  peca_m3: faixa(5550, 5700),
+  marquise_m2: zerado, // só INCOLAJES 180; sem Eunápolis
+  anexo_m2: zerado, // só INCOLAJES 230; sem Eunápolis
+  lanternim_m2: zerado, // só INCOLAJES 150; sem Eunápolis
+  laje_m2: faixa(350, 380),
+  escada_un: faixa(25000, 29000),
+  piso_m2: faixa(230, 250),
+  porta_un: unico(15000),
+  banheiro_un: unico(20000),
+  captacao_vb: zerado,
+  obra_civil_vb: zerado,
+};
+export const tabelaOficialEunapolis2025 = (): PrecoTabela[] => MODELO_PRECOS.map((m) => ({
+  ...m, ...(PRECOS_OFICIAIS_EUNAPOLIS_2025[m.codigo] ?? zerado),
+}));
 
 export interface PecaQuantitativo {
   tipo: string;
@@ -70,14 +125,24 @@ export interface ItemQuantitativo {
   unidade: Unidade;
   quantidade: number;
   preco_centavos?: number | null; // verba/manual: preço fechado dele
+  catalogo_id?: string | null; // item especial do cadastro (só engenheiro)
+  adicionar_ao_catalogo?: boolean; // salvar este item novo no cadastro
 }
 
 export interface Quantitativos {
   versao: string;
   identificacao: { obraCodigo?: string | null; fichaId?: string | null; variante?: string | null; revisao?: string | null };
-  areas: { projecao_m2?: number | null; cobertura_m2?: number | null; fechamento_m2?: number | null; laje_m2?: number | null; piso_m2?: number | null; marquise_m2?: number | null; anexo_m2?: number | null };
+  areas: { projecao_m2?: number | null; cobertura_m2?: number | null; fechamento_m2?: number | null; laje_m2?: number | null; piso_m2?: number | null; marquise_m2?: number | null; anexo_m2?: number | null; lanternim_m2?: number | null; banheiro_m2?: number | null };
   comprimentos: { calha_m?: number | null; baldrame_m?: number | null };
-  volumes: { baldrame_m3?: number | null };
+  volumes: { baldrame_m3?: number | null; fundacao_m3?: number | null; escada_m3?: number | null; piso_m3?: number | null };
+  // Conversões interno -> cliente: o motor calcula na unidade interna
+  // (m³ da escada/piso, m² CUB do banheiro, m² do portão) e a planilha
+  // mostra a unidade do cliente (un/m²/valor unitário). A memória
+  // interna guarda a origem; nada disso vai para o diretor/cliente.
+  escada: { quantidade?: number | null; volume_m3?: number | null };
+  piso: { area_m2?: number | null; volume_m3?: number | null; espessura_m?: number | null };
+  banheiro: { quantidade?: number | null; area_m2?: number | null };
+  portoes: { descricao: string; quantidade: number; largura_m?: number | null; altura_m?: number | null; area_m2?: number | null }[];
   pecas: PecaQuantitativo[];
   itens: ItemQuantitativo[];
   peso_total_t?: number | null; // peso das peças p/ transporte (Revit ou manual)
@@ -115,7 +180,7 @@ export function validarQuantitativos(corpo: unknown): Quantitativos | null {
   const compBrutos = obj(b.comprimentos);
   const volBrutos = obj(b.volumes);
   const areas: Quantitativos['areas'] = {};
-  for (const k of ['projecao_m2', 'cobertura_m2', 'fechamento_m2', 'laje_m2', 'piso_m2', 'marquise_m2', 'anexo_m2'] as const) {
+  for (const k of ['projecao_m2', 'cobertura_m2', 'fechamento_m2', 'laje_m2', 'piso_m2', 'marquise_m2', 'anexo_m2', 'lanternim_m2', 'banheiro_m2'] as const) {
     areas[k] = numPos(areasBrutas[k]);
   }
   const pecas: PecaQuantitativo[] = [];
@@ -150,6 +215,27 @@ export function validarQuantitativos(corpo: unknown): Quantitativos | null {
         unidade,
         quantidade: qtd,
         preco_centavos: preco != null && Number.isInteger(preco) && preco >= 0 ? preco : null,
+        catalogo_id: texto(io.catalogo_id, 80) || null,
+        adicionar_ao_catalogo: io.adicionar_ao_catalogo === true,
+      });
+    }
+  }
+  const escadaBruta = obj(b.escada);
+  const pisoBruto = obj(b.piso);
+  const banheiroBruto = obj(b.banheiro);
+  const portoes: Quantitativos['portoes'] = [];
+  if (Array.isArray(b.portoes)) {
+    for (const bruto of b.portoes.slice(0, 100)) {
+      const po = obj(bruto);
+      const qtd = numPos(po.quantidade, 10_000) ?? 1;
+      const largura = numPos(po.largura_m, 100);
+      const altura = numPos(po.altura_m, 100);
+      portoes.push({
+        descricao: texto(po.descricao) || 'Portão (execução)',
+        quantidade: qtd,
+        largura_m: largura,
+        altura_m: altura,
+        area_m2: numPos(po.area_m2, 100_000) ?? (largura && altura ? Math.round(largura * altura * qtd * 100) / 100 : null),
       });
     }
   }
@@ -164,7 +250,26 @@ export function validarQuantitativos(corpo: unknown): Quantitativos | null {
     },
     areas,
     comprimentos: { calha_m: numPos(compBrutos.calha_m, 100_000), baldrame_m: numPos(compBrutos.baldrame_m, 100_000) },
-    volumes: { baldrame_m3: numPos(volBrutos.baldrame_m3, 100_000) },
+    volumes: {
+      baldrame_m3: numPos(volBrutos.baldrame_m3, 100_000),
+      fundacao_m3: numPos(volBrutos.fundacao_m3, 100_000),
+      escada_m3: numPos(volBrutos.escada_m3, 100_000),
+      piso_m3: numPos(volBrutos.piso_m3, 100_000),
+    },
+    escada: {
+      quantidade: numPos(escadaBruta.quantidade, 10_000),
+      volume_m3: numPos(escadaBruta.volume_m3, 100_000) ?? numPos(volBrutos.escada_m3, 100_000),
+    },
+    piso: {
+      area_m2: numPos(pisoBruto.area_m2, 1_000_000) ?? areas.piso_m2 ?? null,
+      volume_m3: numPos(pisoBruto.volume_m3, 100_000) ?? numPos(volBrutos.piso_m3, 100_000),
+      espessura_m: numPos(pisoBruto.espessura_m, 2),
+    },
+    banheiro: {
+      quantidade: numPos(banheiroBruto.quantidade, 10_000),
+      area_m2: numPos(banheiroBruto.area_m2, 100_000) ?? areas.banheiro_m2 ?? null,
+    },
+    portoes,
     pecas,
     itens,
     peso_total_t: numPos(b.peso_total_t ?? b.pesoTotalT, 100_000),
@@ -201,6 +306,9 @@ export interface DadosFichaMotor {
   baldrameOnde: string | null;
   apoioFrente: string;
   apoioFundo: string;
+  // Portões do Lado a lado são o VÃO (abertura), não a execução: a
+  // execução é decisão do orçamento (item), nunca entra automática.
+  portoesFicha: { lado: string; quantidade: number; largura: number | null; altura: number | null }[];
 }
 
 /** Extrai da ficha (dados JSON da solicitação) o que o motor confere. */
@@ -241,6 +349,19 @@ export function dadosFichaMotor(dados: Obj): DadosFichaMotor {
     baldrameOnde: texto(obj(dados.baldrame).onde ?? obj(ad.baldrame).onde, 30) || null,
     apoioFrente: tecnico.apoioFrente === 'viga' ? 'viga' : 'tesoura',
     apoioFundo: tecnico.apoioFundo === 'viga' ? 'viga' : 'tesoura',
+    portoesFicha: ['frente', 'fundo', 'esquerda', 'direita'].flatMap((lado) => {
+      const lista = obj(lados[lado]).portoes;
+      if (!Array.isArray(lista)) return [];
+      return lista.map((bruto) => {
+        const po = obj(bruto);
+        return {
+          lado,
+          quantidade: numPos(po.qtd ?? po.quantidade, 10_000) ?? 1,
+          largura: numPos(po.largura, 100),
+          altura: numPos(po.altura, 100),
+        };
+      });
+    }),
   };
 }
 
@@ -367,6 +488,14 @@ export function conferirQuantitativos(ficha: DadosFichaMotor, q: Quantitativos):
     && Math.abs(q.volumes.baldrame_m3 - esperado.baldrameVolumeM3) / esperado.baldrameVolumeM3 > 0.1) {
     avisos.push(`Volume de baldrame dos quantitativos (${String(q.volumes.baldrame_m3).replace('.', ',')} m³) difere do esperado pela regra H=vao/12 (${String(esperado.baldrameVolumeM3).replace('.', ',')} m³). Conferir.`);
   }
+  if (ficha.portoesFicha.length > 0 && q.portoes.length === 0
+    && !q.itens.some((i) => /port[aã]o|porta/i.test(i.descricao))) {
+    const total = ficha.portoesFicha.reduce((soma, p) => soma + p.quantidade, 0);
+    avisos.push(`A ficha traz ${total} portão(ões) no Lado a lado (vão). A execução do portão é decisão do orçamento e não entrou automática: inclua como item/portões dos quantitativos ou deixe fora do escopo.`);
+  }
+  if (!q.peso_total_t) {
+    avisos.push('Sem peso_total_t explícito do Revit: cálculo com distância e fechamento (aplicar na revisão) ficam bloqueados até informar o peso das peças. Não estimamos por volume.');
+  }
   if (esperado.calhaDivisaM > 0 && q.comprimentos.calha_m && q.comprimentos.calha_m < esperado.calhaDivisaM) {
     avisos.push(`Comprimento de calha (${String(q.comprimentos.calha_m).replace('.', ',')} m) menor que só as duas calhas de cada divisa do geminado (${String(esperado.calhaDivisaM).replace('.', ',')} m). Conferir.`);
   }
@@ -385,6 +514,7 @@ export interface ItemCalculado {
   // Memória interna (nunca vai para a planilha com valor):
   faixa_min_centavos?: number;
   faixa_max_centavos?: number;
+  memoria?: string; // origem interna da conversão (m³, CUB, m² do portão)
 }
 
 export interface ResultadoMotor {
@@ -402,12 +532,18 @@ export interface ResultadoMotor {
  * sem escolha, vale o preço padrão da tabela. Item manual/verba (secador,
  * obras civis) entra com preço fechado dele, composição fica na memória.
  */
+export interface OpcoesConversao {
+  cubCentavosM2?: number; // CUB editável nos insumos; 0 = não informado
+  portaoCentavosM2?: number; // preço do portão por m², editável; 0 = não informado
+}
+
 export function calcularOrcamentoMotor(
   ficha: DadosFichaMotor,
   q: Quantitativos,
   tabela: PrecoTabela[],
   precosEscolhidos: Record<string, number> = {},
   itensManuais: ItemQuantitativo[] = [],
+  conversao: OpcoesConversao = {},
 ): ResultadoMotor {
   const avisos = conferirQuantitativos(ficha, q);
   const porCodigo = new Map(tabela.map((p) => [p.codigo, p]));
@@ -419,6 +555,7 @@ export function calcularOrcamentoMotor(
     codigo: string,
     quantidade: number | null | undefined,
     descricaoExtra?: string,
+    memoria?: string,
   ): void => {
     if (!quantidade || quantidade <= 0) return;
     const preco = porCodigo.get(codigo);
@@ -444,6 +581,7 @@ export function calcularOrcamentoMotor(
       origem: 'tabela',
       faixa_min_centavos: preco.preco_min_centavos,
       faixa_max_centavos: preco.preco_max_centavos,
+      memoria,
     });
   };
 
@@ -456,8 +594,134 @@ export function calcularOrcamentoMotor(
   adicionar('baldrame_m3', q.volumes.baldrame_m3);
   adicionar('marquise_m2', q.areas.marquise_m2);
   adicionar('anexo_m2', q.areas.anexo_m2);
+  adicionar('lanternim_m2', q.areas.lanternim_m2);
   adicionar('laje_m2', q.areas.laje_m2);
-  adicionar('piso_m2', q.areas.piso_m2 ?? (ficha.adicionais.piso ? projecao : null));
+  if (q.volumes.fundacao_m3) {
+    adicionar('fundacao_m3', q.volumes.fundacao_m3, undefined,
+      'Volume de fundação informado nos quantitativos; conferir se não duplica a fundação por m².');
+    avisos.push('Fundação por m³ entrou junto com a fundação por m²: conferir se não está cobrando duas vezes.');
+  }
+
+  const fmtNum = (v: number): string => String(Math.round(v * 100) / 100).replace('.', ',');
+  const precoDe = (codigo: string): PrecoTabela | undefined => porCodigo.get(codigo);
+  const unitEscolhido = (codigo: string): number => {
+    const preco = precoDe(codigo);
+    if (!preco) return 0;
+    const escolhido = precosEscolhidos[codigo];
+    return Number.isInteger(escolhido) && escolhido >= 0 ? escolhido : preco.preco_padrao_centavos;
+  };
+  const itemConvertido = (parcial: Omit<ItemCalculado, 'origem'>): void => {
+    if (parcial.preco_unit_centavos <= 0) {
+      avisos.push(`"${parcial.descricao}" sem preço: preencher antes de publicar.`);
+    }
+    itens.push({ ...parcial, origem: 'tabela' });
+  };
+
+  // Escada: interno por volume (m³ de peças adicionais), cliente por unidade.
+  const escadaQtd = q.escada.quantidade ?? null;
+  const escadaVolume = q.escada.volume_m3 ?? null;
+  if (escadaVolume || escadaQtd) {
+    const qtd = escadaQtd ?? 1;
+    if (escadaVolume) {
+      const precoM3 = unitEscolhido('peca_m3');
+      const total = Math.round(escadaVolume * precoM3);
+      const unit = Math.round(total / qtd);
+      const faixaEscada = precoDe('escada_un');
+      if (faixaEscada && faixaEscada.preco_min_centavos > 0
+        && (unit < faixaEscada.preco_min_centavos || unit > faixaEscada.preco_max_centavos)) {
+        avisos.push('Escada convertida do volume ficou fora da faixa da escada padrão da tabela. Conferir volume/preço.');
+      }
+      itemConvertido({
+        secao: faixaEscada?.secao ?? 'MEZANINO', codigo: 'escada_un',
+        descricao: precoDe('escada_un')?.descricao ?? 'Escada pré-moldada',
+        unidade: 'un', quantidade: qtd, preco_unit_centavos: unit, total_centavos: total,
+        faixa_min_centavos: faixaEscada?.preco_min_centavos,
+        faixa_max_centavos: faixaEscada?.preco_max_centavos,
+        memoria: `Interno: ${fmtNum(escadaVolume)} m³ x ${brl(precoM3)}/m³ (peças adicionais) = ${brl(total)}; cliente vê ${fmtNum(qtd)} un.`,
+      });
+    } else {
+      adicionar('escada_un', qtd, undefined, 'Sem volume da escada: usado o preço por unidade da tabela.');
+    }
+  }
+
+  // Piso: interno por volume/espessura, cliente por m².
+  const pisoEspessura = q.piso.espessura_m ?? 0.12;
+  const pisoArea = q.piso.area_m2 ?? q.areas.piso_m2
+    ?? (q.piso.volume_m3 ? Math.round((q.piso.volume_m3 / pisoEspessura) * 100) / 100 : null)
+    ?? (ficha.adicionais.piso ? projecao : null);
+  if (pisoArea) {
+    if (q.piso.volume_m3) {
+      // Preço interno por m³ derivado do preço por m² na espessura de
+      // referência da tabela (12 cm), salvo escolha explícita em piso_m2.
+      const precoM2 = unitEscolhido('piso_m2');
+      const precoM3 = pisoEspessura > 0 ? Math.round(precoM2 / pisoEspessura) : 0;
+      // Total exato pela área equivalente (sem erro de arredondar o m³).
+      const total = pisoEspessura > 0
+        ? Math.round((q.piso.volume_m3 / pisoEspessura) * precoM2) : 0;
+      itemConvertido({
+        secao: precoDe('piso_m2')?.secao ?? 'ADICIONAIS', codigo: 'piso_m2',
+        descricao: precoDe('piso_m2')?.descricao ?? 'Piso estrutural',
+        unidade: 'm2', quantidade: Math.round(pisoArea * 100) / 100,
+        preco_unit_centavos: Math.round(total / pisoArea), total_centavos: total,
+        faixa_min_centavos: precoDe('piso_m2')?.preco_min_centavos,
+        faixa_max_centavos: precoDe('piso_m2')?.preco_max_centavos,
+        memoria: `Interno: ${fmtNum(q.piso.volume_m3)} m³ (espessura ${fmtNum(pisoEspessura * 100)} cm) x ${brl(precoM3)}/m³ derivado de ${brl(precoM2)}/m²; cliente vê ${fmtNum(pisoArea)} m².`,
+      });
+    } else {
+      adicionar('piso_m2', pisoArea);
+    }
+  }
+
+  // Banheiro: interno por área x CUB (insumo editável, sem inventar),
+  // cliente por unidade. Sem CUB/área, cai no banheiro padrão da tabela.
+  const banheiroArea = q.banheiro.area_m2 ?? null;
+  const banheiroQtd = q.banheiro.quantidade ?? (banheiroArea ? 1 : null);
+  if (banheiroQtd || banheiroArea) {
+    const qtd = banheiroQtd ?? 1;
+    const cub = conversao.cubCentavosM2 ?? 0;
+    if (banheiroArea && cub > 0) {
+      const total = Math.round(banheiroArea * cub);
+      itemConvertido({
+        secao: precoDe('banheiro_un')?.secao ?? 'ITENS COMPLEMENTARES', codigo: 'banheiro_un',
+        descricao: precoDe('banheiro_un')?.descricao ?? 'Banheiro padrão',
+        unidade: 'un', quantidade: qtd,
+        preco_unit_centavos: Math.round(total / qtd), total_centavos: total,
+        faixa_min_centavos: precoDe('banheiro_un')?.preco_min_centavos,
+        faixa_max_centavos: precoDe('banheiro_un')?.preco_max_centavos,
+        memoria: `Interno: ${fmtNum(banheiroArea)} m² x CUB ${brl(cub)}/m² = ${brl(total)}; cliente vê ${fmtNum(qtd)} un.`,
+      });
+    } else {
+      if (banheiroArea && !cub) {
+        avisos.push('Banheiro com área informada, mas CUB vazio nos insumos: usado o banheiro padrão da tabela. Informe o CUB para calcular por m².');
+      }
+      adicionar('banheiro_un', qtd, undefined,
+        banheiroArea ? 'Área informada sem CUB: usado o preço por unidade da tabela.' : undefined);
+    }
+  }
+
+  // Portões: interno por m² (preço editável nos insumos, sem inventar),
+  // cliente por valor unitário. Sem preço por m², cai na porta da tabela.
+  for (const portao of q.portoes) {
+    const precoM2 = conversao.portaoCentavosM2 ?? 0;
+    if (portao.area_m2 && precoM2 > 0) {
+      const total = Math.round(portao.area_m2 * precoM2);
+      itemConvertido({
+        secao: precoDe('porta_un')?.secao ?? 'ITENS COMPLEMENTARES', codigo: 'porta_un',
+        descricao: portao.descricao,
+        unidade: 'un', quantidade: portao.quantidade,
+        preco_unit_centavos: Math.round(total / portao.quantidade), total_centavos: total,
+        faixa_min_centavos: precoDe('porta_un')?.preco_min_centavos,
+        faixa_max_centavos: precoDe('porta_un')?.preco_max_centavos,
+        memoria: `Interno: ${fmtNum(portao.area_m2)} m² x ${brl(precoM2)}/m² = ${brl(total)}; cliente vê valor unitário. Vão da ficha não é execução automática.`,
+      });
+    } else {
+      if (portao.area_m2 && !precoM2) {
+        avisos.push('Portão com área informada, mas preço por m² vazio nos insumos: usado o preço por unidade da tabela (porta automática 5x6). Informe o preço por m² para converter.');
+      }
+      adicionar('porta_un', portao.quantidade, portao.descricao,
+        portao.area_m2 ? 'Área informada sem preço por m²: usado o preço por unidade da tabela.' : undefined);
+    }
+  }
 
   // Peças do anteprojeto por volume (o que foge do padrão).
   for (const p of q.pecas) {
@@ -500,8 +764,8 @@ export function calcularOrcamentoMotor(
 }
 
 /** Itens públicos da planilha com valor: sem faixa, sem origem, sem memória. */
-export function itensPublicos(itens: ItemCalculado[]): Omit<ItemCalculado, 'faixa_min_centavos' | 'faixa_max_centavos' | 'origem' | 'codigo'>[] {
-  return itens.map(({ faixa_min_centavos: _a, faixa_max_centavos: _b, origem: _c, codigo: _d, ...resto }) => resto);
+export function itensPublicos(itens: ItemCalculado[]): Omit<ItemCalculado, 'faixa_min_centavos' | 'faixa_max_centavos' | 'origem' | 'codigo' | 'memoria'>[] {
+  return itens.map(({ faixa_min_centavos: _a, faixa_max_centavos: _b, origem: _c, codigo: _d, memoria: _e, ...resto }) => resto);
 }
 
 export const brl = (centavos: number): string =>
@@ -541,6 +805,8 @@ export interface InsumosMotor {
   examesCentavosPessoa: number;
   responsavelTecnico: string;
   creaResponsavel: string;
+  cubCentavosM2: number; // CUB p/ banheiro; 0 = não informado (não inventar)
+  portaoCentavosM2: number; // portão por m²; 0 = não informado (não inventar)
 }
 
 export const INSUMOS_PADRAO: InsumosMotor = {
@@ -564,6 +830,8 @@ export const INSUMOS_PADRAO: InsumosMotor = {
   examesCentavosPessoa: 0,
   responsavelTecnico: '',
   creaResponsavel: '',
+  cubCentavosM2: 0,
+  portaoCentavosM2: 0,
 };
 
 export function validarInsumos(v: unknown, base: InsumosMotor = INSUMOS_PADRAO): InsumosMotor {
@@ -594,6 +862,8 @@ export function validarInsumos(v: unknown, base: InsumosMotor = INSUMOS_PADRAO):
     examesCentavosPessoa: cent('examesCentavosPessoa'),
     responsavelTecnico: String(o.responsavelTecnico ?? base.responsavelTecnico).trim().slice(0, 160),
     creaResponsavel: String(o.creaResponsavel ?? base.creaResponsavel).trim().slice(0, 80),
+    cubCentavosM2: cent('cubCentavosM2'),
+    portaoCentavosM2: cent('portaoCentavosM2'),
   };
 }
 
@@ -648,13 +918,14 @@ export function validarEntradaDistancia(v: unknown): EntradaDistancia {
   };
 }
 
-/** Peso das peças: quantitativo explícito ou volume de concreto x 2,5 t/m³. */
+/**
+ * Peso das peças: SÓ o peso_total_t explícito do Revit (ou peso manual
+ * explícito informado pelo engenheiro na distância). Nunca estimar por
+ * volume: sem peso explícito, transporte/fechamento bloqueiam.
+ */
 export function pesoPecasToneladas(q: Quantitativos): number | null {
   const explicito = (q as unknown as { peso_total_t?: number | null }).peso_total_t;
-  if (explicito && explicito > 0) return explicito;
-  const volume = q.pecas.reduce((s, p) => s + (p.volume_m3 ?? 0), 0)
-    + (q.volumes.baldrame_m3 ?? 0);
-  return volume > 0 ? Math.round(volume * 2.5 * 100) / 100 : null;
+  return explicito && explicito > 0 ? explicito : null;
 }
 
 /**
@@ -670,7 +941,7 @@ export function calcularDistancia(
   const distanciaKm = entrada.distanciaKm ?? 0;
   const pesoPecasT = entrada.pesoPecasT ?? pesoDosQuantitativos ?? 0;
   if (!entrada.distanciaKm) avisos.push('Distância não informada: custo de distância fora do preço. Informe os km de ida para embutir.');
-  if (entrada.distanciaKm && !pesoPecasT) avisos.push('Sem peso das peças (quantitativos sem volume/peso): transporte não calculado.');
+  if (entrada.distanciaKm && !pesoPecasT) avisos.push('Sem peso_total_t explícito das peças (Revit): transporte bloqueado. Informe o peso; não estimamos por volume.');
   if (entrada.pesoPecasT && pesoDosQuantitativos
     && Math.abs(entrada.pesoPecasT - pesoDosQuantitativos) / pesoDosQuantitativos > 0.1) {
     avisos.push(`Peso manual (${entrada.pesoPecasT} t) difere do anteprojeto (${pesoDosQuantitativos} t). Conferir.`);
@@ -712,7 +983,7 @@ export function calcularDistancia(
   const brutoCentavos = transporteCentavos + equipeCentavos + segurancaCentavos;
   const acrescimoCentavos = Math.max(brutoCentavos - entrada.jaInclusoCentavos, 0);
   if (entrada.jaInclusoCentavos > brutoCentavos && brutoCentavos > 0) {
-    avisos.push('Já incluso no preço padrão maior que o custo de distância: acréscimo zero, sem desconto automático.');
+    avisos.push('Entrega local já embutida no preço maior que o custo de distância: acréscimo zero, sem desconto automático.');
   }
   return {
     distanciaKm, pesoPecasT, viagensCaminhao, custoPorViagemCentavos,
@@ -762,6 +1033,7 @@ export function naoIncluiDoEscopo(ficha: DadosFichaMotor, itens: ItemCalculado[]
   const textosItens = itens.map((i) => `${i.codigo} ${i.descricao}`.toLowerCase()).join(' ');
   if (!/muro|arrimo|conten/.test(textosItens)) fora.push('muro de arrimo/contenção');
   if (!/estaca|fundação especial|fundacao especial/.test(textosItens)) fora.push('fundação especial (estacas)');
-  fora.push('portões e instalações não listados nos itens');
+  if (!/port[aã]o|porta/.test(textosItens)) fora.push('execução de portões (o vão da ficha não inclui a execução)');
+  fora.push('instalações não listadas nos itens');
   return fora;
 }
