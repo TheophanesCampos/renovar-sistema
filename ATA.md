@@ -96,3 +96,31 @@ Ver `docs/proximos-passos.md`.
 - Família `FOLHA A1-RENOVAR`: 7 parâmetros compartilhados do grupo "Carimbo" (CPF/CNPJ do cliente, responsável técnico, CREA, ART, fase, código da obra, revisão), no mesmo arquivo de parâmetros compartilhados do PC_* (que ficaram intactos). Legendas criadas na família pelo dono.
 - As legendas leem de **Informações do Projeto** (ligar também a Folhas deixou a legenda vazia). Etapa "Carimbo" do botão principal liga os parâmetros e grava código da obra, fase ANTEPROJETO, revisão 00, cliente, local e data (`Carimbo.cs`, `963e964` + commit seguinte). CPF/CNPJ, responsável técnico, CREA e ART o dono digita em Informações do Projeto.
 - Pendente: instalar a DLL com a etapa Carimbo (Revit aberto) e testar; plugin com Exportar quantitativos, Telhado e Escada instalado, ainda não rodado.
+
+## 2026-12-17 (manhã): pausa do desenvolvimento para auditoria
+
+**Decisão**
+- Theophanes pediu encerrar a sessão, anotar as pendências, atualizar o
+  repositório com a situação atual e **pausar o desenvolvimento para uma
+  auditoria do código** antes de novas correções. Registro completo em
+  `docs/estado-atual.md`; pendências em `docs/pendencias.md`; roteiro da
+  auditoria em `docs/proximos-passos.md`.
+
+**Situação ao pausar**
+- Produção no ar com motor interno de orçamento (PR #12), hotfix de
+  exportação contrato 2.0 (PR #14), publicar nomeando campo faltante (PR #15)
+  e orçamento sem recarregar durante a edição (PR #16). Migrações 0001–0012.
+- Obra 2026-002 (Ivan Moura): Rev. 00 publicada em R$ 1.168.410,00, 990 m²,
+  prazo 90 dias, aguardando aprovação interna do diretor ou pedido de revisão.
+- PR #13 aberto em rascunho (interligação modelo × ficha, contrato 2.1,
+  migração 0013 não aplicada), sem merge e sem produção.
+- Mockup de documentos da revisão entregue (PDF/Excel na pasta ao publicar,
+  anteprojeto para o diretor, exclusão sincronizada), sem aprovação registrada
+  para implementar.
+- Ambiente de teste `renovar-teste-ivan` mantido no ar a pedido dele.
+
+**Problema aberto**
+- Regressão visual: orçamento publicado voltou à apresentação antiga (“Nova
+  variante” grande, cartão REV00) em vez da tela única do mockup aprovado.
+  Hipótese: dois caminhos de apresentação (edição × publicado). Não corrigido
+  na pausa; entra como primeiro item da auditoria.
