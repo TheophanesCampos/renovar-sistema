@@ -392,6 +392,9 @@ body.view-mobile .wrap-orc{max-width:430px}
 .orc-total-geral{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;background:#20242c;color:#fff;font-size:16px;min-width:980px}
 .orc-total-geral b{font-size:21px;font-variant-numeric:tabular-nums}
 .orc-total-geral .m2{color:#aeb6c4;font-size:13.5px;font-weight:600}
+.orc-painel{border:1px solid #dde1e8;border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fff}
+.orc-painel .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.orc-painel h3{margin:0 0 10px;font-size:14px}
 .orc-expansivel{flex-basis:100%;border-top:1px solid #dde1e8;margin-top:12px;padding-top:12px}
 .orc-rev-linha{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 4px;border-bottom:1px solid #dde1e8}
 .orc-rev-linha .meta{color:#68707e;font-size:13.5px}
@@ -1733,13 +1736,14 @@ const podeMotor=()=>USER&&(USER.perfil==='engenheiro'||USER.perfil==='desenvolve
 const reaisParaCentavos=v=>{const n=parseNum(v);return n==null?0:Math.round(n*100)};
 async function motorCardHTML(orc,varianteSel,orcsPre){
   if(!podeMotor())return '';
-  let tabelas=[],quants=[],orcs=orcsPre||null,textos=null,catalogo=[];
+  let tabelas=[],quants=[],orcs=orcsPre||null,textos=null,catalogo=[],insumosMotor=null;
   try{
     tabelas=(await api('GET','/api/v1/motor/tabelas')).tabelas||[];
     quants=(await api('GET','/api/v1/obras/'+OBRA+'/motor/quantitativos')).quantitativos||[];
     if(!orcs)orcs=(await api('GET','/api/v1/obras/'+OBRA+'/motor/orcamentos')).orcamentos||[];
     textos=await api('GET','/api/v1/motor/textos');
     try{catalogo=(await api('GET','/api/v1/motor/itens-especiais')).itens||[]}catch(e){}
+    try{insumosMotor=(await api('GET','/api/v1/motor/insumos')).insumos||null}catch(e){}
   }catch(e){return `<div class="card"><h2>Orçamento</h2><p class="lead">${esc(e.message)}</p></div>`}
   const ativa=tabelas.find(t=>t.status==='ativa');
   const txt=(textos&&textos.textos)||{};
@@ -1805,16 +1809,9 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
 
   const ajustesHTML=`<details class="orc-ajustes"><summary>Ajustes do cálculo</summary>
     <div class="grid2" style="margin-top:10px">
-      <label class="mini">Entrega local já embutida no preço (R$)<input type="text" inputmode="decimal" id="dist-ja-incluso" value="${reais(entrada.jaInclusoCentavos)}" placeholder="Ex.: 2.000"></label>
-      <label class="mini">Pessoas na equipe<input type="text" inputmode="numeric" id="dist-pessoas" value="${numBR(entrada.pessoasEquipe||'')}" placeholder="Ex.: 6"></label>
-      <label class="mini">Dias de montagem<input type="text" inputmode="numeric" id="dist-dias" value="${numBR(entrada.diasMontagem||'')}" placeholder="Ex.: 10"></label>
-      <label class="mini">Noites dormindo fora (0 = volta todo dia)<input type="text" inputmode="numeric" id="dist-noites" value="${numBR(entrada.noitesFora||0)}"></label>
-      <label class="mini">Viagens de carro da equipe<input type="text" inputmode="numeric" id="dist-carro" value="${numBR(entrada.viagensCarro||'')}" placeholder="Ex.: 10"></label>
-      <label class="mini">Dias de técnico de segurança<input type="text" inputmode="numeric" id="dist-tecnico" value="${numBR(entrada.diasTecnicoSeguranca||'')}" placeholder="Só empresa exigente"></label>
       <label class="mini">Pagamento<input type="text" id="motor-pagamento" value="${esc((o&&o.pagamento)||'')}" placeholder="Ex.: a combinar"></label>
       <label class="mini">Validade da proposta (dias)<input type="text" inputmode="numeric" id="motor-validade" value="${esc((o&&o.validade_dias)||15)}"></label>
     </div>
-    <label class="check-row"><input type="checkbox" id="dist-exigente"${entrada.empresaExigente?' checked':''}><span>Empresa exigente em segurança (técnico, certificados, EPI reforçado e exames entram no custo)</span></label>
     <p class="hint" style="margin:10px 0 4px"><b>Na planilha, o cliente fornece:</b></p>
     <label class="check-row"><input type="checkbox" id="int-hospedagem"${interruptores.hospedagem===false?'':' checked'}><span>Hospedagem e alimentação dos montadores</span></label>
     <label class="check-row"><input type="checkbox" id="int-materiais"${interruptores.materiaisFundacao===false?'':' checked'}><span>Materiais de fundação (areia, cimento e brita)</span></label>
@@ -1886,9 +1883,39 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
       <label class="orc-campo">Prazo (dias)
         <input type="text" inputmode="numeric" id="motor-prazo" value="${prazoDias?esc(prazoDias):''}" placeholder="90"></label>
       <span class="direita">
+        <button type="button" class="btn sm" data-act="orc-alternar" data-alvo="orc-painel-montagem" aria-expanded="false">Custos de montagem${distRes&&(distRes.equipeCentavos||distRes.segurancaCentavos)?' · '+brl((distRes.equipeCentavos||0)+(distRes.segurancaCentavos||0)):''}</button>
         <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o?o.id:'')}" data-tipo="xlsx">Excel</button>
         <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o?o.id:'')}" data-tipo="pdf">PDF</button>
       </span>
+    </div>
+    <div class="orc-painel" id="orc-painel-montagem" hidden>
+      <h3>Custos de montagem — equipe, dias e deslocamento</h3>
+      <div class="grid2">
+        <label class="mini">Pessoas na equipe<input type="text" inputmode="numeric" id="dist-pessoas" value="${numBR(entrada.pessoasEquipe||'')}" placeholder="Ex.: 6"></label>
+        <label class="mini">Dias de montagem na obra<input type="text" inputmode="numeric" id="dist-dias" value="${numBR(entrada.diasMontagem||'')}" placeholder="Ex.: 10"></label>
+        <label class="mini">Noites dormindo fora (0 = volta todo dia)<input type="text" inputmode="numeric" id="dist-noites" value="${numBR(entrada.noitesFora||0)}"></label>
+        <label class="mini">Viagens de carro da equipe<input type="text" inputmode="numeric" id="dist-carro" value="${numBR(entrada.viagensCarro||'')}" placeholder="Ex.: 10"></label>
+        <label class="mini">Dias de técnico de segurança<input type="text" inputmode="numeric" id="dist-tecnico" value="${numBR(entrada.diasTecnicoSeguranca||'')}" placeholder="Só empresa exigente"></label>
+        <label class="mini">Entrega local já embutida no preço (R$)<input type="text" inputmode="decimal" id="dist-ja-incluso" value="${reais(entrada.jaInclusoCentavos)}" placeholder="Ex.: 2.000"></label>
+      </div>
+      <label class="check-row"><input type="checkbox" id="dist-exigente"${entrada.empresaExigente?' checked':''}><span>Empresa exigente em segurança (técnico, certificados, EPI reforçado e exames)</span></label>
+      <h3 style="margin-top:14px">Valores padrão (insumos)</h3>
+      <div class="grid2">
+        <label class="mini">Marmita por refeição (R$)<input type="text" inputmode="decimal" id="pm-marmitaCentavos" value="${reais(insumosMotor&&insumosMotor.marmitaCentavos)}"></label>
+        <label class="mini">Refeições por dia<input type="text" inputmode="numeric" id="pm-refeicoesPorDia" value="${numBR(insumosMotor?insumosMotor.refeicoesPorDia:'')}"></label>
+        <label class="mini">Hospedagem pessoa/noite (R$)<input type="text" inputmode="decimal" id="pm-hospedagemCentavosPessoaNoite" value="${reais(insumosMotor&&insumosMotor.hospedagemCentavosPessoaNoite)}"></label>
+        <label class="mini">Combustível do carro (R$/litro)<input type="text" inputmode="decimal" id="pm-carroCombustivelCentavosLitro" value="${reais(insumosMotor&&insumosMotor.carroCombustivelCentavosLitro)}"></label>
+        <label class="mini">Consumo do carro (km/litro)<input type="text" inputmode="decimal" id="pm-carroConsumoKmL" value="${numBR(insumosMotor?insumosMotor.carroConsumoKmL:'')}"></label>
+        <label class="mini">Aluguel do carro (R$/dia)<input type="text" inputmode="decimal" id="pm-carroAluguelCentavosDia" value="${reais(insumosMotor&&insumosMotor.carroAluguelCentavosDia)}"></label>
+        <label class="mini">Técnico de segurança (R$/dia)<input type="text" inputmode="decimal" id="pm-tecnicoSegurancaCentavosDia" value="${reais(insumosMotor&&insumosMotor.tecnicoSegurancaCentavosDia)}"></label>
+        <label class="mini">Certificados (R$)<input type="text" inputmode="decimal" id="pm-certificadosCentavos" value="${reais(insumosMotor&&insumosMotor.certificadosCentavos)}"></label>
+        <label class="mini">EPI reforçado por pessoa (R$)<input type="text" inputmode="decimal" id="pm-epiCentavosPessoa" value="${reais(insumosMotor&&insumosMotor.epiCentavosPessoa)}"></label>
+        <label class="mini">Exames por pessoa (R$)<input type="text" inputmode="decimal" id="pm-examesCentavosPessoa" value="${reais(insumosMotor&&insumosMotor.examesCentavosPessoa)}"></label>
+      </div>
+      <div class="sol-row" style="margin-top:12px">
+        <span class="meta" style="color:#68707e;font-size:13.5px">${distRes?('Equipe '+brl(distRes.equipeCentavos||0)+(distRes.segurancaCentavos?' · segurança '+brl(distRes.segurancaCentavos):'')+' — rateado como montagem unitária nos itens de estrutura/montagem'):''}</span>
+        <button type="button" class="btn sm grafite" data-act="motor-painel-montagem-salvar" style="margin-left:auto">Salvar e recalcular</button>
+      </div>
     </div>
     <div class="orc-planilha">
       <div class="orc-grade cab">
@@ -2219,12 +2246,23 @@ app.addEventListener('click',async e=>{
       if(input)input.click()}
     else if(act==='orc-alternar'){
       const alvo=document.getElementById(a.dataset.alvo);
-      if(alvo){alvo.hidden=!alvo.hidden;a.textContent=alvo.hidden?'Abrir':'Fechar'}}
+      if(alvo){alvo.hidden=!alvo.hidden;a.setAttribute('aria-expanded',String(!alvo.hidden));
+        if(a.dataset.alvo!=='orc-painel-montagem')a.textContent=alvo.hidden?'Abrir':'Fechar'}}
     else if(act==='motor-previa'){
       if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}
       const ov=document.getElementById('orc-previa');if(ov)ov.classList.add('aberto')}
     else if(act==='motor-previa-fechar'){
       const ov=document.getElementById('orc-previa');if(ov)ov.classList.remove('aberto')}
+    else if(act==='motor-painel-montagem-salvar'){
+      const dinheiro=['marmitaCentavos','hospedagemCentavosPessoaNoite','carroCombustivelCentavosLitro','carroAluguelCentavosDia','tecnicoSegurancaCentavosDia','certificadosCentavos','epiCentavosPessoa','examesCentavosPessoa'];
+      const numeros=['refeicoesPorDia','carroConsumoKmL'];
+      const atual=(await api('GET','/api/v1/motor/insumos')).insumos||{};
+      const novos={};let mudou=false;
+      for(const c of dinheiro){const v=reaisParaCentavos(val('pm-'+c));novos[c]=v;if(v!==(atual[c]||0))mudou=true}
+      for(const c of numeros){const v=parseNum(val('pm-'+c));if(v!=null){novos[c]=v;if(v!==atual[c])mudou=true}}
+      if(mudou){const r=await api('PUT','/api/v1/motor/insumos',{insumos:novos});
+        toast('Valores padrão salvos na versão '+r.versao+' dos insumos.')}
+      await recalcularMotor()}
     else if(act==='motor-calcular'){await recalcularMotor()}
     else if(act==='motor-resultado-adicionar'){
       const caixa=a.closest('.resultado-orcamento');const sel=caixa.querySelector('.res-catalogo');

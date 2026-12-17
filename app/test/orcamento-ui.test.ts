@@ -216,3 +216,30 @@ describe('bugs 17/12/2026: distância, rateio unitário e incluir item', () => {
     expect(html).toContain('if(!descricao||!quantidade)continue;');
   });
 });
+
+describe('custos de montagem: acesso enxuto na tela do orçamento', () => {
+  it('botão na faixa abre painel, sem voltar passos/cartões', () => {
+    expect(html).toContain('Custos de montagem');
+    expect(html).toContain('data-alvo="orc-painel-montagem"');
+    expect(html).toContain('id="orc-painel-montagem" hidden');
+    expect(html).not.toContain('class="passo"');
+  });
+  it('painel tem equipe, dias, deslocamento e segurança (entrada da obra)', () => {
+    for (const trecho of ['id="dist-pessoas"', 'id="dist-dias"', 'Dias de montagem na obra',
+      'id="dist-noites"', 'id="dist-carro"', 'id="dist-tecnico"', 'id="dist-exigente"',
+      'id="dist-ja-incluso"']) expect(html).toContain(trecho);
+    // ids únicos: campos saíram dos ajustes recolhidos
+    expect(html.split('id="dist-pessoas"').length).toBe(2);
+    expect(html.split('id="dist-dias"').length).toBe(2);
+  });
+  it('painel edita insumos existentes e recalcula montagem/memorial', () => {
+    for (const trecho of ['id="pm-marmitaCentavos"', 'id="pm-refeicoesPorDia"',
+      'id="pm-hospedagemCentavosPessoaNoite"', 'id="pm-carroCombustivelCentavosLitro"',
+      'id="pm-carroConsumoKmL"', 'id="pm-carroAluguelCentavosDia"',
+      'id="pm-tecnicoSegurancaCentavosDia"', 'id="pm-certificadosCentavos"',
+      'id="pm-epiCentavosPessoa"', 'id="pm-examesCentavosPessoa"',
+      'motor-painel-montagem-salvar', 'Salvar e recalcular',
+      "api('PUT','/api/v1/motor/insumos',{insumos:novos})",
+      'rateado como montagem unitária']) expect(html).toContain(trecho);
+  });
+});
