@@ -11,7 +11,7 @@ import { TEXTOS_V1, validarInterruptores, validarTextos, type TextosBiblioteca }
 import { rotuloDocumento } from './cliente-dados';
 import { gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx, nomeArquivoPlanilha, type CabecalhoPlanilha } from './motor-planilha';
 import { carregarFicha, dadosDaFicha } from './obra-base';
-import { rotuloRevisao } from './orcamento';
+import { registrarVisualizacaoDiretor, rotuloRevisao } from './orcamento';
 import type { Env, Usuario } from './types';
 
 // Motor interno de orçamento: ferramenta do engenheiro (Theophanes).
@@ -976,6 +976,7 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.xlsx', async (c) => {
   if (!(await revisaoVisivelParaPlanilha(c.env, c.req.param('id'), u.perfil))) {
     return c.json({ erro: 'revisão ainda não publicada para o diretor' }, 403);
   }
+  await registrarVisualizacaoDiretor(c.env, u, c.req.param('id'));
   const orc = await orcamentoDaRevisao(c.env, c.req.param('id'));
   if (!orc) return c.json({ erro: 'esta revisão não tem planilha com valor gerada pelo motor' }, 404);
   const cab = await cabecalhoDaObra(c.env, orc);
@@ -995,6 +996,7 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.pdf', async (c) => {
   if (!(await revisaoVisivelParaPlanilha(c.env, c.req.param('id'), u.perfil))) {
     return c.json({ erro: 'revisão ainda não publicada para o diretor' }, 403);
   }
+  await registrarVisualizacaoDiretor(c.env, u, c.req.param('id'));
   const orc = await orcamentoDaRevisao(c.env, c.req.param('id'));
   if (!orc) return c.json({ erro: 'esta revisão não tem planilha com valor gerada pelo motor' }, 404);
   const cab = await cabecalhoDaObra(c.env, orc);

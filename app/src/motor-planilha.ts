@@ -114,7 +114,8 @@ const DESCRICAO_PUBLICA: Record<string, string> = {
   'Cobertura (telhas e terças)':
     'Cobertura em telha metálica galvanizada TP40, cumeeira e acessórios de fixação',
   'Calha pré-fabricada': 'Estrutura pré-fabricada para calhas',
-  'Fechamento (placas/alvenaria/telha)': 'Fechamento em placas de concreto/alvenaria/telha metálica',
+  'Fechamento em alvenaria de blocos de concreto ou placas de concreto':
+    'Fechamento em alvenaria de blocos de concreto ou placas de concreto',
   'Vigas baldrames (peças)': 'Vigas baldrames pré-fabricadas para sustentação da alvenaria',
   'Peças adicionais pré-moldadas (pilares, vigas)': 'Peças pré-moldadas adicionais (pilares e vigas)',
   'Marquise pré-fabricada': 'Estrutura pré-fabricada para marquise: Pilares, braços e terças',

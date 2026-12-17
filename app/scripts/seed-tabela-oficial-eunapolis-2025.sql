@@ -14,7 +14,7 @@
 --    versão nova pela tela.
 -- 3) Anexo/marquise/lanternim só têm valor na coluna INCOLAJES
 --    (230/180/150), sem Eunápolis: nascem ZERADOS, sem inventar.
--- 4) Fechamento alvenaria e telha: mesmo preço 2025 (240/260), um
+-- 4) Fechamento em alvenaria de blocos de concreto ou placas de concreto: preço 2025 (240/260), um
 --    código só. Baldrame m³ usa o preço de peças adicionais.
 -- Rodar só onde o engenheiro mandar (teste/produção na publicação).
 
@@ -36,7 +36,7 @@ WITH v(id, tabela_id, codigo, descricao, secao, unidade,
   ('preco-oficial-2025-estrutura_m2', 'tabela-oficial-eunapolis-2025', 'estrutura_m2', 'Esqueleto/estrutura pré-fabricada do galpão', 'ESTRUTURA GERAL', 'm2', 27000, 30000, 30000, 20),
   ('preco-oficial-2025-cobertura_m2', 'tabela-oficial-eunapolis-2025', 'cobertura_m2', 'Cobertura comum (telhas e terças)', 'ESTRUTURA GERAL', 'm2', 11000, 12000, 12000, 30),
   ('preco-oficial-2025-calha_m', 'tabela-oficial-eunapolis-2025', 'calha_m', 'Calha pré-fabricada', 'ESTRUTURA GERAL', 'm', 35000, 44000, 44000, 40),
-  ('preco-oficial-2025-fechamento_m2', 'tabela-oficial-eunapolis-2025', 'fechamento_m2', 'Fechamento em alvenaria ou telha', 'FECHAMENTOS', 'm2', 24000, 26000, 26000, 50),
+  ('preco-oficial-2025-fechamento_m2', 'tabela-oficial-eunapolis-2025', 'fechamento_m2', 'Fechamento em alvenaria de blocos de concreto ou placas de concreto', 'FECHAMENTOS', 'm2', 24000, 26000, 26000, 50),
   ('preco-oficial-2025-baldrame_m3', 'tabela-oficial-eunapolis-2025', 'baldrame_m3', 'Vigas baldrames (peças)', 'ADICIONAIS', 'm3', 555000, 570000, 570000, 60),
   ('preco-oficial-2025-peca_m3', 'tabela-oficial-eunapolis-2025', 'peca_m3', 'Peças adicionais pré-moldadas (pilares, vigas)', 'ADICIONAIS', 'm3', 555000, 570000, 570000, 70),
   ('preco-oficial-2025-marquise_m2', 'tabela-oficial-eunapolis-2025', 'marquise_m2', 'Marquise pré-fabricada', 'ADICIONAIS', 'm2', 0, 0, 0, 80),

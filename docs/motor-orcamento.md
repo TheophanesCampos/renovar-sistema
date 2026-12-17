@@ -147,7 +147,7 @@ Decisões do Theophanes aplicadas sobre a primeira fatia:
   idempotente, sem apagar histórico): Eunápolis, bloco RENOVAR-2025 da aba
   PREÇOS PADRÃO de `MODELO_DE_ORCAMENTO-RENOVAR-REV04.xlsx`. Fundação m²
   55/70, fundação m³ 1250/1350, esqueleto m² 270/300, cobertura comum m²
-  110/120, fechamento alvenaria/telha m² 240/260 (mesmo preço, um código),
+  110/120, fechamento em alvenaria de blocos de concreto ou placas de concreto m² 240/260 (um código; havendo esse fechamento, vigas baldrame/tocos/cálices dos tocos entram na seção FECHAMENTOS, não em adicionais),
   peças adicionais m³ 5550/5700 (baldrame m³ usa esse preço), calha m
   350/440, laje PI m² 350/380, piso estrutural 12 cm m² 230/250, escada un
   25000/29000, porta automática 5x6 un 15000 e banheiro padrão un 20000.

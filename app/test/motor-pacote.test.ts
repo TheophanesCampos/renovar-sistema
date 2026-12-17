@@ -160,11 +160,17 @@ describe('conversões interno -> cliente', () => {
       expect(descricoes.some((d) => d.includes(fora))).toBe(false);
     }
     expect(r.itens.some((i) => i.codigo === 'fundacao_m3')).toBe(false);
-    // Adicionais: baldrame uma vez (9,6 m³), oitão, tocos e cálices
-    // dos tocos (4/20 de 5 m³ = 1 m³) dentro da alvenaria.
+    // Fechamento com nome correto; baldrame uma vez (9,6 m³) sobe para
+    // FECHAMENTOS por sustentar a alvenaria/placas, junto de tocos e
+    // cálices dos tocos (4/20 de 5 m³ = 1 m³). Oitão em adicionais.
+    const fechamento = r.itens.find((i) => i.codigo === 'fechamento_m2')!;
+    expect(fechamento.descricao)
+      .toBe('Fechamento em alvenaria de blocos de concreto ou placas de concreto');
+    expect(fechamento.secao).toBe('FECHAMENTOS');
     const baldrame = r.itens.filter((i) => i.codigo === 'baldrame_m3');
     expect(baldrame).toHaveLength(1);
     expect(baldrame[0].quantidade).toBe(9.6);
+    expect(baldrame[0].secao).toBe('FECHAMENTOS');
     expect(descricoes.some((d) => d.includes('Pilares intermediários de oitão'))).toBe(true);
     const tocos = r.itens.find((i) => i.descricao.includes('Tocos do baldrame'))!;
     expect(tocos.secao).toBe('FECHAMENTOS');
@@ -175,6 +181,25 @@ describe('conversões interno -> cliente', () => {
     const apoio = r.itens.find((i) => i.descricao.includes('apoio do mezanino'))!;
     expect(apoio.secao).toBe('MEZANINO');
     expect(r.avisos.some((a) => a.includes('não repetidas em adicionais'))).toBe(true);
+  });
+
+  it('sem fechamento: baldrame e tocos ficam em adicionais', () => {
+    const q = validarQuantitativos({
+      areas: { projecao_m2: 800, cobertura_m2: 815.84 },
+      volumes: { baldrame_m3: 9.6 },
+      peso_total_t: 103.9,
+      pecas: [
+        { tipo: 'toco_baldrame', descricao: 'Tocos do baldrame', quantidade: 4, volume_m3: 0.59 },
+        { tipo: 'calice_toco', descricao: 'Cálices dos tocos', quantidade: 4, volume_m3: 1 },
+      ],
+    })!;
+    const r = calcularOrcamentoMotor(ficha, q, tabelaOficialEunapolis2025());
+    expect(r.itens.some((i) => i.codigo === 'fechamento_m2')).toBe(false);
+    expect(r.itens.find((i) => i.codigo === 'baldrame_m3')?.secao).toBe('ADICIONAIS');
+    expect(r.itens.find((i) => i.descricao.includes('Tocos do baldrame'))?.secao)
+      .toBe('ADICIONAIS');
+    expect(r.itens.find((i) => i.descricao.includes('Cálices dos tocos'))?.secao)
+      .toBe('ADICIONAIS');
   });
 
   it('peso só explícito: volume não estima', () => {

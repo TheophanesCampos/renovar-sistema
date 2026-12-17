@@ -1732,6 +1732,11 @@ function revisaoAcoesHTML(v,engenheiro,diretor){
         <button type="button" class="btn" data-act="desconto-revisao" data-id="${esc(rev.id)}">Registrar desconto</button></div>
         <p class="hint">Desconto é registro comercial sobre a revisão aprovada; não gera revisão nova.</p>`;
     }
+    if(engenheiro&&rev.status==='publicada'){
+      b+=rev.pode_excluir_publicacao
+        ?`<div class="sol-row"><button type="button" class="btn orc-excluir" data-act="excluir-publicacao" data-id="${esc(rev.id)}" data-rotulo="${esc(rev.rotulo)}">Excluir publicação</button><span class="hint">O diretor ainda não visualizou esta revisão.</span></div>`
+        :`<div class="hint">O diretor já visualizou esta revisão: a publicação não pode ser excluída. Para corrigir, publique uma revisão nova.</div>`;
+    }
     if(engenheiro&&rev.status!=='rascunho'&&rev===ultima){
       b+=`<div class="sol-row"><input type="text" id="mudanca-${esc(rev.id)}" placeholder="Mudança de item (gera revisão nova)" aria-label="Mudança de item">
         <button type="button" class="btn" data-act="nova-revisao-item" data-id="${esc(rev.id)}">Gerar revisão nova</button></div>`;
@@ -1974,6 +1979,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
     <span class="meta">${areaM2?esc(String(areaM2).replace('.',','))+' m²':''}${prazoDias?' · '+esc(prazoDias)+' dias':''}</span>
     <span class="total res-total-geral">${totalCent!=null?brl(totalCent):'—'}</span>
     ${o&&(!ultimaRev||ultimaRev.status==='rascunho')?`<button type="button" class="btn sm pri" data-act="motor-previa" data-id="${esc(o.id)}">Publicar ${esc(rotuloPublicar)} para o diretor</button>`:''}
+    ${ultimaRev&&ultimaRev.pode_excluir_publicacao?`<button type="button" class="btn sm orc-excluir" data-act="excluir-publicacao" data-id="${esc(ultimaRev.id)}" data-rotulo="${esc(ultimaRev.rotulo)}">Excluir publicação</button>`:''}
     <button type="button" class="btn sm" data-act="orc-alternar" data-alvo="orc-detalhe-rev">Abrir</button>
     <div class="orc-expansivel" id="orc-detalhe-rev" hidden>
       ${orc.variantes.map(v=>{
@@ -2447,6 +2453,10 @@ app.addEventListener('click',async e=>{
         await api('DELETE','/api/v1/orcamento/variantes/'+a.dataset.id);
         if(ORC_VARIANTE_ID===a.dataset.id)ORC_VARIANTE_ID=null;
         toast('Variante excluída.');recarregarObra()})}
+    else if(act==='excluir-publicacao'){
+      ask('Excluir a publicação da '+a.dataset.rotulo+'? O diretor ainda não visualizou. O cálculo volta a rascunho editável.','Excluir',async()=>{
+        const r=await api('DELETE','/api/v1/orcamento/revisoes/'+a.dataset.id+'/publicacao');
+        toast('Publicação da '+r.excluida+' excluída.');recarregarObra()})}
     else if(act==='renomear-variante'){
       const nome=prompt('Nome da variante',a.dataset.nome||'');
       if(nome==null)return;

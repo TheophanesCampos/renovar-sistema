@@ -41,7 +41,7 @@ export const MODELO_PRECOS: Omit<PrecoTabela, 'preco_min_centavos' | 'preco_max_
   { codigo: 'estrutura_m2', descricao: 'Esqueleto/estrutura pré-fabricada do galpão', secao: 'ESTRUTURA GERAL', unidade: 'm2', ordem: 20 },
   { codigo: 'cobertura_m2', descricao: 'Cobertura comum (telhas e terças)', secao: 'ESTRUTURA GERAL', unidade: 'm2', ordem: 30 },
   { codigo: 'calha_m', descricao: 'Calha pré-fabricada', secao: 'ESTRUTURA GERAL', unidade: 'm', ordem: 40 },
-  { codigo: 'fechamento_m2', descricao: 'Fechamento em alvenaria ou telha', secao: 'FECHAMENTOS', unidade: 'm2', ordem: 50 },
+  { codigo: 'fechamento_m2', descricao: 'Fechamento em alvenaria de blocos de concreto ou placas de concreto', secao: 'FECHAMENTOS', unidade: 'm2', ordem: 50 },
   { codigo: 'baldrame_m3', descricao: 'Vigas baldrames (peças)', secao: 'ADICIONAIS', unidade: 'm3', ordem: 60 },
   { codigo: 'peca_m3', descricao: 'Peças adicionais pré-moldadas (pilares, vigas)', secao: 'ADICIONAIS', unidade: 'm3', ordem: 70 },
   { codigo: 'marquise_m2', descricao: 'Marquise pré-fabricada', secao: 'ADICIONAIS', unidade: 'm2', ordem: 80 },
@@ -67,8 +67,8 @@ export const MODELO_PRECOS: Omit<PrecoTabela, 'preco_min_centavos' | 'preco_max_
  * linhas substituindo as faixas da planilha, é trocar aqui e gerar
  * versão nova. Anexo/marquise/lanternim só têm valor na coluna
  * INCOLAJES (230/180/150), sem Eunápolis: nascem ZERADOS, sem inventar.
- * Fechamento alvenaria e telha têm o mesmo preço em 2025 (240/260),
- * por isso um código só. Baldrame por m³ usa o preço de peças
+ * Fechamento em alvenaria de blocos de concreto ou placas de concreto
+ * tem um preço só em 2025 (240/260), por isso um código só. Baldrame por m³ usa o preço de peças
  * adicionais; fundação por m³ é linha própria da planilha.
  */
 export const TABELA_OFICIAL_NOME = 'Padrão Eunápolis 2025 (oficial inicial)';
@@ -558,6 +558,10 @@ export function calcularOrcamentoMotor(
   const itens: ItemCalculado[] = [];
   const projecao = q.areas.projecao_m2 ?? areaProjecaoFicha(ficha);
   const cobertura = q.areas.cobertura_m2 ?? projecao;
+  // Havendo fechamento em alvenaria de blocos/placas, a viga baldrame
+  // que sustenta esse fechamento sobe para a seção FECHAMENTOS (não
+  // fica em ADICIONAIS); tocos e cálices dos tocos seguem a mesma lógica.
+  const temFechamento = (q.areas.fechamento_m2 ?? 0) > 0;
 
   const adicionar = (
     codigo: string,
@@ -579,9 +583,11 @@ export function calcularOrcamentoMotor(
       avisos.push(`Preço de "${preco.descricao}" fora da faixa da tabela. Conferir.`);
     }
     itens.push({
-      secao: preco.secao,
+      secao: codigo === 'baldrame_m3' && temFechamento ? 'FECHAMENTOS' : preco.secao,
       codigo,
-      descricao: descricaoExtra ?? preco.descricao,
+      descricao: descricaoExtra ?? (codigo === 'fechamento_m2'
+        ? 'Fechamento em alvenaria de blocos de concreto ou placas de concreto'
+        : preco.descricao),
       unidade: preco.unidade,
       quantidade: Math.round(quantidade * 100) / 100,
       preco_unit_centavos: unit,
@@ -605,9 +611,12 @@ export function calcularOrcamentoMotor(
   adicionar('cobertura_m2', cobertura, undefined,
     'Índice por m² já inclui as terças; elas não repetem em adicionais.');
   adicionar('calha_m', q.comprimentos.calha_m);
-  adicionar('fechamento_m2', q.areas.fechamento_m2);
+  adicionar('fechamento_m2', q.areas.fechamento_m2, undefined,
+    'Fechamento sustentado pelas vigas baldrame, que entram nesta mesma seção de fechamentos.');
   adicionar('baldrame_m3', q.volumes.baldrame_m3, undefined,
-    'Volume das vigas baldrame; as mesmas vigas vindas em peças não repetem.');
+    temFechamento
+      ? 'Vigas baldrame de sustentação do fechamento em alvenaria de blocos/placas: entram em FECHAMENTOS, não em adicionais; as mesmas vigas vindas em peças não repetem.'
+      : 'Volume das vigas baldrame; as mesmas vigas vindas em peças não repetem.');
   adicionar('marquise_m2', q.areas.marquise_m2);
   adicionar('anexo_m2', q.areas.anexo_m2);
   adicionar('lanternim_m2', q.areas.lanternim_m2);
@@ -745,8 +754,9 @@ export function calcularOrcamentoMotor(
   // - esqueleto: pilares laterais das extremidades + tesouras/vigas;
   // - cobertura: terças;
   // - fundação: sapatas + cálices dos pilares;
-  // - adicionais: só vigas baldrame, tocos e cálices dos tocos (estes
-  //   dentro da alvenaria quando há fechamento), pilares
+  // - fechamentos: vigas baldrame, tocos e cálices dos tocos quando há
+  //   fechamento em alvenaria de blocos/placas (sem fechamento, vão
+  //   para adicionais); adicionais: pilares
   //   intermediários de oitão; apoio de laje/mezanino vai no mezanino.
   const tipoNorm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const INCLUIDAS: Record<string, string> = {
@@ -754,8 +764,7 @@ export function calcularOrcamentoMotor(
     tesoura: 'esqueleto', viga_tesoura: 'esqueleto', viga_oitao: 'esqueleto', viga_apoio: 'esqueleto',
     terca: 'cobertura', sapata: 'fundação',
   };
-  const temAlvenaria = (q.areas.fechamento_m2 ?? 0) > 0;
-  const secaoTocos = temAlvenaria ? 'FECHAMENTOS' : 'ADICIONAIS';
+  const secaoTocos = temFechamento ? 'FECHAMENTOS' : 'ADICIONAIS';
   const qtdPilares = q.pecas
     .filter((p) => ['pilar_lateral', 'pilar_geminado', 'pilar_oitao'].includes(tipoNorm(p.tipo)))
     .reduce((s, p) => s + p.quantidade, 0);
@@ -767,7 +776,7 @@ export function calcularOrcamentoMotor(
   const adicionarPeca = (p: (typeof q.pecas)[number], volume: number, descricao: string, secao?: string) => {
     const antes = itens.length;
     adicionar('peca_m3', volume, descricao,
-      secao === 'FECHAMENTOS' ? 'Toco/cálice dentro da alvenaria.' : undefined);
+      secao === 'FECHAMENTOS' ? 'Toco/cálice do baldrame dentro da seção de fechamentos.' : undefined);
     if (secao && itens.length > antes) itens[itens.length - 1].secao = secao;
   };
   for (const p of q.pecas) {
@@ -813,7 +822,9 @@ export function calcularOrcamentoMotor(
   }
   if (baldramePecasM3 > 0) {
     adicionar('baldrame_m3', baldramePecasM3, undefined,
-      'Somadas das peças dos quantitativos (sem volume total informado).');
+      temFechamento
+        ? 'Vigas baldrame somadas das peças dos quantitativos, em FECHAMENTOS por sustentarem o fechamento em alvenaria de blocos/placas.'
+        : 'Somadas das peças dos quantitativos (sem volume total informado).');
   }
   if (incluidasNaoRepetidas.length) {
     avisos.push(`Peças já incluídas nos índices, não repetidas em adicionais: ${incluidasNaoRepetidas.join('; ')}.`);
@@ -1196,7 +1207,7 @@ export function gerarMemorialCalculo(dados: {
     `- Área de projeção: ${dados.areaM2 ? `${n(dados.areaM2)} m²` : 'não informada'}.`,
     '- Rateio simplificado: transporte e montagem só nos itens de estrutura/montagem, proporcional ao valor base, em acréscimo unitário. Rateio completo por peso de grupo fica para etapa futura.',
     '- Composição sem duplicar: fundação por m² inclui sapatas e cálices dos pilares; esqueleto inclui pilares laterais das extremidades e tesouras/vigas da tesoura; cobertura inclui as terças. Essas peças não repetem em adicionais.',
-    '- Adicionais: só vigas baldrame, tocos e cálices dos tocos (dentro da alvenaria quando há fechamento) e pilares intermediários de oitão; pilares de apoio da laje/mezanino entram no item do mezanino.',
+    '- Fechamentos: havendo fechamento em alvenaria de blocos de concreto ou placas de concreto, as vigas baldrame que sustentam esse fechamento entram na seção FECHAMENTOS (não em adicionais), e tocos/cálices dos tocos seguem a mesma lógica; sem fechamento, baldrame/tocos ficam em adicionais. Pilares intermediários de oitão ficam em adicionais; pilares de apoio da laje/mezanino entram no item do mezanino.',
   ];
   if (dados.coberturaM2 && dados.pesoTelhaKgM2) {
     linhas.push(`- Peso da telha estimado: ${n(dados.coberturaM2)} m² × ${n(dados.pesoTelhaKgM2)} kg/m² = ${n(dados.coberturaM2 * dados.pesoTelhaKgM2 / 1000)} t (estimativa editável nos insumos; o Revit ainda não devolve esse peso).`);

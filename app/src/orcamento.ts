@@ -123,6 +123,32 @@ interface RevisaoLinha {
 const carregarRevisao = (env: Env, id: string): Promise<RevisaoLinha | null> =>
   env.DB.prepare('SELECT * FROM orcamento_revisoes WHERE id = ?').bind(id).first<RevisaoLinha>();
 
+/**
+ * Registra a primeira visualização do diretor numa revisão publicada
+ * (abrir o orçamento ou baixar a planilha com valor). A partir daí a
+ * publicação não pode mais ser excluída pelo engenheiro: o caminho é
+ * publicar uma revisão nova (decisão de Theophanes, 17/12/2026).
+ * Desenvolvedor atuando como diretor conta como diretor; o
+ * desenvolvedor na própria função não marca visualização.
+ */
+export async function registrarVisualizacaoDiretor(
+  env: Env, u: Usuario, revisaoId: string,
+): Promise<boolean> {
+  if (u.perfil !== 'diretor' || u.ator_tipo !== 'usuario') return false;
+  const agora = new Date().toISOString();
+  const r = await env.DB.prepare(
+    `UPDATE orcamento_revisoes
+        SET visualizada_diretor_em = ?, visualizada_diretor_por = ?
+      WHERE id = ? AND status <> 'rascunho' AND visualizada_diretor_em IS NULL`,
+  ).bind(agora, u.email, revisaoId).run().catch(() => null);
+  if (r && r.meta.changes > 0) {
+    await registrarAuditoria(env.DB, u, 'orcamento.revisao_visualizada_diretor',
+      'orcamento_revisao', revisaoId, { visualizada_em: agora });
+    return true;
+  }
+  return false;
+}
+
 async function contextoRevisao(env: Env, revisao: RevisaoLinha) {
   const variante = await env.DB.prepare('SELECT * FROM orcamento_variantes WHERE id = ?')
     .bind(revisao.variante_id)
@@ -177,12 +203,25 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
     const revisoes = veRascunho ? revisoesTodas : revisoesTodas.filter((r) => r.status !== 'rascunho');
     const revisoesSaida = [];
     for (const r of revisoes) {
+      // Diretor abrindo o orçamento publicado registra a visualização
+      // (trava a exclusão da publicação pelo engenheiro).
+      if (u.perfil === 'diretor' && r.status !== 'rascunho'
+        && !r.visualizada_diretor_em) {
+        if (await registrarVisualizacaoDiretor(c.env, u, r.id)) {
+          r.visualizada_diretor_em = new Date().toISOString();
+          r.visualizada_diretor_por = u.email;
+        }
+      }
       const { results: descontos } = await c.env.DB.prepare(
         'SELECT * FROM descontos_comerciais WHERE revisao_id = ? ORDER BY criado_em',
       )
         .bind(r.id)
         .all();
-      revisoesSaida.push({ ...revisaoVisivel(u, r), descontos });
+      revisoesSaida.push({
+        ...revisaoVisivel(u, r), descontos,
+        pode_excluir_publicacao: ehEngenheiro(u) && r.status === 'publicada'
+          && !r.visualizada_diretor_em,
+      });
     }
     saida.push({
       ...v, revisoes: revisoesSaida,
@@ -398,6 +437,71 @@ orcamento.post('/orcamento/revisoes/:id/publicar', exigirPermissao('orcamento.el
     destinatarios: ['diretor'],
   });
   return c.json({ ok: true, status: 'publicada', rotulo: rotuloRevisao(revisao.numero), publicada_em: agora });
+});
+
+/** Excluir publicação: só o engenheiro, só revisão publicada que o
+ * diretor ainda NÃO visualizou. Se já visualizou (ou já pediu revisão/
+ * aprovou/aceitou), bloqueia com orientação de publicar revisão nova. */
+orcamento.delete('/orcamento/revisoes/:id/publicacao', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  if (!ehEngenheiro(u)) return c.json({ erro: 'só o engenheiro exclui a publicação' }, 403);
+  const revisao = await carregarRevisao(c.env, c.req.param('id'));
+  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  if (revisao.status === 'rascunho') {
+    return c.json({ erro: 'esta revisão ainda não foi publicada: não há publicação para excluir' }, 409);
+  }
+  if (revisao.status !== 'publicada' || revisao.visualizada_diretor_em) {
+    return c.json({
+      erro: `o diretor já visualizou a ${rotuloRevisao(revisao.numero)}: a publicação não pode ser excluída. Publique uma revisão nova com a correção.`,
+      visualizada_diretor_em: revisao.visualizada_diretor_em ?? null,
+    }, 409);
+  }
+  const { variante, ficha } = await contextoRevisao(c.env, revisao);
+  // Cálculo aplicado volta a rascunho editável, sem revisão; a revisão
+  // publicada some e a solicitação volta para elaboração se não restar
+  // nenhuma outra revisão publicada na obra.
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE motor_orcamentos SET revisao_id = NULL, status = 'rascunho', aplicado_em = NULL
+        WHERE revisao_id = ?`,
+    ).bind(revisao.id),
+    c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id = ?').bind(revisao.id),
+    c.env.DB.prepare(
+      `DELETE FROM orcamento_revisoes
+        WHERE id = ? AND status = 'publicada' AND visualizada_diretor_em IS NULL`,
+    ).bind(revisao.id),
+  ]).catch(async () => {
+    // motor_orcamentos pode não existir em banco antigo: tenta sem ele.
+    await c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id = ?')
+      .bind(revisao.id).run().catch(() => null);
+    await c.env.DB.prepare(
+      `DELETE FROM orcamento_revisoes
+        WHERE id = ? AND status = 'publicada' AND visualizada_diretor_em IS NULL`,
+    ).bind(revisao.id).run();
+  });
+  const restante = await carregarRevisao(c.env, revisao.id);
+  if (restante) {
+    return c.json({
+      erro: `o diretor já visualizou a ${rotuloRevisao(revisao.numero)}: a publicação não pode ser excluída. Publique uma revisão nova com a correção.`,
+    }, 409);
+  }
+  if (variante) {
+    const outra = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM orcamento_revisoes r
+         JOIN orcamento_variantes v ON v.id = r.variante_id
+        WHERE v.solicitacao_id = ? AND r.status <> 'rascunho'`,
+    ).bind(variante.solicitacao_id).first<{ n: number }>().catch(() => null);
+    if (!outra || outra.n === 0) {
+      await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'em_elaboracao');
+    }
+  }
+  await registrarAuditoria(c.env.DB, u, 'orcamento.publicacao_excluida',
+    'orcamento_revisao', revisao.id, {
+      rotulo: rotuloRevisao(revisao.numero), variante: variante?.nome ?? null,
+      ficha_id: ficha?.id ?? null, valor_centavos: revisao.valor_centavos,
+      publicada_em: revisao.publicada_em ?? null,
+    });
+  return c.json({ ok: true, excluida: rotuloRevisao(revisao.numero) });
 });
 
 /** Diretor pede revisão com motivo; a publicada continua congelada. */

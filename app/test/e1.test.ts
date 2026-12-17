@@ -648,6 +648,49 @@ describe('E1 de ponta a ponta (Worker + migrações reais)', () => {
       { nome: '  ' }, 'engenheiro')).status).toBe(400);
   });
 
+  it('excluir publicação: só engenheiro e só antes de o diretor visualizar', async () => {
+    const v = await chamar('POST', `/api/v1/obras/${fichaId}/orcamento/variantes`,
+      { nome: 'Publicação descartável' }, 'engenheiro');
+    const resumoPub = {
+      valor: 300000, area_m2: 800, prazo_dias: 90,
+      condicoes: 'Entrada + parcelas', resumo: 'Galpão 20x40, publicação de teste.',
+      planilha_arquivo_id: planilhaId,
+    };
+    const revA = await chamar('POST', `/api/v1/orcamento/variantes/${v.corpo.id}/revisoes`, {}, 'engenheiro');
+    await chamar('PUT', `/api/v1/orcamento/revisoes/${revA.corpo.id}`, resumoPub, 'engenheiro');
+    // Rascunho não tem publicação para excluir.
+    expect((await chamar('DELETE', `/api/v1/orcamento/revisoes/${revA.corpo.id}/publicacao`, undefined, 'engenheiro')).status).toBe(409);
+    await chamar('POST', `/api/v1/orcamento/revisoes/${revA.corpo.id}/publicar`, {}, 'engenheiro');
+    // Diretor não exclui publicação.
+    expect((await chamar('DELETE', `/api/v1/orcamento/revisoes/${revA.corpo.id}/publicacao`, undefined, 'diretor')).status).toBe(403);
+    // Engenheiro vê o botão permitido antes da visualização do diretor.
+    const orcEng = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    const revEng = orcEng.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes[0];
+    expect(revEng.pode_excluir_publicacao).toBe(true);
+    expect(revEng.visualizada_diretor_em).toBeFalsy();
+    const excluida = await chamar('DELETE', `/api/v1/orcamento/revisoes/${revA.corpo.id}/publicacao`, undefined, 'engenheiro');
+    expect(excluida.status).toBe(200);
+    const orcDepois = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    expect(orcDepois.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes).toHaveLength(0);
+
+    // Publica de novo; diretor abre o orçamento e a visualização trava.
+    const revB = await chamar('POST', `/api/v1/orcamento/variantes/${v.corpo.id}/revisoes`, {}, 'engenheiro');
+    await chamar('PUT', `/api/v1/orcamento/revisoes/${revB.corpo.id}`, resumoPub, 'engenheiro');
+    await chamar('POST', `/api/v1/orcamento/revisoes/${revB.corpo.id}/publicar`, {}, 'engenheiro');
+    const orcDir = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'diretor');
+    const revDir = orcDir.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes[0];
+    expect(revDir.visualizada_diretor_em).toBeTruthy();
+    const orcEng2 = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    const revEng2 = orcEng2.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes[0];
+    expect(revEng2.pode_excluir_publicacao).toBe(false);
+    const bloqueada = await chamar('DELETE', `/api/v1/orcamento/revisoes/${revB.corpo.id}/publicacao`, undefined, 'engenheiro');
+    expect(bloqueada.status).toBe(409);
+    expect(bloqueada.corpo.erro).toContain('já visualizou');
+    expect(bloqueada.corpo.erro).toContain('revisão nova');
+    const orcFinal = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    expect(orcFinal.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes).toHaveLength(1);
+  });
+
   it('agente de IA não aprova nem exclui sem confirmação humana', async () => {
     const chave = 'chave-teste-agente-1234567890';
     db.prepare('INSERT INTO chaves_servico (id, nome, hash, permissoes, criado_em) VALUES (?, ?, ?, ?, ?)')
