@@ -91,3 +91,8 @@ Ver `docs/proximos-passos.md`.
 - Planta do mezanino e vistas das pranchas sem as etiquetas/cotas do plugin (só o térreo as tem); corte e 3D sem acabamento.
 - Aviso "laje sem mezanino marcado na ficha" do motor: formato da ficha 0.4 (`adicionais.mezanino = true` + `mezanino.tipo`).
 - Ficha 2026-002 traz 2 portões (5 x 4 m) que o motor não orça sozinho.
+
+### 2026-12-17 (manhã): carimbo A1 preenchido pela ficha
+- Família `FOLHA A1-RENOVAR`: 7 parâmetros compartilhados do grupo "Carimbo" (CPF/CNPJ do cliente, responsável técnico, CREA, ART, fase, código da obra, revisão), no mesmo arquivo de parâmetros compartilhados do PC_* (que ficaram intactos). Legendas criadas na família pelo dono.
+- As legendas leem de **Informações do Projeto** (ligar também a Folhas deixou a legenda vazia). Etapa "Carimbo" do botão principal liga os parâmetros e grava código da obra, fase ANTEPROJETO, revisão 00, cliente, local e data (`Carimbo.cs`, `963e964` + commit seguinte). CPF/CNPJ, responsável técnico, CREA e ART o dono digita em Informações do Projeto.
+- Pendente: instalar a DLL com a etapa Carimbo (Revit aberto) e testar; plugin com Exportar quantitativos, Telhado e Escada instalado, ainda não rodado.
