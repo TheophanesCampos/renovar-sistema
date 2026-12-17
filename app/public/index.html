@@ -389,6 +389,13 @@ body.view-mobile .wrap-orc{max-width:430px}
 .orc-rodape{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid #c9cfda;padding:12px 14px;background:#fafbfc;min-width:980px}
 .orc-rodape select{min-width:230px;min-height:40px;padding:8px 12px;border:1px solid #c9cfda;border-radius:10px;background:#fff;font-size:15px;width:auto}
 .orc-rodape select.alerta{border-color:#c8102e;box-shadow:0 0 0 3px #fbe3e8}
+.orc-lista-padrao{border-top:1px solid #dde1e8;background:#fff;padding:10px 14px 14px;min-width:980px}
+.orc-lista-padrao input[type=search]{width:100%;min-height:40px;padding:8px 12px;border:1px solid #c9cfda;border-radius:10px;font-size:15px;margin-bottom:8px}
+.orc-padrao-itens{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px;max-height:320px;overflow:auto}
+.orc-padrao-item{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;border:1px solid #dde1e8;border-radius:10px;background:#fafbfc;padding:10px 12px;cursor:pointer;font-size:14.5px;color:#1c2129}
+.orc-padrao-item:hover{border-color:#c8102e;background:#fdf1f3}
+.orc-padrao-item .preco{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.orc-padrao-item .meta{display:block;color:#68707e;font-size:12.5px;font-weight:400}
 .orc-total-geral{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;background:#20242c;color:#fff;font-size:16px;min-width:980px}
 .orc-total-geral b{font-size:21px;font-variant-numeric:tabular-nums}
 .orc-total-geral .m2{color:#aeb6c4;font-size:13.5px;font-weight:600}
@@ -435,7 +442,8 @@ body.view-mobile .wrap-orc{max-width:430px}
  .orc-cel.remover-cel::before{display:none}
  .orc-remover{border:1px solid #dde1e8;border-radius:9px;color:#c8102e;font-size:13.5px;font-weight:700}
  .orc-remover::after{content:" Remover item"}
- .orc-rodape,.orc-total-geral{min-width:0}
+ .orc-rodape,.orc-total-geral,.orc-lista-padrao{min-width:0}
+ .orc-padrao-itens{grid-template-columns:1fr}
  .orc-rodape select{flex:1 1 100%;min-width:0}
  .orc-rodape .btn{flex:1}
  .orc-folha{padding:20px 16px}
@@ -1772,6 +1780,8 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   const reais=v=>v?esc((v/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})):'';
   const num2=v=>(v==null?0:v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const tabelaSelId=(o&&o.tabela_id)||(ativa&&ativa.id)||'';
+  let precosPadrao=[];
+  if(tabelaSelId){try{precosPadrao=(await api('GET','/api/v1/motor/tabelas/'+tabelaSelId)).precos||[]}catch(e){}}
   const areaM2=(o&&o.area_m2)||(galpao.largura&&galpao.comprimento?galpao.largura*galpao.comprimento:null);
   const prazoDias=(o&&o.prazo_dias)||null;
   const totalCent=o?o.total_centavos:null;
@@ -1896,12 +1906,16 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
       </div>
       <div class="res-corpo">${linhas}</div>
       <div class="orc-rodape">
-        <select class="res-catalogo" aria-label="Item do cadastro">
-          <option value="">${catalogo.length?'Item do cadastro…':'Cadastro vazio — use + Item novo'}</option>
-          ${catalogo.map(i=>`<option value="${esc(i.id)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_centavos)}" data-secao="${esc(i.secao||'')}">${esc(i.descricao)} · ${brl(i.preco_centavos)}/${esc(UN_ROT[i.unidade]||i.unidade)}</option>`).join('')}
-        </select>
-        <button type="button" class="btn sm" data-act="motor-resultado-adicionar">+ Adicionar</button>
+        <button type="button" class="btn sm" data-act="motor-resultado-adicionar" aria-expanded="false">+ Adicionar</button>
         <button type="button" class="btn sm" data-act="motor-resultado-novo">+ Item novo</button>
+      </div>
+      <div class="orc-lista-padrao" hidden>
+        <input type="search" class="orc-busca-padrao" placeholder="Buscar item padrão (viga, sapata, fundação…)" aria-label="Buscar item padrão">
+        <div class="orc-padrao-itens">
+          ${precosPadrao.map(i=>`<button type="button" class="orc-padrao-item" data-act="motor-resultado-padrao" data-codigo="padrao:${esc(i.codigo)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_padrao_centavos)}" data-secao="${esc(i.secao||'')}"><span>${esc(i.descricao)}<span class="meta">${esc(i.secao||'')}</span></span><span class="preco">${i.preco_padrao_centavos?brl(i.preco_padrao_centavos)+'/'+esc(UN_ROT[i.unidade]||i.unidade):'sem preço · '+esc(UN_ROT[i.unidade]||i.unidade)}</span></button>`).join('')}
+          ${catalogo.map(i=>`<button type="button" class="orc-padrao-item" data-act="motor-resultado-padrao" data-codigo="catalogo:${esc(i.id)}" data-descricao="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${esc(i.preco_centavos)}" data-secao="${esc(i.secao||'')}"><span>${esc(i.descricao)}<span class="meta">Cadastro · ${esc(i.secao||'')}</span></span><span class="preco">${brl(i.preco_centavos)}/${esc(UN_ROT[i.unidade]||i.unidade)}</span></button>`).join('')}
+          ${!precosPadrao.length&&!catalogo.length?'<p class="hint">Nenhum item padrão ainda: confira a tabela de preços na aba Orçamentos ou use + Item novo.</p>':''}
+        </div>
       </div>
       <div class="orc-total-geral">
         <span>Total do orçamento${areaM2&&totalCent?' <span class="m2">· '+brl(Math.round(totalCent/areaM2))+'/m²</span>':''}</span>
@@ -2072,13 +2086,13 @@ async function recalcularMotor(){
   if(!tabelaId){toast('Crie a tabela de preços na aba Orçamentos primeiro.');return}
   // Preserva item manual/do cadastro e ajuste manual ao recalcular.
   const atuais=itensDaPlanilhaDOM()||[];
-  const manuais=atuais.filter(i=>i.codigo.startsWith('manual')||i.codigo.startsWith('catalogo:'))
+  const manuais=atuais.filter(i=>i.codigo.startsWith('manual')||i.codigo.startsWith('catalogo:')||i.codigo.startsWith('padrao:'))
     .map(i=>({codigo:i.codigo.startsWith('catalogo:')?'manual':i.codigo,
       descricao:i.descricao,secao:i.secao,unidade:i.unidade,quantidade:i.quantidade,
       preco_centavos:i.preco_base_unit_centavos,
       catalogo_id:i.codigo.startsWith('catalogo:')?i.codigo.slice(9):null,
       adicionar_ao_catalogo:false}));
-  const ajustes=atuais.filter(i=>i.ajuste_manual&&!i.codigo.startsWith('manual')&&!i.codigo.startsWith('catalogo:'));
+  const ajustes=atuais.filter(i=>i.ajuste_manual&&!i.codigo.startsWith('manual')&&!i.codigo.startsWith('catalogo:')&&!i.codigo.startsWith('padrao:'));
   const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/calcular',{
     variante_id:ORC_VARIANTE_ID||undefined,
     tabela_id:tabelaId,quantitativo_id:quant.id,
@@ -2266,20 +2280,27 @@ app.addEventListener('click',async e=>{
       await recalcularMotor()}
     else if(act==='motor-calcular'){await recalcularMotor()}
     else if(act==='motor-resultado-adicionar'){
-      const caixa=a.closest('.resultado-orcamento');const sel=caixa.querySelector('.res-catalogo');
-      const opt=sel.options[sel.selectedIndex];
-      if(!sel.value){sel.classList.add('alerta');sel.focus();setTimeout(()=>sel.classList.remove('alerta'),1600);
-        toast(sel.options.length>1?'Escolha um item do cadastro para adicionar.':'Cadastro vazio: use + Item novo para incluir no fim da tabela.');return}
-      const preco=Number(opt.dataset.preco||0);
+      const caixa=a.closest('.resultado-orcamento');
+      if(!caixa.dataset.orcamento){toast('Calcule o orçamento primeiro, depois adicione itens.');return}
+      const lista=caixa.querySelector('.orc-lista-padrao');
+      if(lista){lista.hidden=!lista.hidden;a.setAttribute('aria-expanded',String(!lista.hidden));
+        if(!lista.hidden){const busca=lista.querySelector('.orc-busca-padrao');if(busca)busca.focus();
+          lista.scrollIntoView({behavior:'smooth',block:'nearest'})}}}
+    else if(act==='motor-resultado-padrao'){
+      const caixa=a.closest('.resultado-orcamento');
+      const codigoBase=a.dataset.codigo||'manual';
+      const codigo=codigoBase.startsWith('padrao:')?codigoBase+':'+Date.now():codigoBase;
       caixa.querySelector('.res-corpo').insertAdjacentHTML('beforeend',linhaItemOrcHTML({
-        codigo:'catalogo:'+sel.value,secao:opt.dataset.secao||'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
-        descricao:opt.dataset.descricao||'',quantidade:1,unidade:opt.dataset.unidade||'un',
-        precoCent:preco,transpCent:0,montCent:0}));
-      sel.value='';
+        codigo,secao:a.dataset.secao||'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
+        descricao:a.dataset.descricao||'',quantidade:1,unidade:a.dataset.unidade||'un',
+        precoCent:Number(a.dataset.preco||0),transpCent:0,montCent:0}));
+      const lista=caixa.querySelector('.orc-lista-padrao');if(lista)lista.hidden=true;
+      const btnAdd=caixa.querySelector('[data-act="motor-resultado-adicionar"]');
+      if(btnAdd)btnAdd.setAttribute('aria-expanded','false');
       const campo=caixa.querySelector('.resultado-item:last-child .res-qtd');
-      if(campo)campo.dispatchEvent(new Event('input',{bubbles:true}));
+      if(campo){campo.dispatchEvent(new Event('input',{bubbles:true}));campo.focus();campo.select()}
       agendarSalvarOrc();
-      toast('Item do cadastro adicionado no fim da tabela.')}
+      toast((a.dataset.descricao||'Item')+' adicionado no fim da tabela. Informe a quantidade; unidade e preço vieram da tabela e podem ser editados.')}
     else if(act==='motor-resultado-novo'){
       const caixa=a.closest('.resultado-orcamento');
       caixa.querySelector('.res-corpo').insertAdjacentHTML('beforeend',linhaItemOrcHTML({
@@ -2494,6 +2515,13 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{
   if(e.target.id==='orc-previa')e.target.classList.remove('aberto')});
 document.addEventListener('input',e=>{
+  if(e.target.classList&&e.target.classList.contains('orc-busca-padrao')){
+    const termo=e.target.value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const lista=e.target.closest('.orc-lista-padrao');
+    if(lista)for(const item of lista.querySelectorAll('.orc-padrao-item')){
+      const texto=item.textContent.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+      item.style.display=!termo||texto.includes(termo)?'':'none'}
+    return}
   if(e.target.closest&&e.target.closest('.res-descricao')){
     const linha=e.target.closest('.resultado-item');
     if(linha)linha.dataset.editado='1';

@@ -75,14 +75,35 @@ describe('aba Orçamento igual ao mockup aprovado', () => {
     }
   });
 
-  it('item do cadastro e item novo no rodapé da planilha, salvar automático', () => {
-    for (const trecho of ['orc-rodape', 'class="res-catalogo"', 'Item do cadastro…',
-      'data-act="motor-resultado-adicionar">+ Adicionar',
+  it('Adicionar abre lista de itens padrão da tabela; item novo no rodapé, salvar automático', () => {
+    for (const trecho of ['orc-rodape',
+      'data-act="motor-resultado-adicionar" aria-expanded="false">+ Adicionar',
       'data-act="motor-resultado-novo">+ Item novo',
+      'orc-lista-padrao', 'orc-busca-padrao', 'Buscar item padrão (viga, sapata, fundação…)',
+      'precosPadrao.map', "api('GET','/api/v1/motor/tabelas/'+tabelaSelId)",
+      'data-act="motor-resultado-padrao"', 'data-codigo="padrao:${esc(i.codigo)}"',
+      'data-preco="${esc(i.preco_padrao_centavos)}"',
       'adicionar ao cadastro', 'agendarSalvarOrc', '✓ Salvo',
       "api('PUT','/api/v1/motor/orcamentos/'+id+'/itens'"]) {
       expect(html).toContain(trecho);
     }
+    // sem o select antigo do cadastro vazio que travava o Adicionar
+    expect(html).not.toContain('class="res-catalogo"');
+    expect(html).not.toContain('Cadastro vazio — use + Item novo');
+  });
+
+  it('selecionar item padrão insere no fim com unidade/preço da tabela e foco na quantidade', () => {
+    const trecho = html.slice(html.indexOf("act==='motor-resultado-padrao'"),
+      html.indexOf("act==='motor-resultado-novo'"));
+    expect(trecho).toContain("codigoBase+':'+Date.now()");
+    expect(trecho).toContain('descricao:a.dataset.descricao');
+    expect(trecho).toContain('unidade:a.dataset.unidade');
+    expect(trecho).toContain('precoCent:Number(a.dataset.preco||0)');
+    expect(trecho).toContain("querySelector('.resultado-item:last-child .res-qtd')");
+    expect(trecho).toContain('campo.focus();campo.select()');
+    expect(trecho).toContain('unidade e preço vieram da tabela e podem ser editados');
+    // recálculo preserva o item padrão adicionado
+    expect(html).toContain("i.codigo.startsWith('padrao:')");
   });
 
   it('revisão e memorial em uma linha enxuta com Abrir', () => {
@@ -161,9 +182,10 @@ describe('mockup aprovado 16/12/2026: limpeza e regras de interface', () => {
     expect(html).toContain('Entrega local já embutida no preço (R$)');
   });
 
-  it('item do cadastro com cadastro vazio não dá erro', () => {
-    expect(html).toContain('Cadastro vazio — use + Item novo');
+  it('Adicionar não depende mais do cadastro de itens especiais', () => {
+    expect(html).not.toContain('Cadastro vazio — use + Item novo');
     expect(html).not.toContain("toast('Escolha um item já cadastrado");
+    expect(html).toContain('orc-padrao-itens');
   });
 
   it('largura da nave padrão da largura livre do terreno', () => {
@@ -208,10 +230,10 @@ describe('bugs 17/12/2026: distância, rateio unitário e incluir item', () => {
     expect(html).toContain('a.acrescimo_editado?a.acrescimo_transporte_unit_centavos');
   });
 
-  it('incluir item no fim: novo nasce preenchido e salva; cadastro vazio avisa', () => {
+  it('incluir item no fim: novo nasce preenchido e salva', () => {
     expect(html).toContain("descricao:'Item novo'");
     expect(html).toContain('Item novo incluído no fim da tabela');
-    expect(html).toContain('Cadastro vazio: use + Item novo');
+    expect(html).not.toContain('Cadastro vazio: use + Item novo');
     // linha vazia não bloqueia o salvamento das outras
     expect(html).toContain('if(!descricao||!quantidade)continue;');
   });

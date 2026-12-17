@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import app from '../src/index';
 import {
   calcularDistancia, calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor,
-  embutirAcrescimo, gerarMemorialCalculo, geometriaEsperada, INSUMOS_PADRAO, MODELO_PRECOS, naoIncluiDoEscopo, pesoPecasToneladas,
+  embutirAcrescimo, embutirAcrescimoSimplificado, gerarMemorialCalculo, geometriaEsperada, INSUMOS_PADRAO, MODELO_PRECOS, naoIncluiDoEscopo, pesoPecasToneladas,
   validarEntradaDistancia, validarQuantitativos, type PrecoTabela,
 } from '../src/motor-calculo';
 import { documentoValido, rotuloDocumento } from '../src/cliente-dados';
@@ -576,5 +576,21 @@ describe('motor de ponta a ponta + fronteira no servidor', () => {
     expect(pdf.texto.startsWith('%PDF-')).toBe(true);
     // Encarregado nem a planilha com valor baixa.
     expect((await chamar('GET', `/api/v1/orcamento/revisoes/${revisaoId}/planilha-valor.xlsx`, undefined, 'encarregado')).status).toBe(403);
+  });
+});
+
+
+describe('item padrão adicionado pelo botão Adicionar (padrao:<codigo>:<ts>)', () => {
+  it('entra no rateio de transporte/montagem como o item padrão vinculado', () => {
+    const itens = embutirAcrescimoSimplificado([
+      { secao: 'ADICIONAIS', codigo: 'padrao:baldrame_m3:123', descricao: 'Vigas baldrames (peças)',
+        unidade: 'm3', quantidade: 2, preco_unit_centavos: 570000, total_centavos: 1140000, origem: 'manual' },
+      { secao: 'ADICIONAIS', codigo: 'piso_m2', descricao: 'Piso', unidade: 'm2',
+        quantidade: 100, preco_unit_centavos: 25000, total_centavos: 2500000, origem: 'tabela' },
+    ] as any, 10000, 20000);
+    expect(itens[0].acrescimo_transporte_unit_centavos).toBe(5000);
+    expect(itens[0].acrescimo_montagem_unit_centavos).toBe(10000);
+    expect(itens[0].total_centavos).toBe(1140000 + 30000);
+    expect(itens[1].acrescimo_transporte_unit_centavos).toBe(0);
   });
 });

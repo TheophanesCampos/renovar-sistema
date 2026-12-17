@@ -1032,16 +1032,19 @@ export const CODIGOS_RATEIO = new Set([
  * base, sempre em acréscimo UNITÁRIO. Rateio completo por peso de grupo
  * fica para etapa futura, sem mexer no contrato do Revit agora.
  */
+const codigoBaseRateio = (codigo: string): string =>
+  codigo.startsWith('padrao:') ? codigo.split(':')[1] ?? codigo : codigo;
+
 export function embutirAcrescimoSimplificado(
   itens: ItemCalculado[], transporteCentavos: number, montagemCentavos: number,
 ): ItemCalculado[] {
-  const elegiveis = itens.filter((i) => CODIGOS_RATEIO.has(i.codigo));
+  const elegiveis = itens.filter((i) => CODIGOS_RATEIO.has(codigoBaseRateio(i.codigo)));
   const baseRateio = elegiveis.reduce((soma, i) => soma + i.total_centavos, 0);
   let distTransporte = 0; let distMontagem = 0;
   const ultimoElegivel = elegiveis[elegiveis.length - 1];
   return itens.map((item) => {
     const precoBase = item.preco_base_unit_centavos ?? item.preco_unit_centavos;
-    if (!CODIGOS_RATEIO.has(item.codigo) || baseRateio <= 0) {
+    if (!CODIGOS_RATEIO.has(codigoBaseRateio(item.codigo)) || baseRateio <= 0) {
       return { ...item, preco_base_unit_centavos: precoBase,
         acrescimo_transporte_unit_centavos: 0, acrescimo_montagem_unit_centavos: 0,
         acrescimo_entrega_montagem_centavos: 0 };
@@ -1072,7 +1075,7 @@ export function embutirAcrescimo(itens: ItemCalculado[], acrescimoCentavos: numb
 
 /** Bloco "Não inclui" gerado do escopo marcado na ficha + itens vendidos. */
 export function naoIncluiDoEscopo(ficha: DadosFichaMotor, itens: ItemCalculado[], captacaoAgua: boolean | null): string[] {
-  const codigos = new Set(itens.map((i) => i.codigo));
+  const codigos = new Set(itens.map((i) => codigoBaseRateio(i.codigo)));
   const fora: string[] = [];
   if (!ficha.adicionais.piso && !codigos.has('piso_m2')) fora.push('piso');
   if (!codigos.has('fechamento_m2')) fora.push('fechamento lateral');
