@@ -181,9 +181,42 @@ motor.put('/motor/tabelas/:id/precos', async (c) => {
 });
 
 // ---------- Insumos e biblioteca de textos (só engenheiro) ----------
-async function executarLote(env: Env, comandos: any[]): Promise<void> {
-  if (typeof (env.DB as any).batch === 'function') { await (env.DB as any).batch(comandos); return; }
-  for (const comando of comandos) await comando.run();
+function parseJsonSeguro<T>(raw: unknown, fallback: T): T {
+  if (typeof raw !== 'string' || !raw.trim()) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+async function validarVinculoObra(
+  env: Env, fichaId: string, varianteId: string | null, revisaoId: string | null,
+): Promise<string | null> {
+  if (varianteId) {
+    const v = await env.DB.prepare(
+      'SELECT id FROM orcamento_variantes WHERE id = ? AND ficha_id = ?',
+    ).bind(varianteId, fichaId).first();
+    if (!v) return 'variante não encontrada nesta obra';
+  }
+  if (revisaoId) {
+    const r = await env.DB.prepare(
+      `SELECT r.id FROM orcamento_revisoes r
+         JOIN orcamento_variantes v ON v.id = r.variante_id
+        WHERE r.id = ? AND v.ficha_id = ?`,
+    ).bind(revisaoId, fichaId).first();
+    if (!r) return 'revisão não encontrada nesta obra';
+  }
+  return null;
+}
+
+async function executarLote(env: Env, comandos: any[]): Promise<any[]> {
+  if (typeof (env.DB as any).batch === 'function') {
+    return (await (env.DB as any).batch(comandos)) as any[];
+  }
+  const res: any[] = [];
+  for (const comando of comandos) res.push(await comando.run());
+  return res;
 }
 
 async function insumosAtuais(env: Env): Promise<{ id: string | null; versao: number; insumos: InsumosMotor }> {
@@ -191,7 +224,7 @@ async function insumosAtuais(env: Env): Promise<{ id: string | null; versao: num
     "SELECT id, versao, valores FROM motor_insumos WHERE status = 'ativa' ORDER BY versao DESC LIMIT 1",
   ).first<{ id: string; versao: number; valores: string }>().catch(() => null);
   if (!linha) return { id: null, versao: 0, insumos: INSUMOS_PADRAO };
-  return { id: linha.id, versao: linha.versao, insumos: validarInsumos(JSON.parse(linha.valores || '{}')) };
+  return { id: linha.id, versao: linha.versao, insumos: validarInsumos(parseJsonSeguro(linha.valores, {})) };
 }
 
 motor.get('/motor/insumos', async (c) => c.json(await insumosAtuais(c.env)));
@@ -200,7 +233,7 @@ motor.get('/motor/insumos/historico', async (c) => {
   const { results } = await c.env.DB.prepare(
     'SELECT id, versao, valores, status, criado_por, criado_em FROM motor_insumos ORDER BY versao DESC LIMIT 100',
   ).all<any>().catch(() => ({ results: [] as any[] }));
-  return c.json({ versoes: results.map((r) => ({ ...r, insumos: validarInsumos(JSON.parse(r.valores || '{}')), valores: undefined })) });
+  return c.json({ versoes: results.map((r) => ({ ...r, insumos: validarInsumos(parseJsonSeguro(r.valores, {})), valores: undefined })) });
 });
 
 motor.post('/motor/insumos/:id/restaurar', async (c) => {
@@ -220,7 +253,7 @@ motor.post('/motor/insumos/:id/restaurar', async (c) => {
   ]);
   await registrarAuditoria(c.env.DB, u, 'motor.insumos_restaurados', 'motor_insumos', id,
     { de: origem.id, versao_origem: origem.versao, versao });
-  return c.json({ id, versao, versao_origem: origem.versao, insumos: validarInsumos(JSON.parse(origem.valores || '{}')) }, 201);
+  return c.json({ id, versao, versao_origem: origem.versao, insumos: validarInsumos(parseJsonSeguro(origem.valores, {})) }, 201);
 });
 
 motor.put('/motor/insumos', async (c) => {
@@ -245,7 +278,7 @@ async function textosAtuais(env: Env): Promise<{ id: string | null; versao: numb
     "SELECT id, versao, textos FROM motor_textos WHERE status = 'ativa' ORDER BY versao DESC LIMIT 1",
   ).first<{ id: string; versao: number; textos: string }>().catch(() => null);
   if (!linha) return { id: null, versao: 1, textos: TEXTOS_V1 };
-  return { id: linha.id, versao: linha.versao, textos: validarTextos(JSON.parse(linha.textos || '{}')) };
+  return { id: linha.id, versao: linha.versao, textos: validarTextos(parseJsonSeguro(linha.textos, {})) };
 }
 
 motor.get('/motor/textos', async (c) => c.json(await textosAtuais(c.env)));
@@ -254,7 +287,7 @@ motor.get('/motor/textos/historico', async (c) => {
   const { results } = await c.env.DB.prepare(
     'SELECT id, versao, textos, status, criado_por, criado_em FROM motor_textos ORDER BY versao DESC LIMIT 100',
   ).all<any>().catch(() => ({ results: [] as any[] }));
-  return c.json({ versoes: results.map((r) => ({ ...r, textos: validarTextos(JSON.parse(r.textos || '{}')) })) });
+  return c.json({ versoes: results.map((r) => ({ ...r, textos: validarTextos(parseJsonSeguro(r.textos, {})) })) });
 });
 
 motor.post('/motor/textos/:id/restaurar', async (c) => {
@@ -274,7 +307,7 @@ motor.post('/motor/textos/:id/restaurar', async (c) => {
   ]);
   await registrarAuditoria(c.env.DB, u, 'motor.textos_restaurados', 'motor_textos', id,
     { de: origem.id, versao_origem: origem.versao, versao });
-  return c.json({ id, versao, versao_origem: origem.versao, textos: validarTextos(JSON.parse(origem.textos || '{}')) }, 201);
+  return c.json({ id, versao, versao_origem: origem.versao, textos: validarTextos(parseJsonSeguro(origem.textos, {})) }, 201);
 });
 
 motor.put('/motor/textos', async (c) => {
@@ -383,11 +416,13 @@ motor.post('/motor/composicoes', async (c) => {
   if (!descricao) return c.json({ erro: 'informe a descrição da composição' }, 400);
   const id = crypto.randomUUID();
   const agora = new Date().toISOString();
-  await c.env.DB.prepare(
-    `INSERT INTO motor_composicoes (id, codigo, descricao, unidade, fonte, status, criado_por, criado_em, atualizado_em)
-     VALUES (?, ?, ?, ?, 'manual', 'ativa', ?, ?, ?)`,
-  ).bind(id, String(corpo?.codigo ?? '').trim().slice(0, 60), descricao,
-    unidadeValida(corpo?.unidade), u.email, agora, agora).run();
+  const comandos: any[] = [
+    c.env.DB.prepare(
+      `INSERT INTO motor_composicoes (id, codigo, descricao, unidade, fonte, status, criado_por, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, 'manual', 'ativa', ?, ?, ?)`,
+    ).bind(id, String(corpo?.codigo ?? '').trim().slice(0, 60), descricao,
+      unidadeValida(corpo?.unidade), u.email, agora, agora),
+  ];
   const itensBrutos = Array.isArray(corpo?.itens) ? corpo.itens.slice(0, 200) : [];
   let ordem = 0;
   for (const bruto of itensBrutos) {
@@ -395,12 +430,13 @@ motor.post('/motor/composicoes', async (c) => {
     const descItem = String(b.descricao ?? '').trim().slice(0, 200);
     if (!descItem) continue;
     const qtd = Number(b.quantidade);
-    await c.env.DB.prepare(
+    comandos.push(c.env.DB.prepare(
       `INSERT INTO motor_composicao_itens (id, composicao_id, descricao, unidade, quantidade, preco_centavos, ordem)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
     ).bind(crypto.randomUUID(), id, descItem, unidadeValida(b.unidade),
-      Number.isFinite(qtd) && qtd > 0 ? qtd : 1, centavosValidos(b.preco_centavos), ordem++).run();
+      Number.isFinite(qtd) && qtd > 0 ? qtd : 1, centavosValidos(b.preco_centavos), ordem++));
   }
+  await executarLote(c.env, comandos);
   await registrarAuditoria(c.env.DB, u, 'motor.composicao_criada', 'motor_composicao', id, { descricao, itens: ordem });
   return c.json({ id, descricao, itens: ordem }, 201);
 });
@@ -429,6 +465,10 @@ motor.post('/obras/:fichaId/motor/quantitativos', async (c) => {
   const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   const quantitativos = validarQuantitativos(corpo?.quantitativos ?? corpo);
   if (!quantitativos) return c.json({ erro: 'quantitativos inválidos: envie o JSON do anteprojeto ou preencha as áreas/peças' }, 400);
+  const varianteId = corpo?.variante_id ? String(corpo.variante_id) : null;
+  const revisaoId = corpo?.revisao_id ? String(corpo.revisao_id) : null;
+  const erroVinculo = await validarVinculoObra(c.env, ficha.id, varianteId, revisaoId);
+  if (erroVinculo) return c.json({ erro: erroVinculo }, 404);
   const origem = corpo?.origem === 'revit' ? 'revit' : 'manual';
   const avisos = conferirQuantitativos(dadosFichaMotor(dadosDaFicha(ficha)), quantitativos);
   const id = crypto.randomUUID();
@@ -436,9 +476,7 @@ motor.post('/obras/:fichaId/motor/quantitativos', async (c) => {
   await c.env.DB.prepare(
     `INSERT INTO motor_quantitativos (id, ficha_id, variante_id, revisao_id, origem, identificacao, itens, avisos, criado_por, criado_em)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(id, ficha.id,
-    corpo?.variante_id ? String(corpo.variante_id) : null,
-    corpo?.revisao_id ? String(corpo.revisao_id) : null,
+  ).bind(id, ficha.id, varianteId, revisaoId,
     origem, JSON.stringify(quantitativos.identificacao), JSON.stringify(quantitativos),
     JSON.stringify(avisos), u.email, agora).run();
   await registrarAuditoria(c.env.DB, u, 'motor.quantitativos', 'ficha', ficha.id, { origem, avisos: avisos.length });
@@ -452,9 +490,9 @@ motor.get('/obras/:fichaId/motor/quantitativos', async (c) => {
   return c.json({
     quantitativos: results.map((r) => ({
       ...r,
-      identificacao: JSON.parse(String(r.identificacao || '{}')),
-      itens: JSON.parse(String(r.itens || '{}')),
-      avisos: JSON.parse(String(r.avisos || '[]')),
+      identificacao: parseJsonSeguro(r.identificacao, {}),
+      itens: parseJsonSeguro(r.itens, {}),
+      avisos: parseJsonSeguro(r.avisos, []),
     })),
   });
 });
@@ -476,6 +514,10 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
   if (!ficha) return c.json({ erro: 'obra não encontrada' }, 404);
   const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!corpo) return c.json({ erro: 'corpo inválido' }, 400);
+  const varianteId = corpo.variante_id ? String(corpo.variante_id) : null;
+  const revisaoId = corpo.revisao_id ? String(corpo.revisao_id) : null;
+  const erroVinculo = await validarVinculoObra(c.env, ficha.id, varianteId, revisaoId);
+  if (erroVinculo) return c.json({ erro: erroVinculo }, 404);
 
   let quantitativos: Quantitativos | null = null;
   let quantitativoId: string | null = null;
@@ -485,7 +527,7 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
     ).bind(String(corpo.quantitativo_id), ficha.id).first<{ id: string; itens: string }>();
     if (!linha) return c.json({ erro: 'quantitativo não encontrado nesta obra' }, 404);
     quantitativoId = linha.id;
-    quantitativos = validarQuantitativos(JSON.parse(linha.itens));
+    quantitativos = validarQuantitativos(parseJsonSeguro(linha.itens, null));
   } else if (corpo.quantitativos) {
     quantitativos = validarQuantitativos(corpo.quantitativos);
   }
@@ -571,12 +613,11 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
   const coberturaM2 = quantitativos.areas.cobertura_m2 ?? quantitativos.areas.projecao_m2 ?? null;
   const pesoTelhaT = coberturaM2 && insumos.pesoTelhaKgM2 > 0
     ? Math.round(coberturaM2 * insumos.pesoTelhaKgM2 / 10) / 100 : 0;
-  const entradaComTelha = pesoTelhaT && entradaDistancia.distanciaKm
-    ? { ...entradaDistancia, pesoPecasT: (pesoExplicito ?? 0) + pesoTelhaT }
-    : entradaDistancia;
-  const distancia = calcularDistancia(entradaComTelha, insumos, pesoPecasToneladas(quantitativos));
+  const distancia = calcularDistancia(
+    entradaDistancia, insumos, pesoPecasToneladas(quantitativos),
+    entradaDistancia.distanciaKm ? pesoTelhaT : 0,
+  );
   if (pesoTelhaT && entradaDistancia.distanciaKm) {
-    distancia.pesoTelhaEstimadoT = pesoTelhaT;
     distancia.avisos.push(`Peso da telha estimado em ${String(pesoTelhaT).replace('.', ',')} t (${String(coberturaM2).replace('.', ',')} m² × ${String(insumos.pesoTelhaKgM2).replace('.', ',')} kg/m², insumo editável) somado ao peso das peças para o transporte.`);
   }
   const itensFinais = normalizarComposicao(embutirAcrescimoSimplificado(
@@ -607,10 +648,7 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
        status, criado_por, criado_em, atualizado_em,
        distancia, interruptores, nao_inclui, textos_versao, insumos_snapshot)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(id, ficha.id,
-    corpo.variante_id ? String(corpo.variante_id) : null,
-    corpo.revisao_id ? String(corpo.revisao_id) : null,
-    tabelaId, quantitativoId,
+  ).bind(id, ficha.id, varianteId, revisaoId, tabelaId, quantitativoId,
     JSON.stringify(resultado.itens), JSON.stringify(resultado.avisos),
     resultado.total_centavos, resultado.area_m2,
     Number.isInteger(prazo) && prazo > 0 ? prazo : null,
@@ -640,9 +678,13 @@ motor.get('/obras/:fichaId/motor/orcamentos', async (c) => {
   ).bind(c.req.param('fichaId')).all<any>();
   return c.json({
     orcamentos: results.map((r) => ({
-      ...r, itens: JSON.parse(r.itens || '[]'), avisos: JSON.parse(r.avisos || '[]'),
-      distancia: JSON.parse(r.distancia || '{}'), interruptores: JSON.parse(r.interruptores || '{}'),
-      nao_inclui: JSON.parse(r.nao_inclui || '[]'),
+      ...r,
+      itens: parseJsonSeguro(r.itens, []),
+      avisos: parseJsonSeguro(r.avisos, []),
+      distancia: parseJsonSeguro(r.distancia, {}),
+      interruptores: parseJsonSeguro(r.interruptores, {}),
+      nao_inclui: parseJsonSeguro(r.nao_inclui, []),
+      insumos_snapshot: parseJsonSeguro(r.insumos_snapshot, {}),
     })),
   });
 });
@@ -655,7 +697,7 @@ async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<Cabe
   const clienteDados = (dados.cliente ?? {}) as Record<string, unknown>;
   const obraDados = (dados.obra ?? {}) as Record<string, unknown>;
   const cliente = clienteDados.nome;
-  const insumosSnapshot = validarInsumos(JSON.parse(orc.insumos_snapshot || '{}'));
+  const insumosSnapshot = validarInsumos(parseJsonSeguro(orc.insumos_snapshot, {}));
   const textosLinha = orc.textos_versao
     ? await env.DB.prepare('SELECT textos FROM motor_textos WHERE versao = ? ORDER BY criado_em DESC LIMIT 1')
         .bind(orc.textos_versao).first<{ textos: string }>().catch(() => null)
@@ -673,7 +715,7 @@ async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<Cabe
     if (r) revisaoRotulo = rotuloRevisao(r.numero);
   }
   return {
-    cliente: String(cliente ?? ficha.cliente ?? 'Cliente'),
+    cliente: String(cliente || ficha.cliente || 'Cliente'),
     documentoRotulo: rotuloDocumento(clienteDados.tipoPessoa, clienteDados.documento),
     telefone: String(clienteDados.telefone ?? '').trim() || null,
     email: String(clienteDados.email ?? '').trim() || null,
@@ -682,9 +724,9 @@ async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<Cabe
     ruaBairro: String(obraDados.ruaBairro ?? '').trim() || null,
     quadraLote: String(obraDados.quadraLote ?? '').trim() || null,
     referencia: String(obraDados.referencia ?? '').trim() || null,
-    naoInclui: JSON.parse(orc.nao_inclui || '[]'),
-    interruptores: validarInterruptores(JSON.parse(orc.interruptores || '{}')),
-    textos: textosLinha ? validarTextos(JSON.parse(textosLinha.textos || '{}')) : TEXTOS_V1,
+    naoInclui: parseJsonSeguro<string[]>(orc.nao_inclui, []),
+    interruptores: validarInterruptores(parseJsonSeguro(orc.interruptores, {})),
+    textos: textosLinha ? validarTextos(parseJsonSeguro(textosLinha.textos, {})) : TEXTOS_V1,
     textosVersao: orc.textos_versao ?? 1,
     responsavelTecnico: insumosSnapshot.responsavelTecnico,
     creaResponsavel: insumosSnapshot.creaResponsavel,
@@ -723,21 +765,23 @@ motor.put('/motor/orcamentos/:id/itens', async (c) => {
   const corpo = (await c.req.json().catch(() => null)) as { itens?: unknown } | null;
   const brutos = Array.isArray(corpo?.itens) ? corpo.itens.slice(0, 300) : [];
   if (!brutos.length) return c.json({ erro: 'informe ao menos um item do orçamento' }, 400);
-  const existentes = JSON.parse(orc.itens || '[]') as ItemCalculado[];
+  const existentes = parseJsonSeguro<ItemCalculado[]>(orc.itens, []);
+  const porChave = new Map(existentes.map((i) => [`${i.codigo}::${i.descricao}`, i]));
   const porCodigo = new Map(existentes.map((i) => [i.codigo, i]));
   const itens: ItemCalculado[] = [];
   for (const bruto of brutos) {
     const b = (bruto && typeof bruto === 'object' ? bruto : {}) as Record<string, unknown>;
     const descricao = String(b.descricao ?? '').trim().slice(0, 240);
     const quantidade = Number(b.quantidade);
+    const qtd = Number.isFinite(quantidade) ? Math.round(quantidade * 100) / 100 : NaN;
     const unidade = String(b.unidade ?? 'vb') as Unidade;
     const precoBase = Number(b.preco_base_unit_centavos);
     const unitTransporte = Number(b.acrescimo_transporte_unit_centavos ?? 0);
     const unitMontagem = Number(b.acrescimo_montagem_unit_centavos ?? 0);
     const acrescimoLegado = Number(b.acrescimo_entrega_montagem_centavos ?? 0);
     const acrescimo = (unitTransporte || unitMontagem)
-      ? Math.round(quantidade * (unitTransporte + unitMontagem)) : acrescimoLegado;
-    if (!descricao || !Number.isFinite(quantidade) || quantidade <= 0 || quantidade > 1_000_000
+      ? Math.round(qtd * (unitTransporte + unitMontagem)) : acrescimoLegado;
+    if (!descricao || !Number.isFinite(qtd) || qtd <= 0 || qtd > 1_000_000
       || !UNIDADES.includes(unidade)
       || !Number.isInteger(precoBase) || precoBase < 0 || precoBase > 1_000_000_000
       || !Number.isInteger(acrescimo) || acrescimo < 0 || acrescimo > 1_000_000_000
@@ -747,20 +791,20 @@ motor.put('/motor/orcamentos/:id/itens', async (c) => {
     }
     const codigo = String(b.codigo ?? '').trim().slice(0, 120)
       || `manual-${itens.length + 1}`;
-    const anterior = porCodigo.get(codigo);
-    const total = Math.round(quantidade * precoBase) + acrescimo;
+    const anterior = porChave.get(`${codigo}::${descricao}`) ?? porCodigo.get(codigo);
+    const total = Math.round(qtd * precoBase) + acrescimo;
     itens.push({
-      secao: String(b.secao ?? anterior?.secao ?? 'SERVIÇOS ADICIONAIS/OBRAS CIVIS').trim().slice(0, 120),
+      secao: String(b.secao ?? '').trim().slice(0, 120) || anterior?.secao || 'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
       codigo,
       descricao,
       unidade,
-      quantidade: Math.round(quantidade * 100) / 100,
+      quantidade: qtd,
       preco_base_unit_centavos: precoBase,
       acrescimo_transporte_unit_centavos: unitTransporte,
       acrescimo_montagem_unit_centavos: unitMontagem,
       acrescimo_entrega_montagem_centavos: acrescimo,
       ajuste_manual: b.ajuste_manual === true || undefined,
-      preco_unit_centavos: Math.round(total / quantidade),
+      preco_unit_centavos: Math.round(total / qtd),
       total_centavos: total,
       origem: anterior?.origem ?? 'manual',
       faixa_min_centavos: anterior?.faixa_min_centavos,
@@ -833,7 +877,7 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
   // Fechar exige peso explícito das peças (Revit ou manual conferido),
   // guardado na memória de distância do cálculo. Sem peso, não fecha:
   // recalcular informando peso_total_t.
-  const memoriaDistancia = JSON.parse(orc.distancia || '{}') as any;
+  const memoriaDistancia = parseJsonSeguro<Record<string, any>>(orc.distancia, {});
   const pesoFechamento = memoriaDistancia?.resultado?.pesoPecasT
     ?? memoriaDistancia?.entrada?.pesoPecasT ?? null;
   if (!pesoFechamento || !(pesoFechamento > 0)) {
@@ -843,7 +887,7 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
       faltantes: [{ campo: 'peso', rotulo: 'peso transportável (t)', onde: 'campo Peso transportável (t) na faixa acima da tabela' }],
     }, 422);
   }
-  const itens = JSON.parse(orc.itens || '[]') as ItemCalculado[];
+  const itens = parseJsonSeguro<ItemCalculado[]>(orc.itens, []);
   const secoesMap = new Map<string, number>();
   for (const i of itens) secoesMap.set(i.secao, (secoesMap.get(i.secao) ?? 0) + i.total_centavos);
   const resumo = resumoPublico(
@@ -857,13 +901,19 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
     semMensagemFreteEmbutido(orc.condicoes),
   ].filter(Boolean).join(' ');
   const agora = new Date().toISOString();
-  await c.env.DB.prepare(
-    `UPDATE orcamento_revisoes SET valor_centavos = ?, area_m2 = ?, prazo_dias = ?,
-       condicoes = ?, resumo = ?, atualizado_em = ? WHERE id = ? AND status = 'rascunho'`,
-  ).bind(orc.total_centavos, orc.area_m2, orc.prazo_dias, condicoes, resumo, agora, revisao.id).run();
-  await c.env.DB.prepare(
-    "UPDATE motor_orcamentos SET status = 'aplicado', revisao_id = ?, aplicado_em = ?, atualizado_em = ? WHERE id = ?",
-  ).bind(revisao.id, agora, agora, orc.id).run();
+  const [resRevisao] = await executarLote(c.env, [
+    c.env.DB.prepare(
+      `UPDATE orcamento_revisoes SET valor_centavos = ?, area_m2 = ?, prazo_dias = ?,
+         condicoes = ?, resumo = ?, atualizado_em = ? WHERE id = ? AND status = 'rascunho'`,
+    ).bind(orc.total_centavos, orc.area_m2, orc.prazo_dias, condicoes, resumo, agora, revisao.id),
+    c.env.DB.prepare(
+      `UPDATE motor_orcamentos SET status = 'aplicado', revisao_id = ?, aplicado_em = ?, atualizado_em = ?
+        WHERE id = ? AND EXISTS (SELECT 1 FROM orcamento_revisoes WHERE id = ? AND status = 'rascunho' AND atualizado_em = ?)`,
+    ).bind(revisao.id, agora, agora, orc.id, revisao.id, agora),
+  ]);
+  if (resRevisao?.meta?.changes === 0) {
+    return c.json({ erro: 'revisão congelada: mudança de item gera revisão nova antes de aplicar' }, 409);
+  }
   await registrarAuditoria(c.env.DB, u, 'motor.aplicado_revisao', 'orcamento_revisao', revisao.id,
     { motor_orcamento_id: orc.id, total_centavos: orc.total_centavos });
   return c.json({ ok: true, revisao_id: revisao.id, rotulo: rotuloRevisao(revisao.numero), resumo, total_centavos: orc.total_centavos });
@@ -905,18 +955,18 @@ async function memorialDoCalculo(env: Env, orc: MotorOrcamentoLinha): Promise<st
     ? await env.DB.prepare('SELECT origem, itens FROM motor_quantitativos WHERE id = ?')
         .bind(orc.quantitativo_id).first<{ origem: string; itens: string }>()
     : null;
-  const itensQuant = quant ? JSON.parse(quant.itens || '{}') : {};
-  const insumos = validarInsumos(JSON.parse(orc.insumos_snapshot || '{}'));
-  const dist = JSON.parse(orc.distancia || '{}');
+  const itensQuant = quant ? parseJsonSeguro<Record<string, any>>(quant.itens, {}) : {};
+  const insumos = validarInsumos(parseJsonSeguro(orc.insumos_snapshot, {}));
+  const dist = parseJsonSeguro<Record<string, any>>(orc.distancia, {});
   return gerarMemorialCalculo({
     obra: `${cab.codigoObra ?? ''} ${cab.cliente}`.trim(),
     variante: cab.variante, criadoEm: orc.criado_em,
     tabelaNome: tabela?.nome ?? null, tabelaVersao: tabela?.versao ?? null,
     quantitativoOrigem: quant ? (quant.origem === 'revit' ? 'JSON do plugin Revit' : 'preenchido à mão') : null,
-    itens: JSON.parse(orc.itens || '[]') as ItemCalculado[],
+    itens: parseJsonSeguro<ItemCalculado[]>(orc.itens, []),
     totalCentavos: orc.total_centavos, areaM2: orc.area_m2,
     distancia: dist.resultado ?? null,
-    avisos: JSON.parse(orc.avisos || '[]'),
+    avisos: parseJsonSeguro<string[]>(orc.avisos, []),
     pesoTelhaKgM2: insumos.pesoTelhaKgM2,
     coberturaM2: itensQuant?.areas?.cobertura_m2 ?? itensQuant?.areas?.projecao_m2 ?? null,
   });
@@ -950,7 +1000,7 @@ motor.get('/motor/orcamentos/:id/planilha.xlsx', async (c) => {
   if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
   const cab = await cabecalhoDaObra(c.env, orc);
   if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
-  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  const itens = itensPublicos(parseJsonSeguro<ItemCalculado[]>(orc.itens, [])) as ItemCalculado[];
   return new Response(gerarPlanilhaValorXlsx(cab, itens) as BodyInit, {
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -964,7 +1014,7 @@ motor.get('/motor/orcamentos/:id/planilha.pdf', async (c) => {
   if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
   const cab = await cabecalhoDaObra(c.env, orc);
   if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
-  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  const itens = itensPublicos(parseJsonSeguro<ItemCalculado[]>(orc.itens, [])) as ItemCalculado[];
   return new Response(gerarPlanilhaValorPdf(cab, itens) as BodyInit, {
     headers: {
       'Content-Type': 'application/pdf',
@@ -980,7 +1030,7 @@ motor.get('/motor/orcamentos/:id/planilha-impressa', async (c) => {
   if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
   const cab = await cabecalhoDaObra(c.env, orc);
   if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
-  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  const itens = itensPublicos(parseJsonSeguro<ItemCalculado[]>(orc.itens, [])) as ItemCalculado[];
   return new Response(gerarPlanilhaImpressaHtml(cab, itens), {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   });
@@ -1009,16 +1059,19 @@ async function revisaoVisivelParaPlanilha(env: Env, revisaoId: string, perfil: s
 
 planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.xlsx', async (c) => {
   const u = c.get('usuario');
-  if (!u.permissoes.includes('ficha.ver')) return c.json({ erro: 'sem permissão' }, 403);
+  if (!u.permissoes.includes('ficha.ver')
+    || !['diretor', 'engenheiro', 'desenvolvedor'].includes(u.perfil)) {
+    return c.json({ erro: 'sem permissão' }, 403);
+  }
   if (!(await revisaoVisivelParaPlanilha(c.env, c.req.param('id'), u.perfil))) {
     return c.json({ erro: 'revisão ainda não publicada para o diretor' }, 403);
   }
-  await registrarVisualizacaoDiretor(c.env, u, c.req.param('id'));
   const orc = await orcamentoDaRevisao(c.env, c.req.param('id'));
   if (!orc) return c.json({ erro: 'esta revisão não tem planilha com valor gerada pelo motor' }, 404);
   const cab = await cabecalhoDaObra(c.env, orc);
   if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
-  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  await registrarVisualizacaoDiretor(c.env, u, c.req.param('id'));
+  const itens = itensPublicos(parseJsonSeguro<ItemCalculado[]>(orc.itens, [])) as ItemCalculado[];
   return new Response(gerarPlanilhaValorXlsx(cab, itens) as BodyInit, {
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -1029,16 +1082,19 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.xlsx', async (c) => {
 
 planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.pdf', async (c) => {
   const u = c.get('usuario');
-  if (!u.permissoes.includes('ficha.ver')) return c.json({ erro: 'sem permissão' }, 403);
+  if (!u.permissoes.includes('ficha.ver')
+    || !['diretor', 'engenheiro', 'desenvolvedor'].includes(u.perfil)) {
+    return c.json({ erro: 'sem permissão' }, 403);
+  }
   if (!(await revisaoVisivelParaPlanilha(c.env, c.req.param('id'), u.perfil))) {
     return c.json({ erro: 'revisão ainda não publicada para o diretor' }, 403);
   }
-  await registrarVisualizacaoDiretor(c.env, u, c.req.param('id'));
   const orc = await orcamentoDaRevisao(c.env, c.req.param('id'));
   if (!orc) return c.json({ erro: 'esta revisão não tem planilha com valor gerada pelo motor' }, 404);
   const cab = await cabecalhoDaObra(c.env, orc);
   if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
-  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  await registrarVisualizacaoDiretor(c.env, u, c.req.param('id'));
+  const itens = itensPublicos(parseJsonSeguro<ItemCalculado[]>(orc.itens, [])) as ItemCalculado[];
   return new Response(gerarPlanilhaValorPdf(cab, itens) as BodyInit, {
     headers: {
       'Content-Type': 'application/pdf',
@@ -1058,12 +1114,12 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-impressa', async (c) => {
   if (!(await revisaoVisivelParaPlanilha(c.env, c.req.param('id'), u.perfil))) {
     return c.json({ erro: 'revisão ainda não publicada para o diretor' }, 403);
   }
-  await registrarVisualizacaoDiretor(c.env, u, c.req.param('id'));
   const orc = await orcamentoDaRevisao(c.env, c.req.param('id'));
   if (!orc) return c.json({ erro: 'esta revisão não tem planilha gerada pelo motor' }, 404);
   const cab = await cabecalhoDaObra(c.env, orc);
   if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
-  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  await registrarVisualizacaoDiretor(c.env, u, c.req.param('id'));
+  const itens = itensPublicos(parseJsonSeguro<ItemCalculado[]>(orc.itens, [])) as ItemCalculado[];
   return new Response(gerarPlanilhaImpressaHtml(cab, itens), {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   });
@@ -1100,12 +1156,12 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-diretor', async (c) => {
   if (revisao.status === 'rascunho') {
     return c.json({ erro: 'revisão ainda não publicada' }, 403);
   }
-  await registrarVisualizacaoDiretor(c.env, u, revisao.id);
   const orc = await orcamentoDaRevisao(c.env, revisao.id);
   if (!orc) return c.json({ erro: 'esta revisão não tem planilha gerada pelo motor' }, 404);
   const cab = await cabecalhoDaObra(c.env, orc);
   if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
-  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]);
+  await registrarVisualizacaoDiretor(c.env, u, revisao.id);
+  const itens = itensPublicos(parseJsonSeguro<ItemCalculado[]>(orc.itens, []));
   const areaM2 = revisao.area_m2 ?? cab.areaM2;
   const totalCentavos = revisao.valor_centavos ?? orc.total_centavos;
 

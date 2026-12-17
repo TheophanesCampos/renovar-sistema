@@ -7,6 +7,23 @@ JSON) e o plugin do Revit (quem consome para gerar o anteprojeto).
 `docs/briefing-agente-plugin.md` (o mesmo texto está no fim deste
 documento, para copiar/colar).
 
+## Registro de decisões — 17/12/2026 (A7 e A8)
+
+Decidido por Theophanes em 17/12/2026:
+
+- **Dados do contratante no JSON (`cliente`, Decisão A8):** incluir
+  `tipoPessoa` (`fisica` | `juridica` | `null`), `documento` (CPF/CNPJ ou
+  `null`) e `email` (`string` | `null`) junto com `nome`, `telefone` e
+  `contato` no JSON exportado para o plugin Revit, para preenchimento
+  automático do carimbo e das informações do projeto. Os campos são
+  opcionais no schema 2.0 (fixtures anteriores sem esses campos continuam
+  válidas; na exportação vêm `null` quando não informados).
+- **Área de portões nos quantitativos (`portoes[].area_m2`, Decisão A7):**
+  convenção técnica oficial — nos quantitativos devolvidos pelo plugin,
+  `portoes[].area_m2` representa a **área total** dos `quantidade` portões
+  daquela linha (e não a área unitária de um portão), mantendo coerência
+  com `pecas[].volume_m3` e `pecas[].comprimento_m`.
+
 ## Registro de decisões — caps. 8 e 9 e contrato 2.0 (16/12/2026)
 
 Decidido por Theophanes em 16/12/2026, sobre os capítulos 8 (baldrame,
@@ -214,7 +231,8 @@ continua valendo na 2.0.
 ## Enums fechados
 
 Valores fora destas listas são erro de contrato (o teste de fixtures falha):
-`versao: "2.0"`; `unidades: "m"`; `telhado.aguas`/`cobertura.aguas`: 1|2;
+`versao: "2.0"`; `unidades: "m"`; `cliente.tipoPessoa`: `fisica|juridica`;
+`telhado.aguas`/`cobertura.aguas`: 1|2;
 `caimentoUmaAgua`: `esquerda_para_direita|direita_para_esquerda`;
 `fundacao.tipo`: `sapata|bloco|estaca|radier`;
 `fundacao.solo.tipo`: `arenoso|argiloso|rochoso|aterro|desconhecido`;
@@ -254,7 +272,8 @@ tocos), para conferência. Quantitativos para o motor de orçamento usam
 `pecas[].tipo` em `pilar_lateral`, `pilar_geminado`, `pilar_oitao`,
 `toco_baldrame`, `calice`, `sapata`, `tesoura`, `viga_oitao`, `terca`,
 `baldrame`, com o pilar geminado **uma vez só** e as duas calhas de cada
-divisa no comprimento de calha. Mudança de item pedida pelo cliente não
+divisa no comprimento de calha; em `portoes[]`, `area_m2` é sempre a área
+total dos `quantidade` portões da linha (Decisão A7). Mudança de item pedida pelo cliente não
 edita revisão publicada: gera revisão nova no sistema e uma exportação nova.
 
 ## Evolução do contrato

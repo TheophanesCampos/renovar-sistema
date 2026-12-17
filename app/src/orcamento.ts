@@ -217,20 +217,17 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
     const revisoes = veRascunho ? revisoesTodas : revisoesTodas.filter((r) => r.status !== 'rascunho');
     const revisoesSaida = [];
     for (const r of revisoes) {
-      // Diretor abrindo o orçamento publicado registra a visualização
-      // (trava a exclusão da publicação pelo engenheiro).
-      if (u.perfil === 'diretor' && r.status !== 'rascunho'
-        && !r.visualizada_diretor_em) {
-        if (await registrarVisualizacaoDiretor(c.env, u, r.id)) {
-          r.visualizada_diretor_em = new Date().toISOString();
-          r.visualizada_diretor_por = u.email;
-        }
-      }
       const { results: descontos } = await c.env.DB.prepare(
         'SELECT * FROM descontos_comerciais WHERE revisao_id = ? ORDER BY criado_em',
       )
         .bind(r.id)
         .all();
+      const descontoAtivo = descontos.length
+        ? (descontos[descontos.length - 1] as Record<string, unknown>)
+        : null;
+      const valorFinalCentavos = descontoAtivo && typeof descontoAtivo.valor_final_centavos === 'number'
+        ? descontoAtivo.valor_final_centavos
+        : r.valor_centavos;
       // Resumo gerado pelo motor em revisão antiga pode trazer a
       // composição velha (baldrame em adicionais). Recalcula só a
       // classificação a partir dos itens aplicados, sem mudar valor
@@ -258,7 +255,10 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
         }
       }
       revisoesSaida.push({
-        ...revisaoVisivel(u, r, resumoCorrigido), descontos,
+        ...revisaoVisivel(u, r, resumoCorrigido),
+        descontos,
+        desconto_ativo: descontoAtivo,
+        valor_final_centavos: valorFinalCentavos,
         pode_excluir_publicacao: ehEngenheiro(u) && r.status === 'publicada'
           && !r.visualizada_diretor_em,
       });
@@ -324,6 +324,7 @@ orcamento.delete('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.
   ).bind(variante.ficha_id, variante.id).first<{ n: number }>();
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
+    c.env.DB.prepare('UPDATE motor_quantitativos SET revisao_id = NULL WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
     c.env.DB.prepare('DELETE FROM orcamento_revisoes WHERE variante_id = ?').bind(variante.id),
     c.env.DB.prepare('DELETE FROM motor_orcamentos WHERE variante_id = ?').bind(variante.id),
     ...((outras?.n ?? 0) === 0
@@ -403,6 +404,8 @@ orcamento.put('/orcamento/revisoes/:id', exigirPermissao('orcamento.elaborar'), 
   if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
   const pode = podeAcaoRevisao(revisao.status, 'editar');
   if (!pode.ok) return c.json({ erro: pode.erro }, 409);
+  const { variante } = await contextoRevisao(c.env, revisao);
+  if (!variante) return c.json({ erro: 'variante não encontrada' }, 404);
   const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   // Valor/área/prazo nascem do cálculo do motor: se a tela não manda,
   // preserva os que já estão na revisão (não se digita na mão).
@@ -417,14 +420,30 @@ orcamento.put('/orcamento/revisoes/:id', exigirPermissao('orcamento.elaborar'), 
   };
   const resumo = validarResumo(mesclado);
   if (!resumo) return c.json({ erro: 'complete o cálculo no motor (valor, área e prazo) e o resumo antes de salvar' }, 400);
+  const aplicado = await c.env.DB.prepare(
+    "SELECT total_centavos, area_m2, prazo_dias FROM motor_orcamentos WHERE revisao_id = ? AND status = 'aplicado' ORDER BY aplicado_em DESC LIMIT 1",
+  ).bind(revisao.id).first<{ total_centavos: number; area_m2: number | null; prazo_dias: number | null }>().catch(() => null);
+  if (aplicado) {
+    const mudouValor = (entrada.valor != null || entrada.valor_centavos != null)
+      && resumo.valor_centavos !== aplicado.total_centavos;
+    const mudouArea = entrada.area_m2 != null && aplicado.area_m2 != null
+      && resumo.area_m2 !== aplicado.area_m2;
+    const mudouPrazo = entrada.prazo_dias != null && aplicado.prazo_dias != null
+      && resumo.prazo_dias !== aplicado.prazo_dias;
+    if (mudouValor || mudouArea || mudouPrazo) {
+      return c.json({
+        erro: 'esta revisão já tem cálculo aplicado do motor: edite ou recalcule no motor para alterar valor, área ou prazo',
+      }, 409);
+    }
+  }
   const planilhaId = corpo?.planilha_arquivo_id ? String(corpo.planilha_arquivo_id) : revisao.planilha_arquivo_id;
   const anteprojetoId = corpo?.anteprojeto_arquivo_id ? String(corpo.anteprojeto_arquivo_id) : revisao.anteprojeto_arquivo_id;
   for (const [arquivoId, tipo] of [[planilhaId, 'planilha_orcamento'], [anteprojetoId, 'anteprojeto']] as const) {
     if (!arquivoId) continue;
     const a = await c.env.DB.prepare(
-      'SELECT id FROM arquivos_obra WHERE id = ? AND tipo_documento = ? AND excluido_em IS NULL',
+      'SELECT id FROM arquivos_obra WHERE id = ? AND ficha_id = ? AND tipo_documento = ? AND excluido_em IS NULL',
     )
-      .bind(arquivoId, tipo)
+      .bind(arquivoId, variante.ficha_id, tipo)
       .first();
     if (!a) return c.json({ erro: `arquivo de ${tipo === 'planilha_orcamento' ? 'planilha' : 'anteprojeto'} não encontrado` }, 400);
   }
@@ -446,7 +465,7 @@ orcamento.post('/orcamento/revisoes/:id/publicar', exigirPermissao('orcamento.el
   if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
   const pode = podeAcaoRevisao(revisao.status, 'publicar');
   if (!pode.ok) return c.json({ erro: pode.erro }, 409);
-  if (!revisao.valor_centavos || !revisao.resumo.trim()) {
+  if (!revisao.valor_centavos || !revisao.area_m2 || !revisao.prazo_dias || !revisao.resumo.trim()) {
     return c.json({ erro: 'complete valor, área, prazo e resumo antes de publicar' }, 422);
   }
   // Decisão de Theophanes (16/12/2026): pode publicar valor/resumo e
@@ -505,13 +524,14 @@ orcamento.delete('/orcamento/revisoes/:id/publicacao', exigirPermissao('orcament
       `UPDATE motor_orcamentos SET revisao_id = NULL, status = 'rascunho', aplicado_em = NULL
         WHERE revisao_id = ?`,
     ).bind(revisao.id),
+    c.env.DB.prepare('UPDATE motor_quantitativos SET revisao_id = NULL WHERE revisao_id = ?').bind(revisao.id),
     c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id = ?').bind(revisao.id),
     c.env.DB.prepare(
       `DELETE FROM orcamento_revisoes
         WHERE id = ? AND status = 'publicada' AND visualizada_diretor_em IS NULL`,
     ).bind(revisao.id),
   ]).catch(async () => {
-    // motor_orcamentos pode não existir em banco antigo: tenta sem ele.
+    // motor_orcamentos/motor_quantitativos podem não existir em banco antigo: tenta sem eles.
     await c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id = ?')
       .bind(revisao.id).run().catch(() => null);
     await c.env.DB.prepare(
@@ -557,13 +577,17 @@ orcamento.post('/orcamento/revisoes/:id/pedir-revisao', exigirPermissao('orcamen
   if (!motivo) return c.json({ erro: 'informe o motivo do pedido de revisão' }, 400);
   const { variante, ficha } = await contextoRevisao(c.env, revisao);
   const agora = new Date().toISOString();
-  await c.env.DB.prepare(
-    `UPDATE orcamento_revisoes SET status = 'revisao_pedida', motivo_revisao = ?,
-       revisao_pedida_por = ?, revisao_pedida_em = ?, atualizado_em = ? WHERE id = ? AND status = 'publicada'`,
-  )
-    .bind(motivo, u.email, agora, agora, revisao.id)
-    .run();
-  if (variante) await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'revisao_pedida');
+  const [resRev] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE orcamento_revisoes SET status = 'revisao_pedida', motivo_revisao = ?,
+         revisao_pedida_por = ?, revisao_pedida_em = ?, atualizado_em = ? WHERE id = ? AND status = 'publicada'`,
+    ).bind(motivo, u.email, agora, agora, revisao.id),
+    ...(variante ? [c.env.DB.prepare(
+      `UPDATE solicitacoes_orcamento SET status = 'revisao_pedida', atualizado_em = ?
+        WHERE id = ? AND EXISTS (SELECT 1 FROM orcamento_revisoes WHERE id = ? AND status = 'revisao_pedida' AND atualizado_em = ?)`,
+    ).bind(agora, variante.solicitacao_id, revisao.id, agora)] : []),
+  ]);
+  if (resRev.meta.changes === 0) return c.json({ erro: 'revisão não está mais publicada' }, 409);
   await registrarEvento(c.env.DB, u, {
     tipo: 'orcamento.revisao_pedida', entidade: 'ficha', entidadeId: ficha?.id ?? revisao.id,
     titulo: `Revisão pedida na ${rotuloRevisao(revisao.numero)}`,
@@ -585,21 +609,28 @@ orcamento.post('/orcamento/revisoes/:id/aprovar-interna', exigirPermissao('orcam
   if (!pode.ok) return c.json({ erro: pode.erro }, 409);
   const { variante, ficha } = await contextoRevisao(c.env, revisao);
   const agora = new Date().toISOString();
-  await c.env.DB.prepare(
-    `UPDATE orcamento_revisoes SET status = 'aprovada_interna', aprovada_interna_por = ?,
-       aprovada_interna_em = ?, atualizado_em = ? WHERE id = ? AND status = 'publicada'`,
-  )
-    .bind(u.email, agora, agora, revisao.id)
-    .run();
-  if (variante) {
-    await c.env.DB.prepare("UPDATE orcamento_variantes SET status = 'aprovada', atualizado_em = ? WHERE id = ?")
-      .bind(agora, variante.id).run();
-    await c.env.DB.prepare(
-      "UPDATE orcamento_variantes SET status = 'nao_escolhida', atualizado_em = ? WHERE solicitacao_id = ? AND id != ? AND status = 'ativa'",
-    )
-      .bind(agora, variante.solicitacao_id, variante.id).run();
-    await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'aprovada_interna');
-  }
+  const [resRev] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE orcamento_revisoes SET status = 'aprovada_interna', aprovada_interna_por = ?,
+         aprovada_interna_em = ?, atualizado_em = ? WHERE id = ? AND status = 'publicada'`,
+    ).bind(u.email, agora, agora, revisao.id),
+    ...(variante ? [
+      c.env.DB.prepare(
+        `UPDATE orcamento_variantes SET status = 'aprovada', atualizado_em = ?
+          WHERE id = ? AND EXISTS (SELECT 1 FROM orcamento_revisoes WHERE id = ? AND status = 'aprovada_interna' AND atualizado_em = ?)`,
+      ).bind(agora, variante.id, revisao.id, agora),
+      c.env.DB.prepare(
+        `UPDATE orcamento_variantes SET status = 'nao_escolhida', atualizado_em = ?
+          WHERE solicitacao_id = ? AND id != ? AND status = 'ativa'
+            AND EXISTS (SELECT 1 FROM orcamento_revisoes WHERE id = ? AND status = 'aprovada_interna' AND atualizado_em = ?)`,
+      ).bind(agora, variante.solicitacao_id, variante.id, revisao.id, agora),
+      c.env.DB.prepare(
+        `UPDATE solicitacoes_orcamento SET status = 'aprovada_interna', atualizado_em = ?
+          WHERE id = ? AND EXISTS (SELECT 1 FROM orcamento_revisoes WHERE id = ? AND status = 'aprovada_interna' AND atualizado_em = ?)`,
+      ).bind(agora, variante.solicitacao_id, revisao.id, agora),
+    ] : []),
+  ]);
+  if (resRev.meta.changes === 0) return c.json({ erro: 'revisão não está mais publicada' }, 409);
   await registrarEvento(c.env.DB, u, {
     tipo: 'orcamento.aprovado_interno', entidade: 'ficha', entidadeId: ficha?.id ?? revisao.id,
     titulo: 'Orçamento aprovado internamente',
@@ -621,14 +652,18 @@ orcamento.post('/orcamento/revisoes/:id/aceite-cliente', exigirPermissao('orcame
   const corpo = (await c.req.json().catch(() => ({}))) as { observacao?: unknown };
   const { variante, ficha } = await contextoRevisao(c.env, revisao);
   const agora = new Date().toISOString();
-  await c.env.DB.prepare(
-    `UPDATE orcamento_revisoes SET status = 'aceita_cliente', aceite_cliente_por = ?,
-       aceite_cliente_em = ?, aceite_cliente_obs = ?, atualizado_em = ?
-     WHERE id = ? AND status = 'aprovada_interna'`,
-  )
-    .bind(u.email, agora, String(corpo.observacao ?? '').trim().slice(0, 1000) || null, agora, revisao.id)
-    .run();
-  if (variante) await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'aceita_cliente');
+  const [resRev] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE orcamento_revisoes SET status = 'aceita_cliente', aceite_cliente_por = ?,
+         aceite_cliente_em = ?, aceite_cliente_obs = ?, atualizado_em = ?
+       WHERE id = ? AND status = 'aprovada_interna'`,
+    ).bind(u.email, agora, String(corpo.observacao ?? '').trim().slice(0, 1000) || null, agora, revisao.id),
+    ...(variante ? [c.env.DB.prepare(
+      `UPDATE solicitacoes_orcamento SET status = 'aceita_cliente', atualizado_em = ?
+        WHERE id = ? AND EXISTS (SELECT 1 FROM orcamento_revisoes WHERE id = ? AND status = 'aceita_cliente' AND atualizado_em = ?)`,
+    ).bind(agora, variante.solicitacao_id, revisao.id, agora)] : []),
+  ]);
+  if (resRev.meta.changes === 0) return c.json({ erro: 'revisão não está mais aguardando aceite do cliente' }, 409);
   await registrarEvento(c.env.DB, u, {
     tipo: 'orcamento.aceite_cliente', entidade: 'ficha', entidadeId: ficha?.id ?? revisao.id,
     titulo: 'Cliente aceitou o orçamento',
@@ -688,23 +723,37 @@ orcamento.post('/orcamento/revisoes/:id/nova-revisao', exigirPermissao('orcament
     .bind(revisao.variante_id)
     .first<{ id: string; numero: number }>();
   if (rascunho) return c.json({ erro: `já existe ${rotuloRevisao(rascunho.numero)} em rascunho` }, 409);
-  const numero = revisao.numero + 1;
+  const maxRow = await c.env.DB.prepare(
+    'SELECT MAX(numero) AS max_num FROM orcamento_revisoes WHERE variante_id = ?',
+  )
+    .bind(revisao.variante_id)
+    .first<{ max_num: number | null }>();
+  const numero = (maxRow?.max_num ?? revisao.numero) + 1;
   const id = crypto.randomUUID();
   const agora = new Date().toISOString();
-  await c.env.DB.prepare(
-    `INSERT INTO orcamento_revisoes (id, variante_id, numero, status, valor_centavos, area_m2, prazo_dias,
-       condicoes, resumo, mudanca_item, criado_por, criado_em, atualizado_em)
-     VALUES (?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(id, revisao.variante_id, numero, revisao.valor_centavos, revisao.area_m2, revisao.prazo_dias,
-      revisao.condicoes, revisao.resumo, mudanca, u.email, agora, agora)
-    .run();
   const { variante, ficha } = await contextoRevisao(c.env, revisao);
-  if (variante) {
-    // Item mudou depois de aprovado: volta ao ciclo de aprovação.
-    await c.env.DB.prepare("UPDATE orcamento_variantes SET status = 'ativa', atualizado_em = ? WHERE id = ? AND status = 'aprovada'")
-      .bind(agora, variante.id).run();
-    await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'em_elaboracao');
+  const [resIns] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO orcamento_revisoes (id, variante_id, numero, status, valor_centavos, area_m2, prazo_dias,
+         condicoes, resumo, mudanca_item, criado_por, criado_em, atualizado_em)
+       SELECT ?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM orcamento_revisoes WHERE variante_id = ? AND status = 'rascunho')`,
+    ).bind(id, revisao.variante_id, numero, revisao.valor_centavos, revisao.area_m2, revisao.prazo_dias,
+      revisao.condicoes, revisao.resumo, mudanca, u.email, agora, agora, revisao.variante_id),
+    ...(variante ? [
+      // Item mudou depois de aprovado: volta ao ciclo de aprovação.
+      c.env.DB.prepare(
+        `UPDATE orcamento_variantes SET status = 'ativa', atualizado_em = ?
+          WHERE id = ? AND status = 'aprovada' AND EXISTS (SELECT 1 FROM orcamento_revisoes WHERE id = ?)`,
+      ).bind(agora, variante.id, id),
+      c.env.DB.prepare(
+        `UPDATE solicitacoes_orcamento SET status = 'em_elaboracao', atualizado_em = ?
+          WHERE id = ? AND EXISTS (SELECT 1 FROM orcamento_revisoes WHERE id = ?)`,
+      ).bind(agora, variante.solicitacao_id, id),
+    ] : []),
+  ]);
+  if (resIns.meta.changes === 0) {
+    return c.json({ erro: 'já existe revisão em rascunho para esta variante' }, 409);
   }
   await registrarEvento(c.env.DB, u, {
     tipo: 'orcamento.nova_revisao', entidade: 'ficha', entidadeId: ficha?.id ?? revisao.id,

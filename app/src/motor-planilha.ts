@@ -145,15 +145,22 @@ export function valorPorExtenso(centavos: number): string {
       else partes.push(`${ate999(q)} ${q === 1 ? singular : plural}`);
     }
     if (resto) partes.push(ate999(resto));
-    return partes.join(partes.length > 1 && resto > 0 && resto < 100 ? ' e ' : ', ')
-      .replace(/, ([^,]*)$/, (m, ultimo: string) =>
-        (resto > 0 && resto < 100 ? ` e ${ultimo}` : m));
+    if (partes.length <= 1) return partes[0] ?? '';
+    const usaE = resto > 0 && (resto < 100 || resto % 100 === 0);
+    return usaE
+      ? `${partes.slice(0, -1).join(', ')} e ${partes[partes.length - 1]}`
+      : partes.join(', ');
   };
   const total = Math.round(Math.abs(centavos));
   const reais = Math.floor(total / 100);
   const cents = total % 100;
   const partes: string[] = [];
-  if (reais || !cents) partes.push(`${inteiro(reais)} ${reais === 1 ? 'real' : 'reais'}`);
+  if (reais || !cents) {
+    const moeda = reais === 1
+      ? 'real'
+      : (reais >= 1_000_000 && reais % 1_000_000 === 0 ? 'de reais' : 'reais');
+    partes.push(`${inteiro(reais)} ${moeda}`);
+  }
   if (cents) partes.push(`${inteiro(cents)} ${cents === 1 ? 'centavo' : 'centavos'}`);
   const texto = partes.join(' e ');
   return texto.charAt(0).toUpperCase() + texto.slice(1) + '.';
@@ -202,7 +209,8 @@ const localDaObra = (cab: CabecalhoPlanilha): string => {
 };
 const validadeDataBR = (cab: CabecalhoPlanilha): string => {
   const emissao = new Date(cab.dataEmissao);
-  return dataBR(new Date(emissao.getTime() + cab.validadeDias * 86_400_000).toISOString());
+  const baseMs = Number.isNaN(emissao.getTime()) ? Date.now() : emissao.getTime();
+  return dataBR(new Date(baseMs + cab.validadeDias * 86_400_000).toISOString());
 };
 const coberturaRotulo = (cab: CabecalhoPlanilha): string | null => {
   if (!cab.aguas) return null;
@@ -343,7 +351,7 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00"/>
 <numFmt numFmtId="165" formatCode="0.00"/>
 </numFmts>
-<cellXfs count="20">
+<cellXfs count="22">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1"><alignment vertical="center"/></xf>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" applyFont="1"><alignment vertical="center" wrapText="1"/></xf>
@@ -364,6 +372,8 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="0" fillId="2" borderId="0" applyFill="1"/>
 <xf numFmtId="164" fontId="4" fillId="2" borderId="0" applyNumberFormat="1" applyFont="1" applyFill="1"><alignment vertical="center"/></xf>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="3" applyFont="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="7" fillId="0" borderId="0" applyFont="1"><alignment vertical="center"/></xf>
+<xf numFmtId="0" fontId="8" fillId="0" borderId="0" applyFont="1"><alignment vertical="center"/></xf>
 </cellXfs>
 </styleSheet>`;
 
@@ -389,9 +399,9 @@ export function gerarPlanilhaValorXlsx(cab: CabecalhoPlanilha, itens: ItemCalcul
     { v: `${cab.revisaoRotulo.replace('Rev.', 'Revisão')} · ${dataBR(cab.dataEmissao)}`, s: 10 }], mescla('D', 'F'), 20);
   add([{ v: '', s: 0 }, { v: '', s: 0 }, { v: '', s: 0 },
     { v: `Válido até ${validadeDataBR(cab)}`, s: 2 }], mescla('D', 'F'), 20);
-  add([{ v: 'P R É - M O L D A D O S', s: 8 }], mescla('A', 'C'), 14);
-  add([{ v: `${CABECALHO_EMPRESA[0]} · ${CABECALHO_EMPRESA[1]}`, s: 8 }], mescla('A', 'F'), 14);
-  add([{ v: `${CABECALHO_EMPRESA[2]} · ${CABECALHO_EMPRESA[3]}`, s: 8 }], mescla('A', 'F'), 14);
+  add([{ v: 'P R É - M O L D A D O S', s: 21 }], mescla('A', 'C'), 14);
+  add([{ v: `${CABECALHO_EMPRESA[0]} · ${CABECALHO_EMPRESA[1]}`, s: 21 }], mescla('A', 'F'), 14);
+  add([{ v: `${CABECALHO_EMPRESA[2]} · ${CABECALHO_EMPRESA[3]}`, s: 21 }], mescla('A', 'F'), 14);
   add([{ v: '', s: 16 }, { v: '', s: 17 }, { v: '', s: 17 },
     { v: '', s: 17 }, { v: '', s: 17 }, { v: '', s: 17 }], [], 5);
   vazia(10);
@@ -400,8 +410,8 @@ export function gerarPlanilhaValorXlsx(cab: CabecalhoPlanilha, itens: ItemCalcul
   add([{ v: 'CLIENTE', s: 3 }, { v: '', s: 3 }, { v: '', s: 3 },
     { v: 'OBRA', s: 3 }, { v: '', s: 3 }, { v: '', s: 3 }],
   [...mescla('A', 'C'), ...mescla('D', 'F')], 16);
-  add([{ v: cab.cliente, s: 7 }, { v: '', s: 0 }, { v: '', s: 0 },
-    { v: 'Galpão pré-moldado', s: 7 }, { v: '', s: 0 }, { v: '', s: 0 }],
+  add([{ v: cab.cliente, s: 20 }, { v: '', s: 0 }, { v: '', s: 0 },
+    { v: 'Galpão pré-moldado', s: 20 }, { v: '', s: 0 }, { v: '', s: 0 }],
   [...mescla('A', 'C'), ...mescla('D', 'F')], 20);
   const contato = [cab.telefone, cab.email].map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ');
   add([{ v: [cab.documentoRotulo, contato].filter(Boolean).join(' · '), s: 10 }, { v: '', s: 0 }, { v: '', s: 0 },
@@ -443,13 +453,16 @@ export function gerarPlanilhaValorXlsx(cab: CabecalhoPlanilha, itens: ItemCalcul
       const r = linhas.length + 1;
       const d = descricaoItem(item);
       const descricao = d.detalhe ? `${d.titulo}\n${d.detalhe}` : d.titulo;
+      const totalExato = Math.round(item.quantidade * item.preco_unit_centavos) === item.total_centavos;
       add([
         { v: `${si + 1}.${ii + 1}`, s: 11 },
         { v: descricao, s: 6 },
         { v: item.quantidade, s: 9 },
         { v: ROTULO_UNIDADE[item.unidade], s: 11 },
         { v: item.preco_unit_centavos / 100, s: 7 },
-        { v: item.total_centavos / 100, s: 8, f: `C${r}*E${r}` },
+        totalExato
+          ? { v: item.total_centavos / 100, s: 8, f: `C${r}*E${r}` }
+          : { v: item.total_centavos / 100, s: 8 },
       ], [], alturaTexto(descricao, 52, 22));
     });
     const ultima = linhas.length;
@@ -460,7 +473,7 @@ export function gerarPlanilhaValorXlsx(cab: CabecalhoPlanilha, itens: ItemCalcul
   vazia(10);
 
   // Resumo dos valores + total por extenso.
-  add([{ v: 'Resumo dos valores', s: 7 }], mescla('A', 'F'), 20);
+  add([{ v: 'Resumo dos valores', s: 20 }], mescla('A', 'F'), 20);
   const primeiraResumo = linhas.length + 1;
   secoes.forEach((secao, i) => {
     add([
@@ -474,7 +487,9 @@ export function gerarPlanilhaValorXlsx(cab: CabecalhoPlanilha, itens: ItemCalcul
   add([
     { v: 'TOTAL DO ORÇAMENTO', s: 12 }, { v: '', s: 12 }, { v: '', s: 12 },
     { v: '', s: 12 }, { v: '', s: 12 },
-    { v: totalCentavos / 100, s: 13, f: `SUM(F${primeiraResumo}:F${ultimaResumo})` },
+    secoes.length > 0
+      ? { v: totalCentavos / 100, s: 13, f: `SUM(F${primeiraResumo}:F${ultimaResumo})` }
+      : { v: totalCentavos / 100, s: 13 },
   ], mescla('A', 'E'), 28);
   add([{ v: valorPorExtenso(totalCentavos), s: 10 }], mescla('A', 'F'),
     alturaTexto(valorPorExtenso(totalCentavos), 95, 16));
@@ -485,7 +500,7 @@ export function gerarPlanilhaValorXlsx(cab: CabecalhoPlanilha, itens: ItemCalcul
     if (linhaBloco.titulo) vazia(6);
     add([
       { v: linhaBloco.numero, s: linhaBloco.titulo ? 2 : 10 },
-      { v: linhaBloco.texto, s: linhaBloco.titulo ? 7 : 10 },
+      { v: linhaBloco.texto, s: linhaBloco.titulo ? 20 : 10 },
     ], mescla('B', 'F'), linhaBloco.titulo ? 20 : alturaTexto(linhaBloco.texto, 88));
   }
   vazia(14);
@@ -500,7 +515,7 @@ export function gerarPlanilhaValorXlsx(cab: CabecalhoPlanilha, itens: ItemCalcul
     { v: 'Aceite do cliente · assinatura e data', s: 10 }, { v: '', s: 0 }, { v: '', s: 0 },
   ], [...mescla('A', 'C'), ...mescla('D', 'F')], 16);
   vazia(10);
-  add([{ v: `Renovar Pré-moldados · Eunápolis/BA · Orçamento ${cab.codigoObra ?? ''} · ${cab.revisaoRotulo}`, s: 8 }],
+  add([{ v: `Renovar Pré-moldados · Eunápolis/BA · Orçamento ${cab.codigoObra ?? ''} · ${cab.revisaoRotulo}`, s: 21 }],
     mescla('A', 'F'), 14);
 
   const mesclar = linhas.flatMap((l) => l.mesclas ?? []);
