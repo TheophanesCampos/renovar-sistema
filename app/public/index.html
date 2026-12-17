@@ -450,6 +450,79 @@ body.view-mobile .wrap-orc{max-width:430px}
  .orc-folha td,.orc-folha th{padding:7px 4px;font-size:13.5px}
 }
 
+/* Planilha do diretor/engenheiro (mockup aprovado 17/12/2026):
+   somente leitura, simulação local e indicadores internos R$/m².
+   Mobile sem rolagem lateral: itens viram linhas compactas. */
+.pd{box-sizing:border-box;max-width:100%;overflow:hidden;background:#fff;border:1px solid #dde1e8;border-radius:14px;margin:0 0 16px;color:#1c2129}
+.pd *{box-sizing:border-box}
+.pd-cab{padding:18px 20px 14px;border-bottom:3px solid #c8102e}
+.pd-marca{color:#c8102e;font-weight:800;letter-spacing:.14em;font-size:15px}
+.pd-cab h2{margin:8px 0 2px;font-size:21px;line-height:1.2;overflow-wrap:anywhere}
+.pd-cab .sub{color:#68707e;font-size:13.5px;overflow-wrap:anywhere}
+.pd-dados{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;margin-top:14px}
+.pd-dado{min-width:0}
+.pd-dado span{display:block;color:#68707e;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.pd-dado b{display:block;font-size:14.5px;overflow-wrap:anywhere}
+.pd-ind{padding:14px 20px;background:#fafbfc;border-bottom:1px solid #dde1e8}
+.pd-ind h3,.pd-sim h3{margin:0 0 10px;font-size:14px}
+.pd-ind-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px}
+.pd-ind-card{border:1px solid #dde1e8;border-radius:11px;background:#fff;padding:10px 12px;min-width:0}
+.pd-ind-card span{display:block;color:#68707e;font-size:12px;font-weight:700;overflow-wrap:anywhere}
+.pd-ind-card b{display:block;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pd-ind-card small{color:#68707e;font-size:12px}
+.pd-interno{color:#68707e;font-size:12.5px;margin:10px 0 0}
+.pd-sim{padding:14px 20px;border-bottom:1px solid #dde1e8}
+.pd-sim-linha{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.pd-modos{display:flex;border:1px solid #c9cfda;border-radius:10px;overflow:hidden}
+.pd-modos button{border:0;background:#fff;color:#1c2129;padding:0 16px;min-height:42px;font-weight:800;cursor:pointer}
+.pd-modos button.on{background:#20242c;color:#fff}
+.pd-campo{display:grid;gap:4px;color:#68707e;font-size:12px;font-weight:800}
+.pd-campo input{width:128px;max-width:42vw;min-height:42px;padding:7px 10px;border:1px solid #c9cfda;border-radius:10px;background:#fff;color:#1c2129;font-size:16px;text-align:right;font-variant-numeric:tabular-nums}
+.pd-sim input[type=range]{flex:1 1 160px;min-width:130px;accent-color:#c8102e}
+.pd-atalhos{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.pd-atalhos button{border:1px solid #c9cfda;background:#fff;border-radius:999px;padding:6px 12px;font-weight:700;cursor:pointer}
+.pd-resumo{position:sticky;bottom:8px;z-index:3;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 14px;padding:13px 16px;border-radius:12px;background:#20242c;color:#fff;box-shadow:0 10px 28px rgba(24,27,34,.22)}
+.pd-resumo .rot{font-size:13px;color:#c8ced9;font-weight:700}
+.pd-resumo .pub,.pd-resumo .sim{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pd-resumo .sim{font-size:21px;font-weight:900}
+.pd-resumo .delta{font-size:13px;font-weight:800}
+.pd-secoes{padding:4px 14px 14px}
+details.pd-secao{border:1px solid #dde1e8;border-radius:12px;margin-top:10px;overflow:hidden;background:#fff}
+details.pd-secao>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;background:#f3f5f8;font-weight:900}
+details.pd-secao>summary::-webkit-details-marker{display:none}
+details.pd-secao>summary .num{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;border-radius:50%;background:#20242c;color:#fff;font-size:13px;flex:0 0 auto}
+details.pd-secao>summary .nome{flex:1;min-width:130px;overflow-wrap:anywhere}
+details.pd-secao>summary .m2{color:#68707e;font-size:12.5px;font-weight:700}
+details.pd-secao>summary .tot{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pd-tab-cab,.pd-item{display:grid;grid-template-columns:minmax(190px,1fr) 82px 52px 122px 132px;gap:10px;align-items:center;padding:9px 14px}
+.pd-tab-cab{color:#68707e;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid #dde1e8}
+.pd-tab-cab span:not(:first-child),.pd-item .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pd-item{border-bottom:1px solid #eef1f4}
+.pd-item:last-child{border-bottom:0}
+.pd-item .desc{font-weight:650;overflow-wrap:anywhere}
+.pd-item .meta-mob{display:none;color:#68707e;font-size:12.5px;font-weight:500;margin-top:2px}
+.pd-item .tot{font-weight:850}
+.pd-cond{padding:0 20px 16px;color:#68707e;font-size:13px;overflow-wrap:anywhere}
+@media (max-width:700px){
+ .pd-cab,.pd-ind,.pd-sim{padding-left:14px;padding-right:14px}
+ .pd-dados{grid-template-columns:1fr 1fr}
+ .pd-ind-grid{grid-template-columns:1fr 1fr}
+ .pd-ind-card b{font-size:15.5px}
+ .pd-sim-linha{align-items:stretch}
+ .pd-modos{flex:1 1 100%}.pd-modos button{flex:1}
+ .pd-campo{flex:1}.pd-campo input{width:100%;max-width:none}
+ .pd-sim input[type=range]{flex-basis:100%}
+ .pd-resumo{margin:10px;padding:11px 13px;bottom:6px}
+ .pd-resumo .sim{font-size:19px}
+ .pd-secoes{padding:2px 10px 10px}
+ .pd-tab-cab{display:none}
+ .pd-item{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 12px}
+ .pd-item .qtd,.pd-item .un,.pd-item .unit{display:none}
+ .pd-item .meta-mob{display:block}
+ details.pd-secao>summary{padding:11px 12px}
+ details.pd-secao>summary .m2{flex-basis:100%;order:3}
+}
+
 /* Ficha: mapa, adicionais e prévia geométrica */
 .ficha-grid{display:block}
 .previa-fixa{margin:0 0 14px}
@@ -1666,21 +1739,138 @@ async function abaOrcamento(){
   // Diretor e demais funções: uma linha por variante, ações dentro.
   let html='<div class="orc-mock">';
   if(!r.variantes.length)html+='<div class="note">Nenhuma variante ainda.</div>';
-  html+=r.variantes.map(v=>{
+  html+=(await Promise.all(r.variantes.map(async v=>{
     const ultima=v.revisoes[v.revisoes.length-1];
     // Diretor só recebe revisão publicada do servidor; rascunho não
     // mostra valor/resumo antigos, só que aguarda publicação.
     if(!ultima)return `<div class="orc-linha"><span class="nome">${esc(v.nome)}</span>
       <span class="meta">Aguardando o engenheiro publicar o orçamento</span></div>`;
-    return `<details class="linha-revisoes"><summary>${esc(v.nome)} · ${esc(ROT_VAR[v.status]||v.status)} · ${esc(ultima.rotulo)} ${esc(ROT_REV[ultima.status]||ultima.status)}${ultima.valor_centavos?' · '+brl(ultima.valor_centavos):''} · Abrir</summary>
+    const planilha=ultima.status!=='rascunho'?await planilhaDiretorHTML(ultima.id):'';
+    return `<details class="linha-revisoes" open><summary>${esc(v.nome)} · ${esc(ROT_VAR[v.status]||v.status)} · ${esc(ultima.rotulo)} ${esc(ROT_REV[ultima.status]||ultima.status)}${ultima.valor_centavos?' · '+brl(ultima.valor_centavos):''} · Abrir</summary>
       ${v.descricao?'<p class="hint">'+esc(v.descricao)+'</p>':''}
+      ${planilha}
       ${revisaoAcoesHTML(v,engenheiro,diretor)}
-    </details>`}).join('');
+    </details>`}))).join('');
   if(engenheiro&&temPerm('orcamento.elaborar'))html+=`<details class="motor-extra"><summary>Nova variante (opcional)</summary>
     <p class="hint">Só quando o cliente quer comparar opções lado a lado (ex.: com/sem baldrame). Aprova-se uma; as demais ficam registradas.</p>
     <div class="sol-row"><input type="text" id="variante-nome" placeholder="Ex.: Sem baldrame" aria-label="Nome da variante">
     <button type="button" class="btn xs" data-act="nova-variante">Criar variante</button></div></details>`;
   return html+'</div>';
+}
+
+// Planilha do diretor/engenheiro (mockup aprovado 17/12/2026): mesma
+// planilha organizada, somente leitura depois de publicar. Simulação de
+// desconto/acréscimo é local (não grava, não altera o publicado) e os
+// indicadores R$/m² são internos — não vão para cliente/PDF/Excel.
+async function planilhaDiretorHTML(revisaoId){
+  let p=null;
+  try{p=await api('GET','/api/v1/orcamento/revisoes/'+revisaoId+'/planilha-diretor')}
+  catch(e){return `<div class="note">Planilha publicada indisponível: ${esc(e.message)}</div>`}
+  const cab=p.cabecalho||{};
+  const UN={m2:'m²',m3:'m³',m:'m',un:'un',vb:'vb'};
+  const n2=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const medida=v=>v==null?'':String(v).replace('.',',');
+  const cobertura=cab.aguas?((cab.aguas===1?'uma água':cab.aguas===2?'duas águas':cab.aguas+' águas')
+    +(cab.inclinacao_pct?' · '+medida(cab.inclinacao_pct)+'%':'')):'';
+  const dados=[
+    ['Cliente',cab.cliente],
+    [cab.documento_rotulo?cab.documento_rotulo.split(':')[0]:'Documento',
+      cab.documento_rotulo?cab.documento_rotulo.split(':').slice(1).join(':').trim():''],
+    ['Local da obra',[cab.local_obra,cab.cidade,cab.uf].filter(Boolean).join(' · ')],
+    ['Obra / variante',[cab.codigo_obra,cab.variante].filter(Boolean).join(' · ')],
+    ['Galpão',(cab.largura_m&&cab.comprimento_m?medida(cab.largura_m)+' × '+medida(cab.comprimento_m)+' m':'')
+      +(cab.pe_direito_m?' · pé-direito '+medida(cab.pe_direito_m)+' m':'')
+      +(cab.area_m2?' · '+medida(cab.area_m2)+' m²':'')
+      +(cab.naves&&cab.naves>1?' · '+cab.naves+' naves':'')],
+    ['Cobertura',cobertura],
+    ['Revisão',cab.revisao_rotulo+' · '+(ROT_REV[cab.status]||cab.status)
+      +(cab.publicada_em?' · publicada em '+dataBR(cab.publicada_em):'')],
+    ['Prazo',cab.prazo_dias?cab.prazo_dias+' dias':''],
+  ].filter(([,valor])=>valor);
+  const indicadores=(p.secoes||[]).map(s=>`<div class="pd-ind-card">
+      <span>${esc(s.numero)}. ${esc(s.nome)}</span>
+      <b data-pd-ind="${esc(s.total_centavos)}" data-pd-area="${esc(cab.area_m2||'')}">${s.rs_m2_galpao_centavos!=null?brl(s.rs_m2_galpao_centavos)+'/m²':'—'}</b>
+      <small>${brl(s.total_centavos)}${s.rs_m2_parede_centavos!=null?' · '+brl(s.rs_m2_parede_centavos)+'/m² de parede':''}${s.rs_m2_laje_centavos!=null?' · '+brl(s.rs_m2_laje_centavos)+'/m² de laje':''}</small>
+    </div>`).join('')
+    +`<div class="pd-ind-card"><span>Total do orçamento</span>
+      <b data-pd-ind="${esc(p.total_centavos)}" data-pd-area="${esc(cab.area_m2||'')}">${p.rs_m2_total_centavos!=null?brl(p.rs_m2_total_centavos)+'/m²':'—'}</b>
+      <small>${brl(p.total_centavos)}</small></div>`;
+  const secoes=(p.secoes||[]).map(s=>`<details class="pd-secao" open>
+    <summary><span class="num">${esc(s.numero)}</span><span class="nome">${esc(s.nome)}</span>
+      ${s.rs_m2_galpao_centavos!=null?`<span class="m2" data-pd-ind="${esc(s.total_centavos)}" data-pd-area="${esc(cab.area_m2||'')}">${brl(s.rs_m2_galpao_centavos)}/m²</span>`:''}
+      <span class="tot" data-pd-valor="${esc(s.total_centavos)}">${brl(s.total_centavos)}</span></summary>
+    <div class="pd-tab-cab"><span>Item</span><span>Qtd</span><span>Un</span><span>Preço un.</span><span>Total</span></div>
+    ${(s.itens||[]).map(i=>`<div class="pd-item">
+      <span class="desc">${esc(i.descricao)}<span class="meta-mob">${n2(i.quantidade)} ${esc(UN[i.unidade]||i.unidade)} × ${brl(i.preco_unit_centavos)}</span></span>
+      <span class="num qtd">${n2(i.quantidade)}</span>
+      <span class="num un">${esc(UN[i.unidade]||i.unidade)}</span>
+      <span class="num unit" data-pd-valor="${esc(i.preco_unit_centavos)}">${brl(i.preco_unit_centavos)}</span>
+      <span class="num tot" data-pd-valor="${esc(i.total_centavos)}">${brl(i.total_centavos)}</span>
+    </div>`).join('')}
+  </details>`).join('');
+  return `<section class="pd" data-pd-total="${esc(p.total_centavos)}" aria-label="Planilha do diretor">
+    <div class="pd-cab"><div class="pd-marca">RENOVAR</div>
+      <h2>Planilha orçamentária — ${esc(cab.revisao_rotulo||'')}</h2>
+      <div class="sub">Somente leitura · valores publicados congelados</div>
+      <div class="pd-dados">${dados.map(([rotulo,valor])=>`<div class="pd-dado"><span>${esc(rotulo)}</span><b>${esc(valor)}</b></div>`).join('')}</div>
+    </div>
+    <div class="pd-ind"><h3>Indicadores internos por m²</h3>
+      <div class="pd-ind-grid">${indicadores}</div>
+      <p class="pd-interno">Uso interno do diretor e do engenheiro. Não vai para o cliente, PDF nem Excel.</p>
+    </div>
+    <div class="pd-sim"><h3>Simular desconto ou acréscimo</h3>
+      <div class="pd-sim-linha">
+        <span class="pd-modos" role="group" aria-label="Tipo de simulação">
+          <button type="button" class="on" data-act="pd-modo" data-modo="desconto">Desconto</button>
+          <button type="button" data-act="pd-modo" data-modo="acrescimo">Acréscimo</button>
+        </span>
+        <label class="pd-campo">Percentual (%)<input type="text" inputmode="decimal" class="pd-pct" placeholder="0" aria-label="Percentual da simulação"></label>
+        <label class="pd-campo">Valor (R$)<input type="text" inputmode="decimal" class="pd-valor" placeholder="0,00" aria-label="Valor da simulação em reais"></label>
+        <input type="range" class="pd-range" min="0" max="20" step="0.5" value="0" aria-label="Percentual da simulação">
+        <button type="button" class="btn sm" data-act="pd-limpar">Limpar</button>
+      </div>
+      <div class="pd-atalhos">${[3,5,10].map(v=>`<button type="button" data-act="pd-atalho" data-pct="${v}">${v}%</button>`).join('')}</div>
+      <p class="pd-interno">Simulação só nesta tela: não altera o valor publicado nem registra desconto.</p>
+    </div>
+    <div class="pd-resumo">
+      <span><span class="rot">Publicado</span><br><b class="pub">${brl(p.total_centavos)}</b>
+        ${p.rs_m2_total_centavos!=null?' · '+brl(p.rs_m2_total_centavos)+'/m²':''}</span>
+      <span style="text-align:right"><span class="rot">Simulado</span><br>
+        <span class="sim" data-pd-simulado>${brl(p.total_centavos)}</span>
+        <span class="delta" data-pd-delta></span></span>
+    </div>
+    <div class="pd-secoes">${secoes}</div>
+    ${cab.condicoes?`<p class="pd-cond">${esc(cab.condicoes)}</p>`:''}
+  </section>`;
+}
+function atualizarSimulacaoDiretor(raiz,origem){
+  if(!raiz)return;
+  const total=Number(raiz.dataset.pdTotal||0);
+  const modo=(raiz.querySelector('.pd-modos button.on')||{}).dataset?.modo||'desconto';
+  const pctEl=raiz.querySelector('.pd-pct'),valorEl=raiz.querySelector('.pd-valor'),rangeEl=raiz.querySelector('.pd-range');
+  let pct=parseNum(pctEl.value)||0;
+  if(origem==='valor'){
+    const valor=reaisParaCentavos(valorEl.value);
+    pct=total?valor/total*100:0;
+    pctEl.value=pct?String(Math.round(pct*100)/100).replace('.',','):'';
+  }else{
+    const valor=Math.round(total*pct/100);
+    valorEl.value=pct?(valor/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}):'';
+  }
+  if(origem!=='range')rangeEl.value=Math.min(20,Math.max(0,pct));
+  const fator=modo==='desconto'?1-pct/100:1+pct/100;
+  const simulado=Math.round(total*fator);
+  raiz.querySelector('[data-pd-simulado]').textContent=brl(simulado);
+  const delta=simulado-total;
+  raiz.querySelector('[data-pd-delta]').textContent=delta
+    ?'('+(delta<0?'−':'+')+brl(Math.abs(delta)).replace('R$ ','R$ ')+')':'';
+  for(const el of raiz.querySelectorAll('[data-pd-valor]')){
+    el.textContent=brl(Math.round(Number(el.dataset.pdValor||0)*fator));
+  }
+  for(const el of raiz.querySelectorAll('[data-pd-ind]')){
+    const area=Number(el.dataset.pdArea||0);
+    if(area)el.textContent=brl(Math.round(Number(el.dataset.pdInd||0)*fator/area))+'/m²';
+  }
 }
 
 // Cartões de revisão com as ações de cada estado (publicar, pedir
@@ -1703,7 +1893,7 @@ function revisaoAcoesHTML(v,engenheiro,diretor){
       <div class="hint">${rev.tem_planilha?'Planilha completa enviada (só o engenheiro vê).':'Sem planilha ainda.'}
       ${rev.anteprojeto_arquivo_id?' Anteprojeto enviado.':' Sem anteprojeto ainda.'}</div>
       ${rev.aprovada_interna_em?`<div class="hint">Aprovação interna em ${esc(dataBR(rev.aprovada_interna_em))}.</div>`:''}
-      ${rev.valor_centavos?`<div class="sol-row" style="margin:6px 0"><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="xlsx">Planilha com valor (XLSX)</button><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="pdf">Planilha com valor (PDF)</button></div>`:''}
+      ${rev.valor_centavos?`<div class="sol-row" style="margin:6px 0"><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="xlsx">Planilha com valor (XLSX)</button><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="pdf">Planilha com valor (PDF)</button><button type="button" class="btn sm" data-act="planilha-impressa" data-id="${esc(rev.id)}">Prévia impressa</button></div>`:''}
       ${rev.aceite_cliente_em?`<div class="hint">Aceite do cliente registrado em ${esc(dataBR(rev.aceite_cliente_em))}${rev.aceite_cliente_obs?': '+esc(rev.aceite_cliente_obs):''}.</div>`:''}
       ${(rev.descontos||[]).map(d=>`<div class="hint">Desconto registrado: ${brl(d.valor_desconto_centavos)}${d.percentual?' ('+esc(String(d.percentual).replace('.',','))+'%)':''} → final <b>${brl(d.valor_final_centavos)}</b>${d.motivo?' · '+esc(d.motivo):''}</div>`).join('')}`;
     if(rev.status==='rascunho'&&engenheiro){
@@ -1886,6 +2076,11 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
     return ult?ult.valor_centavos:null};
   const statusRev=ultimaRev?ROT_REV[ultimaRev.status]||ultimaRev.status:'Rascunho';
   const seloClasse=ultimaRev&&ultimaRev.status!=='rascunho'?'publicada':'rascunho';
+  // Depois de publicar, o engenheiro vê a mesma planilha do diretor
+  // (somente leitura + simulação), além da edição do motor acima.
+  const revPublicada=varianteSel?[...(varianteSel.revisoes||[])].reverse()
+    .find(rev=>rev.status!=='rascunho'):null;
+  const planilhaPublicadaHTML=revPublicada?await planilhaDiretorHTML(revPublicada.id):'';
 
   return `<div class="orc-mock">
   <section class="orc-sec resultado-orcamento" aria-label="Edição do orçamento" data-orcamento="${esc(o?o.id:'')}">
@@ -1915,6 +2110,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         <button type="button" class="btn sm" data-act="orc-alternar" data-alvo="orc-painel-montagem" aria-expanded="false">Custos de montagem${distRes&&(distRes.equipeCentavos||distRes.segurancaCentavos)?' · '+brl((distRes.equipeCentavos||0)+(distRes.segurancaCentavos||0)):''}</button>
         <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o?o.id:'')}" data-tipo="xlsx">Excel</button>
         <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o?o.id:'')}" data-tipo="pdf">PDF</button>
+        <button type="button" class="btn sm" data-act="motor-impressa" data-id="${esc(o?o.id:'')}">Prévia impressa</button>
       </span>
     </div>
     <div class="orc-planilha">
@@ -1949,7 +2145,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         <label class="mini">Noites dormindo fora (0 = volta todo dia)<input type="text" inputmode="numeric" id="dist-noites" value="${numBR(entrada.noitesFora||0)}"></label>
         <label class="mini">Viagens de carro da equipe<input type="text" inputmode="numeric" id="dist-carro" value="${numBR(entrada.viagensCarro||'')}" placeholder="Ex.: 10"></label>
         <label class="mini">Dias de técnico de segurança<input type="text" inputmode="numeric" id="dist-tecnico" value="${numBR(entrada.diasTecnicoSeguranca||'')}" placeholder="Só empresa exigente"></label>
-        <label class="mini">Entrega local já embutida no preço (R$)<input type="text" inputmode="decimal" id="dist-ja-incluso" value="${reais(entrada.jaInclusoCentavos)}" placeholder="Ex.: 2.000"></label>
+        <label class="mini">Entrega local já no preço padrão (R$)<input type="text" inputmode="decimal" id="dist-ja-incluso" value="${reais(entrada.jaInclusoCentavos)}" placeholder="Ex.: 2.000"></label>
       </div>
       <label class="check-row"><input type="checkbox" id="dist-exigente"${entrada.empresaExigente?' checked':''}><span>Empresa exigente em segurança (técnico, certificados, EPI reforçado e exames)</span></label>
       <h3 style="margin-top:14px">Valores padrão (insumos)</h3>
@@ -1998,6 +2194,8 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
       </details>
     </div>
   </div>
+
+  ${planilhaPublicadaHTML}
 
   <div class="orc-linha">
     <span class="nome">Memorial de cálculo</span>
@@ -2264,6 +2462,8 @@ app.addEventListener('click',async e=>{
         const r=await api('POST','/api/v1/sugestoes/'+a.dataset.id+'/aceitar-tudo',{});
         toast((r.aceitos?r.aceitos.length:0)+' campo(s) aceito(s) e aplicado(s) à ficha.');recarregarObra()})}
     else if(act==='planilha-valor'){await baixarMotor('/api/v1/orcamento/revisoes/'+a.dataset.id+'/planilha-valor.'+a.dataset.tipo,'planilha-valor.'+a.dataset.tipo)}
+    else if(act==='planilha-impressa'){window.open('/api/v1/orcamento/revisoes/'+a.dataset.id+'/planilha-impressa','_blank')}
+    else if(act==='motor-impressa'){if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}window.open('/api/v1/motor/orcamentos/'+a.dataset.id+'/planilha-impressa','_blank')}
     else if(act==='motor-baixar'){if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}await baixarMotor('/api/v1/motor/orcamentos/'+a.dataset.id+'/planilha.'+a.dataset.tipo,'planilha-valor.'+a.dataset.tipo)}
     else if(act==='motor-criar-tabela'){
       const nome=val('motor-tab-nome');if(!nome){toast('Dê um nome à tabela.');return}
@@ -2285,6 +2485,18 @@ app.addEventListener('click',async e=>{
       if(alvo){alvo.hidden=!alvo.hidden;a.setAttribute('aria-expanded',String(!alvo.hidden));
         if(a.dataset.alvo!=='orc-painel-montagem')a.textContent=alvo.hidden?'Abrir':'Fechar';
         else if(!alvo.hidden)alvo.scrollIntoView({behavior:'smooth',block:'nearest'})}}
+    else if(act==='pd-modo'){
+      const raiz=a.closest('.pd');
+      if(raiz){for(const b of raiz.querySelectorAll('.pd-modos button'))b.classList.toggle('on',b===a);
+        atualizarSimulacaoDiretor(raiz,'pct')}}
+    else if(act==='pd-atalho'){
+      const raiz=a.closest('.pd');
+      if(raiz){raiz.querySelector('.pd-pct').value=a.dataset.pct;
+        atualizarSimulacaoDiretor(raiz,'pct')}}
+    else if(act==='pd-limpar'){
+      const raiz=a.closest('.pd');
+      if(raiz){raiz.querySelector('.pd-pct').value='';raiz.querySelector('.pd-valor').value='';
+        raiz.querySelector('.pd-range').value='0';atualizarSimulacaoDiretor(raiz,'pct')}}
     else if(act==='motor-previa'){
       if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}
       const ov=document.getElementById('orc-previa');if(ov)ov.classList.add('aberto')}
@@ -2547,6 +2759,12 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{
   if(e.target.id==='orc-previa')e.target.classList.remove('aberto')});
 document.addEventListener('input',e=>{
+  const campoPd=e.target.closest&&e.target.closest('.pd-pct,.pd-valor,.pd-range');
+  if(campoPd){
+    const raiz=campoPd.closest('.pd');
+    if(campoPd.classList.contains('pd-range'))raiz.querySelector('.pd-pct').value=campoPd.value;
+    atualizarSimulacaoDiretor(raiz,campoPd.classList.contains('pd-valor')?'valor':'pct');
+    return}
   if(e.target.classList&&e.target.classList.contains('orc-busca-padrao')){
     const termo=e.target.value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     const lista=e.target.closest('.orc-lista-padrao');
@@ -2677,7 +2895,7 @@ async function mostrarOrcamentos(){
     <div class="grid2">
       <label class="mini">Distância até a obra (km, ida)<input type="text" inputmode="decimal" id="sim-km" placeholder="Ex.: 62"></label>
       <label class="mini">Peso explícito das peças (t)<input type="text" inputmode="decimal" id="sim-peso" placeholder="Do Revit"></label>
-      <label class="mini">Entrega local já embutida no preço (R$)<input type="text" inputmode="decimal" id="sim-ja-incluso" placeholder="Ex.: 2.000"></label>
+      <label class="mini">Entrega local já no preço padrão (R$)<input type="text" inputmode="decimal" id="sim-ja-incluso" placeholder="Ex.: 2.000"></label>
       <label class="mini">Pessoas na equipe<input type="text" inputmode="numeric" id="sim-pessoas" placeholder="Ex.: 6"></label>
       <label class="mini">Dias de montagem<input type="text" inputmode="numeric" id="sim-dias" placeholder="Ex.: 10"></label>
       <label class="mini">Noites dormindo fora<input type="text" inputmode="numeric" id="sim-noites" value="0"></label>

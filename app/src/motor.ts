@@ -9,9 +9,9 @@ import {
 } from './motor-calculo';
 import { TEXTOS_V1, validarInterruptores, validarTextos, type TextosBiblioteca } from './motor-textos';
 import { rotuloDocumento } from './cliente-dados';
-import { gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx, nomeArquivoPlanilha, type CabecalhoPlanilha } from './motor-planilha';
+import { gerarPlanilhaImpressaHtml, gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx, nomeArquivoPlanilha, type CabecalhoPlanilha } from './motor-planilha';
 import { carregarFicha, dadosDaFicha } from './obra-base';
-import { registrarVisualizacaoDiretor, rotuloRevisao } from './orcamento';
+import { registrarVisualizacaoDiretor, rotuloRevisao, semMensagemFreteEmbutido } from './orcamento';
 import type { Env, Usuario } from './types';
 
 // Motor interno de orçamento: ferramenta do engenheiro (Theophanes).
@@ -687,10 +687,13 @@ async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<Cabe
     largura: motorFicha.largura,
     comprimento: motorFicha.comprimento,
     peDireito: motorFicha.peDireito,
+    aguas: motorFicha.aguas,
+    inclinacaoPct: motorFicha.inclinacaoPct,
+    navesQuantidade: motorFicha.naves.quantidade,
     areaM2: orc.area_m2,
     prazoDias: orc.prazo_dias,
     pagamento: orc.pagamento,
-    condicoes: orc.condicoes,
+    condicoes: semMensagemFreteEmbutido(orc.condicoes),
   };
 }
 
@@ -829,8 +832,8 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
   );
   const condicoes = [
     orc.pagamento ? `Pagamento: ${orc.pagamento}.` : '',
-    `Validade: ${orc.validade_dias} dias, até ${new Date(Date.now() + orc.validade_dias * 86_400_000).toLocaleDateString('pt-BR')}. Prazo em dias corridos da mais tarde entre assinatura e pagamento. Frete embutido no preço.`,
-    orc.condicoes,
+    `Validade: ${orc.validade_dias} dias, até ${new Date(Date.now() + orc.validade_dias * 86_400_000).toLocaleDateString('pt-BR')}. Prazo em dias corridos da mais tarde entre assinatura e pagamento.`,
+    semMensagemFreteEmbutido(orc.condicoes),
   ].filter(Boolean).join(' ');
   const agora = new Date().toISOString();
   await c.env.DB.prepare(
@@ -949,6 +952,19 @@ motor.get('/motor/orcamentos/:id/planilha.pdf', async (c) => {
   });
 });
 
+// Prévia imprimível do cliente (mockup aprovado 17/12/2026): mesma
+// planilha do PDF/Excel em HTML responsivo, para conferir e imprimir.
+motor.get('/motor/orcamentos/:id/planilha-impressa', async (c) => {
+  const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
+  const cab = await cabecalhoDaObra(c.env, orc);
+  if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
+  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  return new Response(gerarPlanilhaImpressaHtml(cab, itens), {
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+  });
+});
+
 // ---------- Planilha com valor para o diretor (revisão aplicada) ----------
 // Fora do prefixo /motor: quem tem ficha.ver (diretor/engenheiro) baixa a
 // planilha com valor da revisão. Só itens públicos; encarregado não tem
@@ -1007,5 +1023,136 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-valor.pdf', async (c) => {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="${nomeArquivoPlanilha(cab, 'pdf')}"`,
     },
+  });
+});
+
+// Prévia imprimível da revisão publicada (diretor/engenheiro): a
+// planilha do cliente, sem indicadores internos nem simulação.
+planilhaValor.get('/orcamento/revisoes/:id/planilha-impressa', async (c) => {
+  const u = c.get('usuario');
+  if (!u.permissoes.includes('ficha.ver')
+    || !['diretor', 'engenheiro', 'desenvolvedor'].includes(u.perfil)) {
+    return c.json({ erro: 'sem permissão' }, 403);
+  }
+  if (!(await revisaoVisivelParaPlanilha(c.env, c.req.param('id'), u.perfil))) {
+    return c.json({ erro: 'revisão ainda não publicada para o diretor' }, 403);
+  }
+  await registrarVisualizacaoDiretor(c.env, u, c.req.param('id'));
+  const orc = await orcamentoDaRevisao(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'esta revisão não tem planilha gerada pelo motor' }, 404);
+  const cab = await cabecalhoDaObra(c.env, orc);
+  if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
+  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]) as ItemCalculado[];
+  return new Response(gerarPlanilhaImpressaHtml(cab, itens), {
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+  });
+});
+
+/**
+ * Planilha do diretor (mockup aprovado 17/12/2026): a mesma planilha
+ * organizada que o engenheiro vê, somente leitura, para diretor e
+ * engenheiro depois de publicar. Só itens públicos da revisão congelada
+ * (sem preço-base, transporte/montagem separados, faixa, memória, tabela
+ * ou insumos — motor/memorial continuam só do engenheiro). Indicadores
+ * internos de R$/m² por seção são só desta tela: não vão para o cliente
+ * nem para o PDF/Excel da planilha com valor. A simulação de
+ * desconto/acréscimo é local na tela e não altera o publicado.
+ */
+planilhaValor.get('/orcamento/revisoes/:id/planilha-diretor', async (c) => {
+  const u = c.get('usuario');
+  if (!u.permissoes.includes('ficha.ver')
+    || !['diretor', 'engenheiro', 'desenvolvedor'].includes(u.perfil)) {
+    return c.json({ erro: 'sem permissão' }, 403);
+  }
+  const revisao = await c.env.DB.prepare(
+    `SELECT r.id, r.numero, r.status, r.valor_centavos, r.area_m2, r.prazo_dias,
+            r.condicoes, r.publicada_em, v.nome AS variante_nome
+       FROM orcamento_revisoes r
+       JOIN orcamento_variantes v ON v.id = r.variante_id
+      WHERE r.id = ?`,
+  ).bind(c.req.param('id')).first<{
+    id: string; numero: number; status: string; valor_centavos: number | null;
+    area_m2: number | null; prazo_dias: number | null; condicoes: string;
+    publicada_em: string | null; variante_nome: string;
+  }>();
+  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  if (revisao.status === 'rascunho') {
+    return c.json({ erro: 'revisão ainda não publicada' }, 403);
+  }
+  await registrarVisualizacaoDiretor(c.env, u, revisao.id);
+  const orc = await orcamentoDaRevisao(c.env, revisao.id);
+  if (!orc) return c.json({ erro: 'esta revisão não tem planilha gerada pelo motor' }, 404);
+  const cab = await cabecalhoDaObra(c.env, orc);
+  if (!cab) return c.json({ erro: 'obra não encontrada' }, 404);
+  const itens = itensPublicos(JSON.parse(orc.itens || '[]') as ItemCalculado[]);
+  const areaM2 = revisao.area_m2 ?? cab.areaM2;
+  const totalCentavos = revisao.valor_centavos ?? orc.total_centavos;
+
+  // Seções numeradas na ordem da planilha (primeira aparição do item).
+  const ordem: string[] = [];
+  const porSecao = new Map<string, typeof itens>();
+  for (const item of itens) {
+    if (!porSecao.has(item.secao)) { porSecao.set(item.secao, []); ordem.push(item.secao); }
+    porSecao.get(item.secao)!.push(item);
+  }
+  const secoes = ordem.map((nome, indice) => {
+    const daSecao = porSecao.get(nome)!;
+    const total = daSecao.reduce((soma, i) => soma + i.total_centavos, 0);
+    // Base do indicador: m² do galpão; fechamento também por m² de
+    // parede e mezanino também por m² de laje, quando existem.
+    const paredeM2 = daSecao
+      .filter((i) => i.unidade === 'm2' && /fechamento|alvenaria|placa/i.test(i.descricao))
+      .reduce((soma, i) => soma + i.quantidade, 0);
+    const lajeM2 = daSecao
+      .filter((i) => i.unidade === 'm2' && /laje|mezanino/i.test(i.descricao))
+      .reduce((soma, i) => soma + i.quantidade, 0);
+    return {
+      numero: indice + 1,
+      nome,
+      total_centavos: total,
+      rs_m2_galpao_centavos: areaM2 ? Math.round(total / areaM2) : null,
+      rs_m2_parede_centavos: paredeM2 ? Math.round(total / paredeM2) : null,
+      parede_m2: paredeM2 || null,
+      rs_m2_laje_centavos: lajeM2 ? Math.round(total / lajeM2) : null,
+      laje_m2: lajeM2 || null,
+      itens: daSecao.map((i) => ({
+        descricao: i.descricao,
+        quantidade: i.quantidade,
+        unidade: i.unidade,
+        preco_unit_centavos: i.preco_unit_centavos,
+        total_centavos: i.total_centavos,
+      })),
+    };
+  });
+
+  return c.json({
+    uso_interno: true,
+    cabecalho: {
+      cliente: cab.cliente,
+      documento_rotulo: cab.documentoRotulo ?? null,
+      telefone: cab.telefone ?? null,
+      email: cab.email ?? null,
+      cidade: cab.cidade,
+      uf: cab.uf ?? null,
+      local_obra: [cab.ruaBairro, cab.quadraLote, cab.referencia]
+        .map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ') || null,
+      codigo_obra: cab.codigoObra,
+      variante: revisao.variante_nome,
+      revisao_rotulo: rotuloRevisao(revisao.numero),
+      status: revisao.status,
+      publicada_em: revisao.publicada_em,
+      largura_m: cab.largura,
+      comprimento_m: cab.comprimento,
+      pe_direito_m: cab.peDireito,
+      aguas: cab.aguas ?? null,
+      inclinacao_pct: cab.inclinacaoPct ?? null,
+      naves: cab.navesQuantidade ?? null,
+      area_m2: areaM2,
+      prazo_dias: revisao.prazo_dias ?? cab.prazoDias,
+      condicoes: semMensagemFreteEmbutido(revisao.condicoes),
+    },
+    total_centavos: totalCentavos,
+    rs_m2_total_centavos: areaM2 ? Math.round(totalCentavos / areaM2) : null,
+    secoes,
   });
 });

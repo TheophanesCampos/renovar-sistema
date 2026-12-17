@@ -37,18 +37,29 @@ versão nova da tabela; o histórico de versões fica visível e consultável
 na página Orçamentos (consultar, comparar com a atual e voltar a
 usar uma antiga, sempre criando versão nova), e cada cálculo mostra a
 tabela/região/ano/versão que usou. O multiplicador comercial específico das planilhas
-antigas fica fora, por decisão dele. Frete continua embutido no preço.
+antigas fica fora, por decisão dele. O transporte continua calculado
+internamente e distribuído nos itens, mas a mensagem "frete embutido
+no preço" não aparece em texto visível (planilha do diretor,
+condições e resumo), por decisão dele em 17/12/2026; revisões antigas
+gravadas com a frase são limpas na leitura.
 
-## Planilha com valor no estilo dele
+## Planilha impressa do cliente (mockup aprovado, 17/12/2026)
 
-XLSX e PDF fiéis às planilhas `ORC-*.xlsx` dele: cabeçalho de impressão
-(endereço/fone/CNPJ/e-mail), título, CLIENTE/CONTRATADO/LOCAL DA
-OBRA/OBRA com data, quadro MEDIDAS DO GALPÃO, seções com VALOR TOTAL,
-RESUMO DOS VALORES numerado com PREÇO TOTAL e o bloco final inteiro
-(condições, obrigações do contratante/contratado, considerações,
-encerramento, assinatura e data por extenso). Aptos, cinza claro e
-bordas finas; sem faixa escura. A data é a da emissão/revisão (fixa, não
-`TODAY()`), para a revisão congelada não mudar de data ao reabrir.
+PDF, Excel e prévia imprimível (`planilha-impressa`, HTML responsivo
+sem rolagem lateral no celular e `@media print` A4) no desenho do
+mockup `mockup-planilha-impressa-renovar`: logo oficial exata de
+`app/public/logo/renovar-logo-light.svg` (vetor no PDF/prévia, PNG
+rasterizado do mesmo SVG no Excel), cabeçalho cliente/CNPJ/contato e
+obra/local/variante, dados do galpão (dimensões, área, pé-direito,
+cobertura, prazo), seções numeradas com itens 1.1, 1.2..., resumo dos
+valores com total por extenso, bloco final inteiro da biblioteca de
+textos (condições, não inclui, obrigações, considerações e garantia),
+data por extenso e assinaturas da Renovar/responsável técnico e do
+aceite do cliente. Sem indicadores internos R$/m², sem transporte/
+montagem separados, sem memorial e sem a mensagem do frete. A data é
+a da emissão/revisão (fixa, não `TODAY()`), para a revisão congelada
+não mudar ao reabrir. Fórmulas vivas no Excel (item, seção, resumo e
+total).
 
 ## Rotas (API v1, só engenheiro)
 
@@ -62,9 +73,11 @@ bordas finas; sem faixa escura. A data é a da emissão/revisão (fixa, não
 - `POST/GET /obras/:fichaId/motor/quantitativos` (origem `revit`/`manual`)
 - `POST /obras/:fichaId/motor/calcular`, `GET /obras/:fichaId/motor/orcamentos`
 - `POST /motor/orcamentos/:id/aplicar-revisao`
-- `GET /motor/orcamentos/:id/planilha.xlsx|pdf` (engenheiro)
-- `GET /orcamento/revisoes/:id/planilha-valor.xlsx|pdf` (diretor/engenheiro,
-  só itens públicos; encarregado recebe 403)
+- `GET /motor/orcamentos/:id/planilha.xlsx|pdf` e
+  `GET /motor/orcamentos/:id/planilha-impressa` (engenheiro)
+- `GET /orcamento/revisoes/:id/planilha-valor.xlsx|pdf` e
+  `GET /orcamento/revisoes/:id/planilha-impressa` (diretor/engenheiro,
+  revisão publicada, só itens públicos; encarregado recebe 403)
 
 ## Quantitativos (JSON)
 
@@ -177,8 +190,8 @@ Decisões do Theophanes aplicadas sobre a primeira fatia:
   manual explícito dele). Sem peso, **cálculo com distância bloqueia
   (422)** e **fechar/aplicar na revisão bloqueia (422)**. Não se estima
   peso por volume.
-- **"Já incluso" renomeado** para **entrega local já embutida no preço**,
-  com explicação na tela: o preço padrão já embute fabricação, entrega e
+- **"Já incluso"** aparece na tela como **entrega local já no preço
+  padrão**: o preço padrão já considera fabricação, entrega e
   montagem local em Eunápolis; o campo desconta essa parcela do custo de
   ir mais longe para não cobrar duas vezes.
 - **Itens especiais em tabelinha** (linhas/colunas com títulos): escolher
@@ -239,3 +252,16 @@ Decisões do Theophanes aplicadas sobre a primeira fatia:
   (`GET /motor/orcamentos/:id/memorial` e `.txt` exportável). Botão
   **“Publicar como Rev. NN para o diretor”** com prévia do que ele vê;
   pode publicar e anexar o anteprojeto depois.
+- **Planilha do diretor/engenheiro (mockup aprovado, 17/12/2026):**
+  depois de publicar, diretor e engenheiro veem a mesma planilha
+  organizada em seções numeradas, somente leitura, com cabeçalho
+  cliente/documento/local/dados do galpão/cobertura e indicadores
+  internos de R$/m² por seção (fechamento também por m² de parede e
+  mezanino também por m² de laje). Simulação de desconto/acréscimo em
+  % ou R$ é local na tela e não altera o publicado nem registra
+  desconto. Indicadores não vão para cliente, PDF nem Excel.
+  `GET /orcamento/revisoes/:id/planilha-diretor` só entrega itens
+  públicos da revisão publicada; motor/memorial continuam só do
+  engenheiro. No celular, sem rolagem lateral: seções recolhíveis,
+  itens em linhas compactas, indicadores em duas colunas e resumo
+  publicado/simulado fixo acessível.

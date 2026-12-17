@@ -157,11 +157,24 @@ async function contextoRevisao(env: Env, revisao: RevisaoLinha) {
   return { variante, ficha };
 }
 
+/** Decisão de Theophanes (17/12/2026): a mensagem "Frete embutido no
+ * preço" não aparece em texto visível (planilha do diretor, condições,
+ * resumo). Revisões antigas já gravadas com a frase são limpas na
+ * leitura; o cálculo interno de transporte não muda. */
+export function semMensagemFreteEmbutido(texto: string): string {
+  return String(texto ?? '')
+    .replace(/\s*\bFrete embutido no preço(?:\s+por\s+m²)?\s*\.?/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 /** Esconde a referência da planilha de quem não pode vê-la (diretor inclusive). */
 function revisaoVisivel(u: Usuario, r: RevisaoLinha): Record<string, unknown> {
   const { planilha_arquivo_id, ...resto } = r;
   return {
     ...resto,
+    condicoes: semMensagemFreteEmbutido(r.condicoes),
+    resumo: semMensagemFreteEmbutido(r.resumo),
     rotulo: rotuloRevisao(r.numero),
     planilha_arquivo_id: u.permissoes.includes('orcamento.planilha_ver') ? planilha_arquivo_id : null,
     tem_planilha: !!planilha_arquivo_id,

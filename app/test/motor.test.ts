@@ -9,7 +9,8 @@ import {
 } from '../src/motor-calculo';
 import { documentoValido, rotuloDocumento } from '../src/cliente-dados';
 import { montarBlocoFinal, TEXTOS_V1 } from '../src/motor-textos';
-import { gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx } from '../src/motor-planilha';
+import { gerarPlanilhaImpressaHtml, gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx, valorPorExtenso } from '../src/motor-planilha';
+import { LOGO_RENOVAR_CLARA_SVG } from '../src/logo-renovar';
 import { podeUsarMotor } from '../src/motor';
 import { resolverPermissoes } from '../src/permissoes';
 import type { Env, Usuario } from '../src/types';
@@ -174,34 +175,51 @@ describe('cálculo do motor (regra pura)', () => {
       validadeDias: 15, largura: 20, comprimento: 40, peDireito: 6, areaM2: 800,
       prazoDias: 90, pagamento: '30/60/90', condicoes: '', naoInclui: ['piso', 'fechamento lateral', 'portões'],
     };
-    const xlsx = Buffer.from(gerarPlanilhaValorXlsx(cab, r.itens)).toString('utf8');
-    // Fiel às planilhas dele: cabeçalho, medidas, resumo e bloco final.
+    const xlsxBytes = gerarPlanilhaValorXlsx(cab, r.itens);
+    const xlsx = Buffer.from(xlsxBytes).toString('utf8');
+    // Mockup impresso aprovado: cabeçalho, specs, seções numeradas,
+    // resumo/extenso, condições/não inclui/garantia e assinaturas.
     for (const trecho of [
-      'PLANILHA ORÇAMENTÁRIA', 'CLIENTE: CLIENTE EXEMPLO',
-      'CONTRATADO: RENOVAR PREMOLDADOS E CONSTRUÇÕES LTDA', 'LOCAL DA OBRA: EUNÁPOLIS/BA',
-      'MEDIDAS DO GALPÃO', 'Galpão pré-moldado térreo - h=6.00m',
-      'ÁREA DAS CONSTRUÇÕES', 'ÁREA DA COBERTURA', 'ESTRUTURA GERAL',
-      'Fundação em terreno com resistência igual ou superior a 2.0 kgf/cm²',
-      'VALOR TOTAL', 'RESUMO DOS VALORES', 'PREÇO TOTAL',
+      'Orçamento 2026-010', 'Revisão 00', 'CLIENTE', 'Cliente Exemplo',
+      'Galpão pré-moldado', 'Local: Eunápolis/BA', 'Dimensões: 20 × 40 m',
+      'Área: 800 m²', 'Pé-direito: 6 m', 'Prazo: 90 dias',
+      'Planilha do orçamento', '1  ESTRUTURA GERAL', '1.1',
+      'Fundação do galpão (sapatas e cálices)', 'Sapatas e cálices dos pilares já incluídos',
+      'Resumo dos valores', 'TOTAL DO ORÇAMENTO', valorPorExtenso(r.total_centavos),
       'Condições', 'Prazo de entrega: 90 DIAS', 'Pagamentos: 30/60/90',
-      'Validade do orçamento: 15 dias, até 31/12/2026', 'Não inclui:', 'Garantia de fabricação', 'Obrigações do contratante',
-      'Obrigações do contratado:', 'Considerações importantes:',
-      'No aguardo de um parecer favorável', 'Cordialmente,',
-      'Eunápolis/BA,  16 de dezembro de 2026',
-      'Rua Padre João Galberto, 365', 'renovarconstrutora@gmail.com', 'Aptos',
+      'Validade do orçamento: 15 dias, até 31/12/2026', 'Não inclui:', 'Garantia de fabricação',
+      'Obrigações do contratante', 'Obrigações do contratado:', 'Considerações importantes:',
+      'Eunápolis/BA, 16 de dezembro de 2026.', 'Renovar Pré-moldados',
+      'Aceite do cliente · assinatura e data',
+      'Rua Padre João Galberto, 365', 'renovarconstrutora@gmail.com',
+      'xl/media/logo-renovar.png', 'Logo Renovar',
     ]) expect(xlsx).toContain(trecho);
-    expect(xlsx).not.toMatch(/faixa|margem|tabela de pre/i);
-    expect(xlsx).not.toContain('CPF/CNPJ:'); // sem documento, sem rótulo vazio
-    expect(xlsx).not.toContain('CONTATO:');
+    expect(xlsx).not.toMatch(/faixa|margem|tabela de pre|frete embutido|R\$\/m²|indicador/i);
+    expect(xlsx).not.toContain('CPF'); // sem documento, sem rótulo vazio
     const pdf = Buffer.from(gerarPlanilhaValorPdf(cab, r.itens)).toString('latin1');
     expect(pdf.startsWith('%PDF-')).toBe(true);
     for (const trecho of [
-      'PLANILHA ORÇAMENTÁRIA', 'CLIENTE: CLIENTE EXEMPLO', '16/12/2026',
-      'MEDIDAS DO GALPÃO', 'RESUMO DOS VALORES', 'PREÇO TOTAL',
-      'Obrigações do contratante', 'Considerações importantes:',
-      'Eunápolis/BA,  16 de dezembro de 2026',
+      'Orçamento 2026-010', 'Cliente Exemplo', 'Planilha do orçamento',
+      'Resumo dos valores', 'TOTAL DO ORÇAMENTO', 'Condições',
+      'Obrigações do contratante', 'Considerações importantes',
+      'Eunápolis/BA, 16 de dezembro de 2026.', 'Página 1 de',
     ]) expect(pdf).toContain(trecho);
-    expect(pdf).not.toMatch(/faixa|margem/i);
+    expect(pdf).not.toMatch(/faixa|margem|frete embutido/i);
+    // Prévia imprimível: logo oficial exata, mobile sem rolagem lateral.
+    const html = gerarPlanilhaImpressaHtml(
+      { ...cab, documentoRotulo: 'CNPJ: 11.222.333/0001-81', aguas: 2, inclinacaoPct: 20 }, r.itens);
+    for (const trecho of [
+      '/logo/renovar-logo-light.svg', 'CNPJ: 11.222.333/0001-81', 'Duas águas · 20%',
+      'Planilha do orçamento', 'Resumo dos valores', valorPorExtenso(r.total_centavos),
+      '@container (max-width:620px)', 'td.meta{display:block', '@media print',
+      'window.print()', 'Aceite do cliente',
+    ]) expect(html).toContain(trecho);
+    expect(html).not.toMatch(/frete embutido|indicadores internos|Uso interno/i);
+    // Logo embutida é cópia exata do arquivo oficial.
+    const logoArquivo = readFileSync('public/logo/renovar-logo-light.svg', 'utf8');
+    expect(LOGO_RENOVAR_CLARA_SVG).toBe(logoArquivo);
+    expect(valorPorExtenso(96423733)).toBe(
+      'Novecentos e sessenta e quatro mil, duzentos e trinta e sete reais e trinta e três centavos.');
   });
 });
 
@@ -478,7 +496,7 @@ describe('motor de ponta a ponta + fronteira no servidor', () => {
     expect(xlsx.texto).toContain('Muro de arrimo');
     expect(xlsx.texto).toContain('Não inclui:');
     expect(xlsx.texto).not.toMatch(/acréscimo|viagens|motorista|marmita/i);
-    expect(xlsx.texto).toContain('Responsável técnico: Engenheiro Exemplo (teste)');
+    expect(xlsx.texto).toContain('Responsável técnico · Engenheiro Exemplo (teste)');
   });
 
   it('histórico das tabelas padrão: consulta, restaura criando versão nova e orçamento mostra a versão usada', async () => {
@@ -574,15 +592,52 @@ describe('motor de ponta a ponta + fronteira no servidor', () => {
     const rev = orcamento.corpo.variantes[0].revisoes[0];
     expect(rev.valor_centavos).toBe(aplicada.corpo.total_centavos);
     expect(JSON.stringify(rev)).not.toMatch(/faixa|preco_padrao|motor_/i);
+    expect(rev.condicoes).not.toContain('Frete embutido');
+    expect(rev.resumo).not.toContain('Frete embutido');
 
     const xlsx = await chamar('GET', `/api/v1/orcamento/revisoes/${revisaoId}/planilha-valor.xlsx`, undefined, 'diretor');
     expect(xlsx.status).toBe(200);
     expect(xlsx.tipo).toContain('spreadsheetml');
-    expect(xlsx.texto).toContain('PLANILHA ORÇAMENTÁRIA');
+    expect(xlsx.texto).toContain('Planilha do orçamento');
     expect(xlsx.texto).not.toMatch(/faixa|composi|margem/i);
     const pdf = await chamar('GET', `/api/v1/orcamento/revisoes/${revisaoId}/planilha-valor.pdf`, undefined, 'diretor');
     expect(pdf.status).toBe(200);
     expect(pdf.texto.startsWith('%PDF-')).toBe(true);
+    // Planilha do diretor: diretor e engenheiro veem a publicada,
+    // somente leitura, com seções numeradas e indicadores internos.
+    for (const perfil of ['diretor', 'engenheiro']) {
+      const pd = await chamar('GET', `/api/v1/orcamento/revisoes/${revisaoId}/planilha-diretor`, undefined, perfil);
+      expect(pd.status).toBe(200);
+      expect(pd.corpo.uso_interno).toBe(true);
+      expect(pd.corpo.total_centavos).toBe(aplicada.corpo.total_centavos);
+      expect(pd.corpo.cabecalho.cliente).toBeTruthy();
+      expect(pd.corpo.cabecalho.revisao_rotulo).toBe('Rev. 00');
+      expect(pd.corpo.secoes.length).toBeGreaterThan(0);
+      expect(pd.corpo.secoes[0].numero).toBe(1);
+      expect(pd.corpo.secoes[0].rs_m2_galpao_centavos).toBeGreaterThan(0);
+      expect(pd.corpo.rs_m2_total_centavos).toBeGreaterThan(0);
+      expect(pd.corpo.cabecalho.condicoes).not.toContain('Frete embutido');
+      // Fronteira: nada de motor/memorial atravessa.
+      expect(JSON.stringify(pd.corpo)).not.toMatch(
+        /preco_base|acrescimo_transporte|acrescimo_montagem|faixa_|memoria|insumos|tabela_id|distancia/i);
+    }
+    expect((await chamar('GET', `/api/v1/orcamento/revisoes/${revisaoId}/planilha-diretor`,
+      undefined, 'encarregado')).status).toBe(403);
+    // Prévia impressa do cliente: diretor e engenheiro, sem interno.
+    for (const perfil of ['diretor', 'engenheiro']) {
+      const imp = await chamar('GET', `/api/v1/orcamento/revisoes/${revisaoId}/planilha-impressa`,
+        undefined, perfil);
+      expect(imp.status).toBe(200);
+      expect(imp.tipo).toContain('text/html');
+      expect(imp.texto).toContain('Planilha do orçamento');
+      expect(imp.texto).toContain('/logo/renovar-logo-light.svg');
+      expect(imp.texto).not.toMatch(/frete embutido|indicadores internos|memorial/i);
+    }
+    expect((await chamar('GET', `/api/v1/orcamento/revisoes/${revisaoId}/planilha-impressa`,
+      undefined, 'encarregado')).status).toBe(403);
+    // Motor/memorial continuam só do engenheiro.
+    expect((await chamar('GET', `/api/v1/motor/orcamentos/${calculoId}/memorial`,
+      undefined, 'diretor')).status).toBe(403);
     // Encarregado nem a planilha com valor baixa.
     expect((await chamar('GET', `/api/v1/orcamento/revisoes/${revisaoId}/planilha-valor.xlsx`, undefined, 'encarregado')).status).toBe(403);
   });

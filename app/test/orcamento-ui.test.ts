@@ -21,12 +21,16 @@ describe('aba Orçamento igual ao mockup aprovado', () => {
       'Orçamento — ${esc(varianteSel?varianteSel.nome',
       'Quantitativos do Revit',
       'Tabela de preços',
-      'Total do orçamento',
+      '<span>Total do orçamento${',
       'id="orc-detalhe-rev"',
       'Memorial de cálculo',
       'id="orc-detalhe-memorial"',
     ];
-    const pos = ordem.map((p) => html.indexOf(p));
+    // A partir da aba Orçamento: a planilha do diretor (função própria)
+    // fica entre a aba e o cartão do motor no arquivo, sem mudar a ordem
+    // visual Variantes -> edição -> revisão -> memorial.
+    const tela = html.slice(html.indexOf('async function abaOrcamento()'));
+    const pos = ordem.map((p) => tela.indexOf(p));
     expect(pos.every((p) => p >= 0)).toBe(true);
     expect([...pos].sort((a, b) => a - b)).toEqual(pos);
   });
@@ -130,7 +134,7 @@ describe('aba Orçamento igual ao mockup aprovado', () => {
 
   it('ajustes recolhidos, sem poluir a tela', () => {
     for (const trecho of ['orc-ajustes"><summary>Ajustes do cálculo',
-      'id="dist-ja-incluso"', 'Entrega local já embutida no preço (R$)',
+      'id="dist-ja-incluso"', 'Entrega local já no preço padrão (R$)',
       'id="dist-exigente"', 'id="int-hospedagem"', 'id="int-materiais"',
       'id="int-canteiro"', 'id="int-placa"', 'id="motor-nao-inclui"',
       'Portões da ficha (vão)', 'Execução não entra automática',
@@ -183,7 +187,7 @@ describe('mockup aprovado 16/12/2026: limpeza e regras de interface', () => {
     expect(html).not.toContain('descontada a entrega local já embutida');
     expect(html).not.toContain('já embute a entrega local');
     expect(html).not.toContain('Bruto − entrega local já embutida');
-    expect(html).toContain('Entrega local já embutida no preço (R$)');
+    expect(html).toContain('Entrega local já no preço padrão (R$)');
   });
 
   it('Adicionar não depende mais do cadastro de itens especiais', () => {
@@ -279,5 +283,58 @@ describe('posição: tabela no começo, custos logo abaixo dela', () => {
     expect(pos('id="orc-painel-montagem"')).toBeLessThan(pos('Memorial de cálculo'));
     // botão de acesso continua na faixa, acima da tabela
     expect(pos('Custos de montagem')).toBeLessThan(pos('class="orc-planilha"'));
+  });
+});
+
+describe('planilha do diretor/engenheiro (mockup aprovado 17/12/2026)', () => {
+  it('diretor e engenheiro veem a publicada, somente leitura', () => {
+    for (const trecho of ['async function planilhaDiretorHTML(revisaoId)',
+      "'/api/v1/orcamento/revisoes/'+revisaoId+'/planilha-diretor'",
+      'Planilha orçamentária —', 'Somente leitura · valores publicados congelados',
+      'await planilhaDiretorHTML(ultima.id)',
+      'const planilhaPublicadaHTML=revPublicada?await planilhaDiretorHTML(revPublicada.id)',
+      '${planilhaPublicadaHTML}']) expect(html).toContain(trecho);
+    const componente = html.slice(html.indexOf('async function planilhaDiretorHTML'),
+      html.indexOf('// Cartões de revisão'));
+    expect(componente).not.toContain('<input type="text" class="res-');
+    expect(componente).not.toContain('preco_base');
+    expect(componente).not.toContain('Transporte un.');
+  });
+
+  it('cabeçalho cliente/documento/galpão e seções numeradas', () => {
+    for (const trecho of ['cab.documento_rotulo', 'Local da obra', 'Obra / variante',
+      'pé-direito', 'Cobertura', 'duas águas', 'details class="pd-secao" open',
+      'class="num">${esc(s.numero)}', 'Indicadores internos por m²',
+      '/m² de parede', '/m² de laje',
+      'Não vai para o cliente, PDF nem Excel']) expect(html).toContain(trecho);
+  });
+
+  it('simulação desconto/acréscimo %/R$ é local e não grava', () => {
+    for (const trecho of ['Simular desconto ou acréscimo', 'data-modo="desconto"',
+      'data-modo="acrescimo"', 'class="pd-pct"', 'class="pd-valor"',
+      'class="pd-range"', 'data-act="pd-atalho"', 'data-act="pd-limpar"',
+      'function atualizarSimulacaoDiretor(raiz,origem)',
+      'Simulação só nesta tela: não altera o valor publicado']) expect(html).toContain(trecho);
+    const simulacao = html.slice(html.indexOf('function atualizarSimulacaoDiretor'),
+      html.indexOf('// Cartões de revisão'));
+    expect(simulacao).not.toContain('api(');
+  });
+
+  it('prévia impressa do cliente acessível ao diretor e ao engenheiro', () => {
+    expect(html).toContain('data-act="planilha-impressa"');
+    expect(html).toContain('data-act="motor-impressa"');
+    expect(html).toContain('Prévia impressa');
+    expect(html).toContain("/planilha-impressa','_blank'");
+  });
+
+  it('mobile sem rolagem lateral, seções recolhíveis e resumo acessível', () => {
+    for (const trecho of ['.pd{box-sizing:border-box;max-width:100%;overflow:hidden',
+      '@media (max-width:700px)', '.pd-tab-cab{display:none}',
+      '.pd-item{grid-template-columns:minmax(0,1fr) auto',
+      '.pd-item .meta-mob{display:block}', '.pd-ind-grid{grid-template-columns:1fr 1fr}',
+      '.pd-resumo{position:sticky;bottom:8px']) expect(html).toContain(trecho);
+    const cssPd = html.slice(html.indexOf('.pd{box-sizing'), html.indexOf('/* Ficha: mapa'));
+    expect(cssPd).not.toContain('min-width:980px');
+    expect(cssPd).not.toContain('overflow-x:auto');
   });
 });

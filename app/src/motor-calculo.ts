@@ -1228,7 +1228,7 @@ export function gerarMemorialCalculo(dados: {
   if (d && (d.transporteCentavos || d.equipeCentavos || d.segurancaCentavos)) {
     linhas.push(`- Distância de ida: ${n(d.distanciaKm)} km; peso das peças: ${n(d.pesoPecasT)} t; viagens de caminhão: ${d.viagensCaminhao} × ${brl(d.custoPorViagemCentavos)} = ${brl(d.transporteCentavos)}.`);
     linhas.push(`- Equipe/montagem: ${brl(d.equipeCentavos)}${d.segurancaCentavos ? `; segurança (empresa exigente): ${brl(d.segurancaCentavos)}` : ''}.`);
-    linhas.push(`- Bruto ${brl(d.brutoCentavos)} − entrega local já embutida no preço padrão ${brl(d.jaInclusoCentavos)} = acréscimo ${brl(d.acrescimoCentavos)} (transporte líquido ${brl(d.transporteLiquidoCentavos ?? 0)} + montagem ${brl(d.montagemCentavos ?? 0)}), rateado só nos itens de estrutura/montagem.`);
+    linhas.push(`- Bruto ${brl(d.brutoCentavos)} − entrega local já no preço padrão ${brl(d.jaInclusoCentavos)} = acréscimo ${brl(d.acrescimoCentavos)} (transporte líquido ${brl(d.transporteLiquidoCentavos ?? 0)} + montagem ${brl(d.montagemCentavos ?? 0)}), rateado só nos itens de estrutura/montagem.`);
   } else {
     linhas.push('- Sem acréscimo de distância neste cálculo (obra local ou distância não informada).');
   }
