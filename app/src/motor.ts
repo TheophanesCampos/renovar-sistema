@@ -739,7 +739,6 @@ async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<Cabe
     naoInclui: parseJsonSeguro<string[]>(orc.nao_inclui, []),
     interruptores: validarInterruptores(parseJsonSeguro(orc.interruptores, {})),
     textos: textosLinha ? validarTextos(parseJsonSeguro(textosLinha.textos, {})) : TEXTOS_V1,
-    textosVersao: orc.textos_versao ?? 1,
     responsavelTecnico: insumosSnapshot.responsavelTecnico,
     creaResponsavel: insumosSnapshot.creaResponsavel,
     codigoObra: ficha.codigo,
