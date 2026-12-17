@@ -61,11 +61,13 @@ export const pastasVisiveis = (u: Pick<Usuario, 'permissoes'>): PastaObra[] =>
 
 const simulado = (env: Env): boolean => env.ARQUIVOS_SIMULADOS === '1' && env.AMBIENTE_TESTE === '1';
 
+export const ehArmazenamentoSimulado = simulado;
+
 const nomeSeguro = (nome: string): string =>
   nome.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) || 'arquivo';
 
-const paraBase64 = (buf: ArrayBuffer): string => {
-  const bytes = new Uint8Array(buf);
+const paraBase64 = (buf: ArrayBuffer | Uint8Array): string => {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) {
     bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -74,6 +76,67 @@ const paraBase64 = (buf: ArrayBuffer): string => {
 };
 const deBase64 = (s: string): Uint8Array =>
   Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
+
+export async function salvarArquivoObra(
+  env: Env,
+  u: Usuario,
+  params: {
+    fichaId: string;
+    pasta: PastaObra;
+    tipo: TipoDocumento;
+    nome: string;
+    mime: string;
+    conteudo: ArrayBuffer | Uint8Array;
+    revisaoId?: string | null;
+  },
+): Promise<
+  | { ok: true; id: string; nome: string; tamanho: number; armazenamento: 'drive' | 'simulado'; drive_id: string | null; criado_em: string }
+  | { ok: false; erro: string; status: 503 | 502 }
+> {
+  const ehSimulado = simulado(env);
+  const id = crypto.randomUUID();
+  const nome = nomeSeguro(params.nome);
+  const mime = params.mime || 'application/octet-stream';
+  const bytes = params.conteudo instanceof Uint8Array ? params.conteudo : new Uint8Array(params.conteudo);
+  const tamanho = bytes.byteLength;
+  const agora = new Date().toISOString();
+  let driveId: string | null = null;
+  let drivePastaId: string | null = null;
+  let conteudoSimulado: string | null = null;
+
+  if (ehSimulado) {
+    conteudoSimulado = paraBase64(bytes);
+  } else {
+    if (!(await conectado(env))) {
+      return {
+        ok: false,
+        erro: 'O Drive ainda não está ligado. O engenheiro liga em Início → Ligar o Drive.',
+        status: 503,
+      };
+    }
+    try {
+      drivePastaId = await destinoDrive(env, params.fichaId, params.pasta);
+      const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      driveId = await enviarArquivoDrive(env, drivePastaId, nome, mime, buf);
+    } catch (e) {
+      return { ok: false, erro: e instanceof Error ? e.message : 'falha ao enviar ao Drive', status: 502 };
+    }
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO arquivos_obra (id, ficha_id, pasta, tipo_documento, nome, mime, tamanho,
+       armazenamento, drive_id, drive_pasta_id, conteudo_simulado, status, enviado_por, criado_em, revisao_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pronto', ?, ?, ?)`,
+  )
+    .bind(
+      id, params.fichaId, params.pasta, params.tipo, nome, mime, tamanho,
+      ehSimulado ? 'simulado' : 'drive', driveId, drivePastaId, conteudoSimulado,
+      u.email, agora, params.revisaoId ?? null,
+    )
+    .run();
+
+  return { ok: true, id, nome, tamanho, armazenamento: ehSimulado ? 'simulado' : 'drive', drive_id: driveId, criado_em: agora };
+}
 
 interface ArquivoLinha {
   id: string;

@@ -570,3 +570,16 @@ body.view-mobile .etapas-faixa button .st{margin-left:6px;font-size:11.5px;font-
 .h-fech{stroke:#B8121B;stroke-width:1.4}.h-borda{stroke:#55626E;stroke-width:1.4}.h-bald{stroke:#14202B;stroke-width:1.2}
 .d-fachada{fill:#F1F3F1}.d-beira{stroke:#14202B;stroke-width:3}
 .d-plat{fill:#F7E4D9;stroke:#B8121B;stroke-width:1.2}
+.docs-rev{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fafbfc}
+.docs-rev-tit{font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 8px}
+.doc-linha{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #eef1f4;flex-wrap:wrap}
+.doc-linha:first-of-type{border-top:0;padding-top:2px}
+.doc-info{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 200px}
+.doc-badge{flex:0 0 auto;font-size:11px;font-weight:800;padding:3px 7px;border-radius:6px;letter-spacing:.03em}
+.doc-badge.pdf{background:#fdecea;color:#b8121b}
+.doc-badge.xlsx{background:#e8f5ee;color:#1c7c43}
+.doc-badge.ante{background:#e9f1fb;color:#1e5aa8}
+.doc-txt{min-width:0}
+.doc-nome{display:block;font-size:13.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-meta{display:block;font-size:12px;color:var(--muted)}
+.doc-acoes{display:flex;align-items:center;gap:6px;flex-wrap:wrap}

@@ -18,20 +18,20 @@ Regras preservadas ([AGENTS.md](../AGENTS.md)):
 **Objetivo:** ao publicar o orçamento, PDF e Excel são gerados e salvos automaticamente na pasta da obra (`Comercial`), e o engenheiro anexa, substitui ou exclui o anteprojeto (PDF) direto no cartão da revisão, aparecendo na hora para o diretor.
 
 ### Etapas
-- [ ] **1.1 Migration `app/migrations/0014_documentos_revisao.sql`** (somente `ALTER TABLE` + índices, sem recriar tabelas):
+- [x] **1.1 Migration `app/migrations/0014_documentos_revisao.sql`** (somente `ALTER TABLE` + índices, sem recriar tabelas):
   - `arquivos_obra`: adicionar `revisao_id TEXT REFERENCES orcamento_revisoes(id)` e `motivo_exclusao TEXT`.
   - `orcamento_revisoes`: adicionar `pdf_arquivo_id TEXT REFERENCES arquivos_obra(id)` e `xlsx_arquivo_id TEXT REFERENCES arquivos_obra(id)` *(a coluna `anteprojeto_arquivo_id` já existe)*.
   - Criar índices `idx_arquivos_obra_revisao` e `idx_arquivos_obra_ficha_excluido`.
-- [ ] **1.2 Publicação com geração automática de PDF + Excel (`app/src/orcamento.ts` + `app/src/motor.ts`)**:
+- [x] **1.2 Publicação com geração automática de PDF + Excel (`app/src/orcamento.ts` + `app/src/motor.ts`)**:
   - Em `POST /api/v1/orcamento/revisoes/:id/publicar`: gerar `gerarPlanilhaValorPdf` e `gerarPlanilhaValorXlsx` com `nomeArquivoPlanilha`, salvar ambos em `arquivos_obra` (pasta `Comercial`, `revisao_id = rev.id`), enviar ao Drive (ou D1 simulado em teste) e gravar `pdf_arquivo_id` e `xlsx_arquivo_id`.
   - Se o Drive estiver desconectado/falhar, publicar normalmente e retornar `aviso_drive`.
-- [ ] **1.3 Rotas de anteprojeto da revisão (`app/src/orcamento.ts`)**:
+- [x] **1.3 Rotas de anteprojeto da revisão (`app/src/orcamento.ts`)**:
   - `POST /api/v1/orcamento/revisoes/:id/anteprojeto` (multipart): sobe PDF em `Arquitetonico` (`tipo_documento = 'anteprojeto'`, `revisao_id = rev.id`); se já existia anteprojeto na revisão, marca o anterior com `excluido_em` e `motivo_exclusao = 'substituído'`.
   - `DELETE /api/v1/orcamento/revisoes/:id/anteprojeto`: marca `excluido_em` (`motivo_exclusao = 'excluído'`), limpa `anteprojeto_arquivo_id` e registra no histórico/eventos.
-- [ ] **1.4 Interface (`app/public/index.html` + `app/public/css/app.css`)**:
+- [x] **1.4 Interface (`app/public/index.html` + `app/public/css/app.css`)**:
   - Cartão enxuto **Documentos da revisão** na aba Orçamento com 3 linhas: Planilha PDF (`Baixar`), Planilha Excel (`Baixar`) e Anteprojeto PDF (`Anexar PDF` / `Substituir` / `Excluir` com modal Não à esquerda / Sim à direita).
   - Na visão do diretor: exibir botão `Abrir` do anteprojeto junto da revisão publicada (ou aviso "Anteprojeto ainda não anexado").
-- [ ] **1.5 Testes (`app/test/documentos-revisao.test.ts`)**:
+- [x] **1.5 Testes (`app/test/documentos-revisao.test.ts`)**:
   - Publicar gera PDF + XLSX em `Comercial` vinculados à revisão.
   - Anexar, substituir (anterior marcado como `'substituído'`) e excluir anteprojeto.
   - Fronteira de permissões: `encarregado` recebe 403.
