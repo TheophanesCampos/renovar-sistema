@@ -949,7 +949,7 @@ async function mostrarLista(){
   ${rows.map(r=>`<div class="cardwrap" style="margin:0 0 14px"><button type="button" class="card" data-act="obra" data-id="${esc(r.id)}" style="width:100%;text-align:left;cursor:pointer;display:block;margin:0">
     <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(r.cliente||'Sem nome')}</b><span class="tag">${esc(r.origem==='cadastro_manual'?'Obra em andamento':(rotSol[r.solicitacao_status]||STAT[r.status]||r.status))}</span></div>
     <div style="color:var(--muted);padding-bottom:10px">${esc(r.codigo||'sem número')} · ${esc(r.cidade||'sem cidade')} · ${esc(dataBR(r.atualizado_em))}${r.origem==='cadastro_manual'&&r.etapa_atual?' · etapa: '+esc(r.etapa_atual):''}${r.prazo_desejado?' · prazo desejado '+esc(dataBR(r.prazo_desejado+'T12:00:00')):''}</div></button><div style="text-align:right"><button type="button" class="link" data-act="excluir" data-id="${esc(r.id)}" data-nome="${esc(r.cliente||r.codigo||'esta ficha')}">Excluir</button></div></div>`).join('')}
-  </div>${await avisosHTML()}${solicBox(solic)}</main>`;
+  </div>${await avisosHTML()}${solicBox(solic)}${temPerm('exportacao.ver')?'<div style="margin-top:20px;text-align:right"><button type="button" class="btn sm ghost" data-act="exportar-backup">Baixar cópia de segurança (JSON)</button></div>':''}</main>`;
   window.scrollTo(0,0)}
 async function rota(){
   if(FICHA&&!CONFLITO)await gravar();
@@ -2189,11 +2189,41 @@ app.addEventListener('click',async e=>{
       toast('Textos salvos na versão '+r.versao+'; propostas antigas mantêm a versão delas.');recarregarObra()}
 
     else if(act==='orcamentos-pagina'){location.hash='#orcamentos'}
+    else if(act==='exportar-backup'){
+      const r=await api('GET','/api/v1/exportacao');
+      const dia=new Date().toISOString().slice(0,10);
+      baixarBlob(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}),'renovar-backup-'+dia+'.json');
+      toast('Cópia de segurança baixada.')}
+    else if(act==='textos-versao-restaurar'){
+      ask('Voltar a usar os textos da versão '+a.dataset.versao+'? Isso cria uma versão nova com aqueles textos; nada é apagado.','Voltar a usar',async()=>{
+        const r=await api('POST','/api/v1/motor/textos/'+a.dataset.id+'/restaurar',{});
+        toast('Textos agora na versão '+r.versao+', com os textos da versão '+r.versao_origem+'.');mostrarOrcamentos()})}
+    else if(act==='catalogo-editar'){
+      const idEl=document.getElementById('cat-edit-id');
+      const descEl=document.getElementById('cat-descricao');
+      const unEl=document.getElementById('cat-unidade');
+      const precoEl=document.getElementById('cat-preco');
+      const btnEl=document.querySelector('[data-act="catalogo-criar"]');
+      const cancEl=document.getElementById('cat-cancelar-edicao');
+      if(idEl)idEl.value=a.dataset.id||'';
+      if(descEl){descEl.value=a.dataset.nome||'';descEl.focus()}
+      if(unEl)unEl.value=a.dataset.unidade||'vb';
+      if(precoEl)precoEl.value=a.dataset.preco||'';
+      if(btnEl)btnEl.textContent='Salvar alteração';
+      if(cancEl)cancEl.hidden=false}
+    else if(act==='catalogo-cancelar'){
+      const idEl=document.getElementById('cat-edit-id');if(idEl)idEl.value='';
+      const descEl=document.getElementById('cat-descricao');if(descEl)descEl.value='';
+      const precoEl=document.getElementById('cat-preco');if(precoEl)precoEl.value='';
+      const btnEl=document.querySelector('[data-act="catalogo-criar"]');if(btnEl)btnEl.textContent='Adicionar ao cadastro';
+      const cancEl=document.getElementById('cat-cancelar-edicao');if(cancEl)cancEl.hidden=true}
     else if(act==='catalogo-criar'){
       const descricao=val('cat-descricao');if(!descricao){toast('Dê a descrição do item especial.');return}
-      await api('POST','/api/v1/motor/itens-especiais',{descricao,unidade:val('cat-unidade'),
-        preco_centavos:reaisParaCentavos(val('cat-preco'))});
-      toast('Item especial adicionado ao cadastro.');mostrarOrcamentos()}
+      const editId=val('cat-edit-id');
+      const corpo={descricao,unidade:val('cat-unidade'),preco_centavos:reaisParaCentavos(val('cat-preco'))};
+      if(editId){await api('PUT','/api/v1/motor/itens-especiais/'+editId,corpo);toast('Item especial atualizado.')}
+      else{await api('POST','/api/v1/motor/itens-especiais',corpo);toast('Item especial adicionado ao cadastro.')}
+      mostrarOrcamentos()}
     else if(act==='catalogo-arquivar'){
       ask('Arquivar "'+a.dataset.nome+'" do cadastro de itens especiais? Orçamentos antigos não mudam.','Arquivar',async()=>{
         await api('DELETE','/api/v1/motor/itens-especiais/'+a.dataset.id);
@@ -2363,18 +2393,20 @@ async function mostrarOrcamentos(){
     $('#app').innerHTML=`${cabecalho}<main class="wrap">${devBar()}<h1>Orçamentos</h1>
     <div class="card"><p class="lead">Esta página é ferramenta interna do engenheiro. Valores, tabelas e custos não ficam visíveis para a sua função.</p>
     <button type="button" class="btn" data-act="lista">Voltar às obras</button></div></main>`;return}
-  let tabelas=[],insumos=null,histInsumos=[],catalogo=[],composicoes=[];
+  let tabelas=[],insumos=null,histInsumos=[],histTextos=[],catalogo=[],composicoes=[];
   try{
-    const [rTab,rIns,rHist,rCat,rComp]=await Promise.all([
+    const [rTab,rIns,rHist,rHistTxt,rCat,rComp]=await Promise.all([
       api('GET','/api/v1/motor/tabelas'),
       api('GET','/api/v1/motor/insumos'),
       api('GET','/api/v1/motor/insumos/historico').catch(()=>({versoes:[]})),
+      api('GET','/api/v1/motor/textos/historico').catch(()=>({versoes:[]})),
       api('GET','/api/v1/motor/itens-especiais'),
       api('GET','/api/v1/motor/composicoes')
     ]);
     tabelas=rTab.tabelas||[];
     insumos=rIns;
     histInsumos=rHist.versoes||[];
+    histTextos=rHistTxt.versoes||[];
     catalogo=rCat.itens||[];
     composicoes=rComp.composicoes||[];
   }catch(e){$('#app').innerHTML=`${cabecalho}<main class="wrap">${devBar()}<h1>Orçamentos</h1><div class="errbox">${esc(e.message)}</div></main>`;return}
@@ -2449,6 +2481,10 @@ async function mostrarOrcamentos(){
   ${histInsumos.length?`<p class="hint" style="margin-top:12px"><b>Histórico dos insumos:</b></p>
   ${histInsumos.map(v=>`<div class="kv"><span>Versão ${esc(v.versao)} · ${esc(dataBR(v.criado_em))}${v.status==='ativa'?' · atual':''}</span>
     <span>${v.status!=='ativa'?`<button type="button" class="btn xs" data-act="motor-insumos-restaurar" data-id="${esc(v.id)}" data-versao="${esc(v.versao)}">Voltar a usar</button>`:''}</span></div>`).join('')}`:''}
+  ${histTextos.length?`<details class="motor-extra"><summary>Histórico da biblioteca de textos (${histTextos.length} ${histTextos.length===1?'versão':'versões'})</summary>
+    ${histTextos.map(v=>`<div class="kv"><span>Versão ${esc(v.versao)} · ${esc(dataBR(v.criado_em))}${v.status==='ativa'?' · atual':''}</span>
+      <span>${v.status!=='ativa'?`<button type="button" class="btn xs" data-act="textos-versao-restaurar" data-id="${esc(v.id)}" data-versao="${esc(v.versao)}">Voltar a usar</button>`:''}</span></div>`).join('')}
+  </details>`:''}
   <details class="motor-extra"><summary>Simular transporte (sem gravar orçamento)</summary>
     <div class="grid2">
       <label class="mini">Distância até a obra (km, ida)<input type="text" inputmode="decimal" id="sim-km" placeholder="Ex.: 62"></label>
@@ -2468,14 +2504,15 @@ async function mostrarOrcamentos(){
   ${catalogo.length?`<div style="overflow-x:auto"><table class="preco-tab">
     <tr><th>Item</th><th>Un</th><th>Preço R$</th><th></th></tr>
     ${catalogo.map(i=>`<tr><td>${esc(i.descricao)}</td><td>${esc(i.unidade)}</td><td class="tot">${brl(i.preco_centavos)}</td>
-    <td><button type="button" class="link" data-act="catalogo-arquivar" data-id="${esc(i.id)}" data-nome="${esc(i.descricao)}">arquivar</button></td></tr>`).join('')}
+    <td><button type="button" class="link" data-act="catalogo-editar" data-id="${esc(i.id)}" data-nome="${esc(i.descricao)}" data-unidade="${esc(i.unidade)}" data-preco="${reais(i.preco_centavos)}">editar</button> · <button type="button" class="link" data-act="catalogo-arquivar" data-id="${esc(i.id)}" data-nome="${esc(i.descricao)}">arquivar</button></td></tr>`).join('')}
   </table></div>`:'<p class="hint">Cadastro vazio ainda. Crie o primeiro item abaixo ou marque “adicionar ao cadastro” numa linha de item especial do orçamento.</p>'}
+  <input type="hidden" id="cat-edit-id" value="">
   <div class="grid2" style="margin-top:10px">
-    <label class="mini">Novo item: descrição<input type="text" id="cat-descricao" placeholder="Ex.: Muro de arrimo"></label>
+    <label class="mini">Item: descrição<input type="text" id="cat-descricao" placeholder="Ex.: Muro de arrimo"></label>
     <label class="mini">Unidade<select id="cat-unidade"><option value="vb">vb</option><option value="un">un</option><option value="m2">m²</option><option value="m3">m³</option><option value="m">m</option></select></label>
     <label class="mini">Preço (R$)<input type="text" inputmode="decimal" id="cat-preco" placeholder="Ex.: 45000"></label>
   </div>
-  <button type="button" class="btn sm pri" data-act="catalogo-criar">Adicionar ao cadastro</button></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm ghost" id="cat-cancelar-edicao" data-act="catalogo-cancelar" hidden>Cancelar</button><button type="button" class="btn sm pri" data-act="catalogo-criar">Adicionar ao cadastro</button></div></div>
 
   <div class="card"><h2>Composições (base futura do OrçaObra)</h2>
   <div class="note" style="margin:0 0 10px">Base preparada para as composições futuras do OrçaObra. <b>Hoje não há integração ligada</b>: é cadastro manual honesto, nasce vazio e nada é importado ou calculado daqui ainda.</div>
