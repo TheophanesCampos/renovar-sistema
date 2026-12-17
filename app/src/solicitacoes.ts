@@ -173,6 +173,7 @@ solicitacoes.get('/', exigirPermissao('ficha.ver'), async (c) => {
      FROM solicitacoes_orcamento s
      LEFT JOIN fichas f ON f.id = s.ficha_id
      WHERE s.origem = 'solicitacao'
+       AND (f.id IS NULL OR f.excluida_em IS NULL)
      ORDER BY s.status = 'aguardando_ciencia' DESC, s.criado_em DESC LIMIT 100`,
   ).all();
   return c.json({ solicitacoes: results });

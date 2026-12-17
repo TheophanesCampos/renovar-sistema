@@ -618,10 +618,26 @@ describe('E1 de ponta a ponta (Worker + migrações reais)', () => {
     const orcDepois = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
     expect(orcDepois.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes).toHaveLength(0);
 
-    // Publica de novo; diretor abre o orçamento e a visualização trava.
+    // Publica de novo; listar /orcamento como diretor NÃO trava mais em lote
+    // (Decisão A2, 17/12/2026): só trava quando o diretor abre a revisão
+    // (planilha-diretor / planilha-valor / planilha-impressa).
     const revB = await chamar('POST', `/api/v1/orcamento/variantes/${v.corpo.id}/revisoes`, {}, 'engenheiro');
     await chamar('PUT', `/api/v1/orcamento/revisoes/${revB.corpo.id}`, resumoPub, 'engenheiro');
     await chamar('POST', `/api/v1/orcamento/revisoes/${revB.corpo.id}/publicar`, {}, 'engenheiro');
+    const orcDirAntes = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'diretor');
+    const revDirAntes = orcDirAntes.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes[0];
+    expect(revDirAntes.visualizada_diretor_em).toBeFalsy();
+    // Sem cálculo aplicado, planilha-diretor retorna 404 e não marca visualização.
+    expect((await chamar('GET', `/api/v1/orcamento/revisoes/${revB.corpo.id}/planilha-diretor`, undefined, 'diretor')).status).toBe(404);
+    // Vincula cálculo aplicado do motor à revB e abre planilha-diretor como diretor.
+    const agoraIso = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO motor_orcamentos
+        (id, ficha_id, variante_id, revisao_id, itens, avisos, total_centavos, area_m2, prazo_dias, status, aplicado_em, criado_por, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, '[]', 30000000, 800, 90, 'aplicado', ?, 'engenheiro@exemplo.com', ?, ?)`,
+    ).run('motor-orc-revB', fichaId, v.corpo.id, revB.corpo.id, JSON.stringify([]), agoraIso, agoraIso, agoraIso);
+    const planDir = await chamar('GET', `/api/v1/orcamento/revisoes/${revB.corpo.id}/planilha-diretor`, undefined, 'diretor');
+    expect(planDir.status).toBe(200);
     const orcDir = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'diretor');
     const revDir = orcDir.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes[0];
     expect(revDir.visualizada_diretor_em).toBeTruthy();

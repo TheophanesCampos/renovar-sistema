@@ -462,8 +462,6 @@ export function conferirQuantitativos(ficha: DadosFichaMotor, q: Quantitativos):
     if (w > 23) avisos.push(`Nave ${i + 1} com ${String(w).replace('.', ',')} m, acima de 23 m: fora do padrão da tesoura Delta.`);
   });
   const esperado = geometriaEsperada(ficha);
-  const normalizarTipo = (t: string): string => t.toLowerCase()
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_');
   const esperadoPorTipo: Record<string, [number, string]> = {
     pilar_lateral: [esperado.pilaresLaterais, 'pilares laterais'],
     pilar_geminado: [esperado.pilaresGeminados, 'pilares geminados compartilhados'],
@@ -477,9 +475,10 @@ export function conferirQuantitativos(ficha: DadosFichaMotor, q: Quantitativos):
     viga_inclinada: [esperado.vigasOitao, 'vigas de oitão'],
   };
   for (const peca of q.pecas) {
-    const alvo = esperadoPorTipo[normalizarTipo(peca.tipo)];
+    const tipoPeca = normalizarTipoPeca(peca.tipo);
+    const alvo = esperadoPorTipo[tipoPeca];
     if (alvo && peca.quantidade !== alvo[0]) {
-      avisos.push(normalizarTipo(peca.tipo) === 'pilar_geminado' && peca.quantidade > alvo[0]
+      avisos.push(tipoPeca === 'pilar_geminado' && peca.quantidade > alvo[0]
         ? `Quantitativos trazem ${peca.quantidade} pilares geminados e o esperado é ${alvo[0]}: o pilar compartilhado entra uma vez só no orçamento e no transporte. Conferir duplicidade.`
         : `Quantitativos trazem ${peca.quantidade} ${alvo[1]} e o esperado pela ficha é ${alvo[0]}. Conferir.`);
     }
@@ -539,6 +538,9 @@ export const DESCRICAO_FECHAMENTO =
 
 const semAcento = (s: string): string =>
   s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const normalizarTipoPeca = (t: string): string =>
+  t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const codigoBaseItem = (codigo: string): string =>
   codigo.startsWith('padrao:') ? codigo.split(':')[1] ?? codigo : codigo;
 
@@ -564,7 +566,13 @@ export function normalizarComposicao<T extends ItemCalculado>(itens: T[]): T[] {
   const ehToco = (i: ItemCalculado): boolean =>
     /^(tocos? do baldrame|calices dos tocos)\b/.test(semAcento(i.descricao.trim()));
   const ajustados = itens.map((i) => {
-    if (ehFechamento(i)) return { ...i, secao: 'FECHAMENTOS', descricao: DESCRICAO_FECHAMENTO };
+    if (ehFechamento(i)) {
+      const desc = i.descricao.trim();
+      const descricao = desc === '' || /alvenaria ou telha/i.test(desc)
+        ? DESCRICAO_FECHAMENTO
+        : i.descricao;
+      return { ...i, secao: 'FECHAMENTOS', descricao };
+    }
     if (temFechamento && (ehBaldrame(i) || ehToco(i))) return { ...i, secao: 'FECHAMENTOS' };
     return i;
   });
@@ -727,7 +735,8 @@ export function calcularOrcamentoMotor(
   }
 
   // Piso: interno por volume/espessura, cliente por m².
-  const pisoEspessura = q.piso.espessura_m ?? 0.12;
+  const ESPESSURA_REF_PISO_M = 0.12;
+  const pisoEspessura = q.piso.espessura_m ?? ESPESSURA_REF_PISO_M;
   const pisoArea = q.piso.area_m2 ?? q.areas.piso_m2
     ?? (q.piso.volume_m3 ? Math.round((q.piso.volume_m3 / pisoEspessura) * 100) / 100 : null)
     ?? (ficha.adicionais.piso ? projecao : null);
@@ -736,10 +745,9 @@ export function calcularOrcamentoMotor(
       // Preço interno por m³ derivado do preço por m² na espessura de
       // referência da tabela (12 cm), salvo escolha explícita em piso_m2.
       const precoM2 = unitEscolhido('piso_m2');
-      const precoM3 = pisoEspessura > 0 ? Math.round(precoM2 / pisoEspessura) : 0;
-      // Total exato pela área equivalente (sem erro de arredondar o m³).
-      const total = pisoEspessura > 0
-        ? Math.round((q.piso.volume_m3 / pisoEspessura) * precoM2) : 0;
+      const precoM3 = Math.round(precoM2 / ESPESSURA_REF_PISO_M);
+      // Total proporcional ao volume real sobre a espessura de referência (12 cm).
+      const total = Math.round((q.piso.volume_m3 / ESPESSURA_REF_PISO_M) * precoM2);
       itemConvertido({
         secao: precoDe('piso_m2')?.secao ?? 'ADICIONAIS', codigo: 'piso_m2',
         descricao: precoDe('piso_m2')?.descricao ?? 'Piso estrutural',
@@ -747,7 +755,7 @@ export function calcularOrcamentoMotor(
         preco_unit_centavos: Math.round(total / pisoArea), total_centavos: total,
         faixa_min_centavos: precoDe('piso_m2')?.preco_min_centavos,
         faixa_max_centavos: precoDe('piso_m2')?.preco_max_centavos,
-        memoria: `Interno: ${fmtNum(q.piso.volume_m3)} m³ (espessura ${fmtNum(pisoEspessura * 100)} cm) x ${brl(precoM3)}/m³ derivado de ${brl(precoM2)}/m²; cliente vê ${fmtNum(pisoArea)} m².`,
+        memoria: `Interno: ${fmtNum(q.piso.volume_m3)} m³ (espessura ${fmtNum(pisoEspessura * 100)} cm) x ${brl(precoM3)}/m³ derivado de ${brl(precoM2)}/m² (ref. 12 cm); cliente vê ${fmtNum(pisoArea)} m².`,
       });
     } else {
       adicionar('piso_m2', pisoArea);
@@ -814,7 +822,6 @@ export function calcularOrcamentoMotor(
   //   fechamento em alvenaria de blocos/placas (sem fechamento, vão
   //   para adicionais); adicionais: pilares
   //   intermediários de oitão; apoio de laje/mezanino vai no mezanino.
-  const tipoNorm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const INCLUIDAS: Record<string, string> = {
     pilar_lateral: 'esqueleto', pilar_geminado: 'esqueleto', pilar_extremidade: 'esqueleto',
     tesoura: 'esqueleto', viga_tesoura: 'esqueleto', viga_oitao: 'esqueleto', viga_apoio: 'esqueleto',
@@ -822,10 +829,10 @@ export function calcularOrcamentoMotor(
   };
   const secaoTocos = temFechamento ? 'FECHAMENTOS' : 'ADICIONAIS';
   const qtdPilares = q.pecas
-    .filter((p) => ['pilar_lateral', 'pilar_geminado', 'pilar_oitao'].includes(tipoNorm(p.tipo)))
+    .filter((p) => ['pilar_lateral', 'pilar_geminado', 'pilar_oitao'].includes(normalizarTipoPeca(p.tipo)))
     .reduce((s, p) => s + p.quantidade, 0);
   const qtdTocos = q.pecas
-    .filter((p) => ['toco', 'toco_baldrame'].includes(tipoNorm(p.tipo)))
+    .filter((p) => ['toco', 'toco_baldrame'].includes(normalizarTipoPeca(p.tipo)))
     .reduce((s, p) => s + p.quantidade, 0);
   const incluidasNaoRepetidas: string[] = [];
   let baldramePecasM3 = 0;
@@ -837,7 +844,7 @@ export function calcularOrcamentoMotor(
   };
   for (const p of q.pecas) {
     if (!p.volume_m3) continue;
-    const tipo = tipoNorm(p.tipo);
+    const tipo = normalizarTipoPeca(p.tipo);
     const rotulo = `${p.descricao} (${p.quantidade} un${p.comprimento_m ? ` x ${String(p.comprimento_m).replace('.', ',')} m` : ''})`;
     const indicePresente = tipo === 'terca' ? !!cobertura : !!projecao;
     if (INCLUIDAS[tipo] && indicePresente) {
@@ -1116,6 +1123,7 @@ export function calcularDistancia(
   entrada: EntradaDistancia,
   insumos: InsumosMotor,
   pesoDosQuantitativos: number | null,
+  pesoTelhaEstimadoT = 0,
 ): ResultadoDistancia {
   const avisos: string[] = [];
   const distanciaKm = entrada.distanciaKm ?? 0;
@@ -1126,9 +1134,10 @@ export function calcularDistancia(
     && Math.abs(entrada.pesoPecasT - pesoDosQuantitativos) / pesoDosQuantitativos > 0.1) {
     avisos.push(`Peso manual (${entrada.pesoPecasT} t) difere do anteprojeto (${pesoDosQuantitativos} t). Conferir.`);
   }
+  const pesoTransporteT = pesoPecasT + (distanciaKm > 0 ? pesoTelhaEstimadoT : 0);
   const capacidadeUtil = insumos.capacidadeCaminhaoT * (insumos.aproveitamentoCargaPct / 100);
-  const viagensCaminhao = distanciaKm > 0 && pesoPecasT > 0 && capacidadeUtil > 0
-    ? Math.ceil(pesoPecasT / capacidadeUtil) : 0;
+  const viagensCaminhao = distanciaKm > 0 && pesoTransporteT > 0 && capacidadeUtil > 0
+    ? Math.ceil(pesoTransporteT / capacidadeUtil) : 0;
   if (viagensCaminhao && insumos.aproveitamentoCargaPct < 100) {
     avisos.push(`Aproveitamento de ${insumos.aproveitamentoCargaPct}% da carga: ${viagensCaminhao} viagens (peça longa/volume pode gerar viagem extra).`);
   }
@@ -1173,7 +1182,9 @@ export function calcularDistancia(
     distanciaKm, pesoPecasT, viagensCaminhao, custoPorViagemCentavos,
     transporteCentavos, equipeCentavos, segurancaCentavos, brutoCentavos,
     jaInclusoCentavos: entrada.jaInclusoCentavos, acrescimoCentavos,
-    transporteLiquidoCentavos, montagemCentavos, avisos,
+    transporteLiquidoCentavos, montagemCentavos,
+    pesoTelhaEstimadoT: pesoTelhaEstimadoT || undefined,
+    avisos,
   };
 }
 

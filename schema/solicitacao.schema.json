@@ -100,6 +100,23 @@
         "nome": {
           "type": "string"
         },
+        "tipoPessoa": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "fisica",
+            "juridica",
+            null
+          ]
+        },
+        "documento": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "telefone": {
           "type": [
             "string",

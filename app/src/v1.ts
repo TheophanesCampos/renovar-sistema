@@ -2,7 +2,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { atuarComo, carregarUsuario } from './autenticacao';
 import { registrarAuditoria } from './auditoria';
 import { linkWhatsApp, normalizarTelefone, registrarEvento } from './avisos';
-import { ehFuncao, ehPermissao, FUNCOES, PACOTES, PERMISSOES, type Permissao } from './permissoes';
+import { ehFuncao, ehPermissao, exigeConfirmacaoHumana, FUNCOES, PACOTES, PERMISSOES, type Permissao } from './permissoes';
 import type { Env, Usuario } from './types';
 
 type Ctx = { Bindings: Env; Variables: { usuario: Usuario } };
@@ -10,8 +10,12 @@ type Ctx = { Bindings: Env; Variables: { usuario: Usuario } };
 export const exigirPermissao =
   (permissao: Permissao): MiddlewareHandler<Ctx> =>
   async (c, next) => {
-    if (!c.get('usuario').permissoes.includes(permissao)) {
+    const u = c.get('usuario');
+    if (!u.permissoes.includes(permissao)) {
       return c.json({ erro: 'sem permissão', permissao }, 403);
+    }
+    if (u.ator_tipo === 'agente' && exigeConfirmacaoHumana(permissao)) {
+      return c.json({ erro: 'confirmação humana necessária para esta ação', permissao }, 403);
     }
     await next();
   };
@@ -185,11 +189,20 @@ v1.get('/avisos', exigirPermissao('avisos.ver'), async (c) => {
 });
 
 v1.post('/avisos/:id/lido', exigirPermissao('avisos.ver'), async (c) => {
-  const r = await c.env.DB.prepare(
-    "UPDATE avisos SET status = 'lido', lido_em = ? WHERE id = ? AND destinatario_email = ?",
-  )
-    .bind(new Date().toISOString(), c.req.param('id'), c.get('usuario').email)
-    .run();
+  const u = c.get('usuario');
+  const agora = new Date().toISOString();
+  const r = u.atuando_como
+    ? await c.env.DB.prepare(
+        `UPDATE avisos SET status = 'lido', lido_em = ?
+         WHERE id = ? AND destinatario_email IN (SELECT email FROM usuarios WHERE perfil = ?)`,
+      )
+        .bind(agora, c.req.param('id'), u.atuando_como)
+        .run()
+    : await c.env.DB.prepare(
+        "UPDATE avisos SET status = 'lido', lido_em = ? WHERE id = ? AND destinatario_email = ?",
+      )
+        .bind(agora, c.req.param('id'), u.email)
+        .run();
   if (r.meta.changes === 0) return c.json({ erro: 'aviso não encontrado' }, 404);
   return c.json({ ok: true });
 });
