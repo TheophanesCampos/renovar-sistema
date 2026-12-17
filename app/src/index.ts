@@ -8,6 +8,7 @@ import { driveRotas } from './drive-rotas';
 import { fichas } from './fichas';
 import { contrato } from './contrato';
 import { obras } from './obras';
+import { motor, planilhaValor } from './motor';
 import { orcamento } from './orcamento';
 import { solicitacoes } from './solicitacoes';
 import type { Env, Usuario } from './types';
@@ -17,6 +18,20 @@ type Vars = { usuario: Usuario };
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 
 app.get('/api/health', (c) => c.json({ ok: true }));
+
+// Raiz da ficha: servida pelo Worker forçando text/html. Sem isto, o
+// ambiente de teste já respondeu / como text/plain (abre como código).
+// O Access continua na frente em produção; aqui só o tipo é corrigido.
+// Os demais estáticos têm Content-Type em app/public/_headers.
+const servirIndex = async (c: { env: Env; req: { url: string } }) => {
+  const asset = await c.env.ASSETS.fetch(new Request(new URL('/', c.req.url)));
+  const headers = new Headers(asset.headers);
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.delete('Content-Length');
+  return new Response(asset.body, { status: asset.status, headers });
+};
+app.get('/', servirIndex);
+app.get('/index.html', servirIndex);
 
 // Página pública do cliente (link único com validade): sem login, fora do
 // Access. É o único prefixo público além de /privacidade e /termos; em
@@ -87,6 +102,8 @@ app.route('/api/v1', contrato);
 app.route('/api/v1', linksCliente);
 app.route('/api/v1', arquivos);
 app.route('/api/v1', orcamento);
+app.route('/api/v1', motor);
+app.route('/api/v1', planilhaValor);
 app.route('/api/fichas', fichas);
 app.route('/api/drive', driveRotas);
 

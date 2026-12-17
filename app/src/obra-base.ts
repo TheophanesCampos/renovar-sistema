@@ -66,7 +66,7 @@ export function ladosPendentes(dados: Record<string, unknown>): string[] {
   const lados = (dados.lados ?? {}) as Record<string, Record<string, unknown>>;
   const ns = (dados.ns ?? {}) as Record<string, unknown>;
   return ['frente', 'fundo', 'esquerda', 'direita'].filter((l) =>
-    ['divisa', 'alvenaria', 'platibanda', 'calha'].some(
+    ['divisa', 'alvenaria', 'calha', ...(l === 'esquerda' || l === 'direita' ? ['platibanda'] : [])].some(
       (f) => (lados[l]?.[f] ?? null) === null && ns[`lados.${l}.${f}`] !== true,
     ),
   );

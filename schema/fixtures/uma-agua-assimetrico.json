@@ -1,5 +1,5 @@
 {
-  "versao": "1.1",
+  "versao": "2.0",
   "unidades": "m",
   "geradoEm": "2026-12-16T12:00:00.000Z",
   "identificacao": {
@@ -13,11 +13,11 @@
   "cliente": {
     "nome": "Cliente Exemplo",
     "telefone": null,
-    "email": null,
     "contato": null
   },
   "obra": {
     "cidade": "Eunápolis",
+    "uf": null,
     "endereco": null,
     "lat": null,
     "lng": null,
@@ -25,38 +25,48 @@
     "distanciaKm": null,
     "terrenoLargura": 30,
     "terrenoComprimento": 60,
-    "prazoDesejadoDias": null,
     "afastamentos": {
       "frente": 5,
       "fundo": 3,
       "esquerda": 2,
       "direita": null
-    }
+    },
+    "prazoDesejadoDias": null
   },
   "galpao": {
     "uso": "deposito",
     "largura": 12,
+    "naves": {
+      "quantidade": 1,
+      "larguras": [
+        12
+      ]
+    },
     "comprimento": 36,
     "peDireito": 6,
     "pavimentos": 1,
     "vaoLivreDesejado": 20,
     "telhado": {
       "aguas": 1,
-      "inclinacaoPct": 20,
+      "caimentoUmaAgua": "direita_para_esquerda",
+      "inclinacaoPct": 15,
       "cobertura": true,
-      "telha": "galvanizada",
-      "caimentoUmaAgua": "direita_para_esquerda"
+      "telha": "galvanizada"
     }
   },
   "adicionais": {
     "piso": {
       "tem": false,
-      "trafego": null
+      "trafego": null,
+      "espessura": null
     },
     "baldrame": {
       "tem": false,
       "onde": null,
-      "nivel": null
+      "espessuraPiso": 0.1,
+      "largura": 0.15,
+      "vaoMaximo": 7.2,
+      "regraAltura": "H = vao/12 arredondado a 0,10 m"
     },
     "marquise": {
       "tem": false,
@@ -83,37 +93,47 @@
   "lados": {
     "frente": {
       "divisa": false,
-      "alvenaria": null,
+      "alvenaria": {
+        "tipo": "nao",
+        "altura": null
+      },
       "telha": null,
       "portoes": [],
       "beiral": 0,
       "marquise": 0,
-      "platibanda": false,
       "calha": false
     },
     "fundo": {
       "divisa": false,
-      "alvenaria": null,
+      "alvenaria": {
+        "tipo": "nao",
+        "altura": null
+      },
       "telha": null,
       "portoes": [],
       "beiral": 0,
       "marquise": 0,
-      "platibanda": false,
       "calha": false
     },
     "esquerda": {
       "divisa": true,
-      "alvenaria": null,
+      "alvenaria": {
+        "tipo": "blocos",
+        "altura": 2.2
+      },
       "telha": null,
       "portoes": [],
       "beiral": 0,
       "marquise": 0,
-      "platibanda": true,
-      "calha": false
+      "calha": false,
+      "platibanda": true
     },
     "direita": {
       "divisa": false,
-      "alvenaria": null,
+      "alvenaria": {
+        "tipo": "nao",
+        "altura": null
+      },
       "telha": null,
       "portoes": [
         {
@@ -125,8 +145,8 @@
       ],
       "beiral": 0,
       "marquise": 0,
-      "platibanda": false,
-      "calha": false
+      "calha": true,
+      "platibanda": false
     }
   },
   "captacaoAgua": true,
@@ -141,10 +161,10 @@
     "profundidadeBasePilar": 1.75,
     "cobertura": {
       "aguas": 1,
+      "caimentoUmaAgua": "direita_para_esquerda",
       "inclinacaoPct": 20,
       "telha": "galvanizada",
-      "espacamentoMaxTercas": 1.85,
-      "caimentoUmaAgua": "direita_para_esquerda"
+      "espacamentoMaxTercas": 1.85
     },
     "frente": {
       "apoio": "tesoura"
@@ -156,9 +176,43 @@
       "pilaresIntermediarios": 1,
       "recuoViga": 0.15
     },
-    "platibanda": true,
-    "origemValores": "derivado",
-    "observacoes": null,
+    "baldrame": {
+      "tem": false,
+      "desnivel": null,
+      "cotaTopo": -0.1,
+      "espessuraPiso": 0.1,
+      "largura": 0.15,
+      "vaoMaximo": 7.2,
+      "fundacaoToco": "igual_oitao",
+      "naves": [
+        {
+          "nave": 1,
+          "largura": 12,
+          "k": 2,
+          "vao": 6,
+          "altura": 0.5,
+          "apoios": [
+            {
+              "x": 0,
+              "tipo": "canto"
+            },
+            {
+              "x": 6,
+              "tipo": "oitao"
+            },
+            {
+              "x": 12,
+              "tipo": "canto"
+            }
+          ]
+        }
+      ],
+      "tocos": []
+    },
+    "calhasDivisa": {
+      "quantidadePorDivisa": 0,
+      "divisas": []
+    },
     "secoesPilares": {
       "lateral": {
         "largura": 0.3,
@@ -187,7 +241,10 @@
         "altura": 0.45
       },
       "caliceAltura": 1.1
-    }
+    },
+    "platibanda": true,
+    "origemValores": "ficha",
+    "observacoes": null
   },
   "observacoes": ""
 }

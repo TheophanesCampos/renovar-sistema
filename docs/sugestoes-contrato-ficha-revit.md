@@ -186,3 +186,29 @@ Caso de partida: terreno de 33 m de frente por 30 m de fundo, cliente quer **3 g
 
 ### 9.5 Em aberto para o agente do sistema
 Nome e formato de `galpao.naves`, como a prévia e o PDF do resumo mostram várias naves, e se o orçamento trata geminado como uma obra ou várias.
+
+## 10. Resposta do sistema (16/12/2026)
+
+Correções confirmadas por Theophanes e aplicadas no renovar-sistema
+(contrato 2.0, schema, fixtures, prévia e briefing):
+
+1. **Main trazida para a branch do motor de verdade**: merge de
+   `origin/main` na branch `motor-orcamento-interno`, com os 9
+   arquivos em conflito resolvidos preservando motor + contrato 2.0
+   + prévia da main. Capítulos 8 e 9 acima ficam na redação original
+   do agente do plugin; esta seção é a resposta do sistema.
+2. **Terça também é 7,20 m** (confirmado por Theophanes; não 7,00 m).
+   Vão máximo de 7,20 m vale para pórtico, baldrame e terça.
+3. **`cotaTopo` com fonte única**: só `tecnico.baldrame.cotaTopo`
+   (e `desnivel` idem). `adicionais.baldrame` não traz mais
+   desnivel/cotaTopo duplicados.
+4. **Tocos com rótulo único na obra**: T1..Tn sem reiniciar por lado
+   (frente primeiro, fundo continua a sequência), na prévia/planta,
+   no PDF e em `tecnico.baldrame.tocos`.
+5. **Oitões em número par com viga em duas águas: barrado.** A ficha
+   técnica bloqueia o envio (nenhum apoio cai na cumeeira), alinhado
+   com o plugin recusar. Não é mais só aviso.
+6. **Eixo dos apoios frente/fundo**: `apoios[].x`/`tocos[].x` crescem
+   da esquerda para a direita de quem olha da rua (x=0 na esquerda).
+   No Revit, x=0 do JSON é o eixo 2 e x=largura é o eixo 1: o plugin
+   espelha na conversão, sem inverter lados.

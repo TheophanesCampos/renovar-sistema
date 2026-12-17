@@ -5,6 +5,7 @@ import { registrarEvento } from './avisos';
 import { carregarFicha, dadosDaFicha, solicitacaoDaFicha } from './obra-base';
 import type { Env, Usuario } from './types';
 import { exigirPermissao } from './v1';
+import { documentoValido, ehTipoPessoa } from './cliente-dados';
 
 // Link do cliente por obra/etapa (E1, decisão 20/21 do plano): página pública
 // sem login, rápida no celular, pré-preenchida. Tudo que o cliente envia
@@ -16,7 +17,14 @@ type Ctx = { Bindings: Env; Variables: { usuario: Usuario } };
 
 /** Campos do formulário do cliente (etapa orçamento) e onde entram na ficha. */
 export const CAMPOS_CLIENTE = {
-  nome: { rotulo: 'Seu nome', caminho: ['cliente', 'nome'], max: 200 },
+  nome: { rotulo: 'Seu nome completo ou razão social', caminho: ['cliente', 'nome'], max: 200 },
+  tipo_pessoa: { rotulo: 'Você é pessoa física ou jurídica?', caminho: ['cliente', 'tipoPessoa'], max: 20 },
+  documento: { rotulo: 'CPF ou CNPJ (opcional, para identificar a proposta)', caminho: ['cliente', 'documento'], max: 30 },
+  cidade: { rotulo: 'Cidade da obra', caminho: ['obra', 'cidade'], max: 120 },
+  uf: { rotulo: 'UF', caminho: ['obra', 'uf'], max: 2 },
+  rua_bairro: { rotulo: 'Rua e bairro da obra (se souber)', caminho: ['obra', 'ruaBairro'], max: 200 },
+  quadra_lote: { rotulo: 'Quadra e lote (se souber)', caminho: ['obra', 'quadraLote'], max: 120 },
+  referencia: { rotulo: 'Referência do local (fazenda, estrada, km…)', caminho: ['obra', 'referencia'], max: 200 },
   contato: { rotulo: 'Telefone / WhatsApp com DDD', caminho: ['cliente', 'telefone'], max: 40 },
   email: { rotulo: 'E-mail', caminho: ['cliente', 'email'], max: 200 },
   tamanho_terreno: { rotulo: 'Tamanho do terreno', caminho: ['obra', 'tamanhoTerreno'], max: 120 },
@@ -111,6 +119,9 @@ export function validarSugestao(corpo: unknown): Partial<Record<CampoCliente, st
     saida[campo] = texto;
   }
   if (saida.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(saida.email)) return null;
+  if (saida.tipo_pessoa && !ehTipoPessoa(saida.tipo_pessoa)) return null;
+  if (saida.documento && !documentoValido(saida.documento, saida.tipo_pessoa)) return null;
+  if (saida.uf) saida.uf = saida.uf.toUpperCase();
   return Object.keys(saida).length ? saida : null;
 }
 
@@ -330,7 +341,7 @@ header{background:var(--grafite);color:#fff;padding:16px}header .in{max-width:56
 header img{height:40px}h1{font-size:22px;margin:18px 0 6px}.lead{color:var(--muted);margin:0 0 18px}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
 label{display:block;font-weight:600;margin:14px 0 6px}label:first-child{margin-top:0}
-input,textarea{width:100%;padding:12px;border:1px solid #c9d1da;border-radius:10px;font:inherit}
+input,textarea,select{width:100%;padding:12px;border:1px solid #c9d1da;border-radius:10px;font:inherit}
 button{width:100%;margin-top:20px;padding:15px;border:0;border-radius:12px;background:var(--vermelho);color:#fff;font:700 17px system-ui;cursor:pointer}
 button:disabled{opacity:.6}.hint{color:var(--muted);font-size:14px}.ok{background:#e9f6ec;border:1px solid #bfe3c8;border-radius:12px;padding:16px}
 </style></head><body>
@@ -352,7 +363,9 @@ clientePublico.get('/cliente/:token', async (c) => {
   const campos = (Object.entries(CAMPOS_CLIENTE) as [CampoCliente, (typeof CAMPOS_CLIENTE)[CampoCliente]][])
     .map(([campo, def]) => {
       const tipo = campo === 'email' ? 'email' : campo === 'contato' ? 'tel' : 'text';
-      const entrada = campo === 'observacoes'
+      const entrada = campo === 'tipo_pessoa'
+        ? `<select id="${campo}"><option value="">Escolha…</option><option value="fisica"${valores[campo] === 'fisica' ? ' selected' : ''}>Pessoa física</option><option value="juridica"${valores[campo] === 'juridica' ? ' selected' : ''}>Pessoa jurídica</option></select>`
+        : campo === 'observacoes'
         ? `<textarea id="${campo}" rows="4" maxlength="${def.max}">${esc(valores[campo])}</textarea>`
         : `<input id="${campo}" type="${tipo}" maxlength="${def.max}" value="${esc(valores[campo])}">`;
       return `<label for="${campo}">${esc(def.rotulo)}</label>${entrada}`;

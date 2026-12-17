@@ -24,7 +24,7 @@ A partir de um JSON, criar numa cópia do template o modelo de um **galpão tér
 
 ### Eixos e pórticos
 - Vãos entre pórticos informados na ficha. **[D]**
-- Limite usual de 7 m (terça). Acima disso avisar; permitido em caso especial. **[D]**
+- Vão máximo de **7,20 m** para pórtico, baldrame **e terça** (decisão caps. 8/9, 16/12/2026). Acima disso avisar. **[D]**
 - Letras no comprimento (sentido X), números na largura (sentido Y). **[R]**
 - Numeração P# = S# por fileira: fileira de cima da esquerda para a direita, depois a de baixo. **[R]**
 
@@ -46,7 +46,8 @@ Níveis do template: `00-FUNDAÇÃO`, `01-PAV TERREO`, `02-PAV 02`, `03-PAV 03`,
 | Com tesoura Delta | 30×35 **[D]** | `PILAR RETANGULAR TESOURA` **[R]** |
 | Com platibanda | 30×35 **[D]** | `PILAR RETANFULAR PLATIBANDA` (grafia do template) **[R]** |
 | Tesoura com platibanda | 30×35 | `PILAR RETANGULAR TESOURA COM PLATIBANDA` **[R]** |
-| Oitão | 30×30, **um no meio do vão** **[D]** | `PILAR RETANGULAR`, tipo `30x30cm` existe **[R]** |
+| Oitão | 30×30, intermediários por nave igualmente espaçados (vários valem, incl. com viga) **[D]** | `PILAR RETANGULAR`, tipo `30x30cm` existe **[R]** |
+| Geminado (divisa) | 30×35 compartilhado, tesouras/vigas dos dois lados, uma vez só **[D]** | seção `lateral` do contrato |
 | Mezanino (fase futura) | 30×30 **[D]** | |
 
 ### Cobertura
@@ -78,8 +79,22 @@ A terça é uma peça **hospedada em face**: a tesoura ou viga precisa existir a
 ### Vigas (fase futura, já decidido) **[D]**
 Baldrame e mezanino de borda: largura 15. Mezanino intermediária (duas lajes): largura 20. **H = vão/12, arredondado para o múltiplo de 10 cm mais próximo.**
 
+### Baldrame, tocos e pilar de oitão (cap. 8.1, decidido 16/12/2026) **[D]**
+- Vão máximo do baldrame **7,20 m eixo a eixo**, H = vão/12 arredondado a 10 cm, largura 15 cm.
+- Frente/fundo: **um baldrame por nave**, apoiado em canto + pilar(es) de oitão + **tocos**, espaçamento igual: `k` = menor inteiro múltiplo de `(nº de oitões + 1)` com `larguraDaNave/k ≤ 7,20` (ex.: 20 m/1 oitão → k=4, vãos de 5 m, tocos a 5 m e 15 m, H=40). A exportação 2.0 já traz apoios e tocos derivados (`tecnico.baldrame`).
+- Toco só reduz o vão do baldrame (identificado T1, T2... na prévia/planta); fundação igual à do oitão (cálice 150×150, sapata reta padrão), contada no quantitativo/transporte.
+- Laterais externas e divisa do geminado **sem toco**: baldrame entre pórticos.
+- Topo do baldrame = térreo − espessura do piso (leve 10, médio 12, pesado 15 cm; sem piso 10 cm) + desnível do bloco técnico quando houver (`cotaTopo` na exportação).
+- Topo do pilar de oitão: tesoura → 15 cm acima do fundo da tesoura no centro; platibanda → nível PLATIBANDA; viga → topo da viga.
+- **Platibanda só nas laterais** (frente/fundo são oitões, sem o campo na 2.0); inclinação que vale é a técnica; seção do pilar: largura ao longo do comprimento, profundidade atravessando o galpão; apoio só `tesoura|viga`.
+
+### Galpões geminados (cap. 9, decidido 16/12/2026) **[D]**
+- `galpao.naves {quantidade, larguras[]}` na exportação 2.0; soma = largura total, cada nave até 23 m, quantidade 1 = único. Comprimento/pé-direito/inclinação/apoios/vãos/seções/fundação iguais para todas as naves.
+- Pilar da divisa compartilhado 30×35, uma vez só no modelo, quantitativo e transporte (o motor confere e avisa duplicidade); **duas calhas** em cada divisa, sem platibanda; eixos numerados 1..n+1.
+- Uma ficha, **uma obra e um orçamento**. Prévia/PDF já desenham n naves.
+
 ## 4. Entrada
-Arquivo `schema/galpao-gabarito.json`. Primeira versão lida de arquivo local; a integração com o app vem depois.
+Contrato **2.0**: `docs/contrato-solicitacao-plugin.md` + briefing em `docs/briefing-agente-plugin.md`, schema em `schema/solicitacao.schema.json`, fixtures em `schema/fixtures/` (incl. baldrame com tocos e geminado). O formato plano `schema/galpao-gabarito.json` (0.1) é só teste do gerador.
 
 ## 5. Desenho do código (proposta)
 - `RegrasAnteprojeto`: C# puro, sem API do Revit. Recebe o JSON e devolve a lista de peças com posição, seção e comprimento. Pode ser testado fora do Revit.

@@ -9,7 +9,7 @@ import { calcularDesconto, podeAcaoRevisao } from '../src/orcamento';
 import { ladosPendentes } from '../src/obra-base';
 import { resolverPermissoes } from '../src/permissoes';
 import { gerarResumoPdf, LOGO_RENOVAR_SVG } from '../src/resumo-pdf';
-import { resumoDaFicha, svgPlanta, svgPortico } from '../public/previa/desenho.js';
+import { apoiosBaldrameNave, alturaBaldrame, espessuraPiso, resumoDaFicha, svgPlanta, svgPortico } from '../public/previa/desenho.js';
 import type { Env } from '../src/types';
 
 // E1 (issue #2): link do cliente com sugestão revisável, arquivos por pasta
@@ -70,14 +70,18 @@ describe('regras puras da E1', () => {
   });
 
   it('Lado a lado pendente: faltando sem "não sei" conta; completo ou não-sei não conta', () => {
-    const vazio = { divisa: null, alvenaria: null, platibanda: null, calha: null };
-    const cheio = { divisa: false, alvenaria: 'blocos', platibanda: false, calha: true };
-    expect(ladosPendentes({ lados: { frente: vazio, fundo: cheio, esquerda: cheio, direita: cheio }, ns: {} }))
+    const vazio = { divisa: null, alvenaria: null, calha: null };
+    const cheio = { divisa: false, alvenaria: 'blocos', calha: true };
+    const cheioLateral = { ...cheio, platibanda: false };
+    // Platibanda só nas laterais: frente/fundo completos sem o campo.
+    expect(ladosPendentes({ lados: { frente: vazio, fundo: cheio, esquerda: cheioLateral, direita: cheioLateral }, ns: {} }))
       .toEqual(['frente']);
     expect(ladosPendentes({
-      lados: { frente: vazio, fundo: cheio, esquerda: cheio, direita: cheio },
-      ns: { 'lados.frente.divisa': true, 'lados.frente.alvenaria': true, 'lados.frente.platibanda': true, 'lados.frente.calha': true },
+      lados: { frente: vazio, fundo: cheio, esquerda: cheioLateral, direita: cheioLateral },
+      ns: { 'lados.frente.divisa': true, 'lados.frente.alvenaria': true, 'lados.frente.calha': true },
     })).toEqual([]);
+    expect(ladosPendentes({ lados: { frente: cheio, fundo: cheio, esquerda: cheio, direita: cheioLateral }, ns: {} }))
+      .toEqual(['esquerda']);
     expect(ladosPendentes({})).toEqual(['frente', 'fundo', 'esquerda', 'direita']);
   });
 
@@ -165,6 +169,66 @@ describe('regras puras da E1', () => {
     // Módulos esquemáticos de até 7,20 m.
     expect(resumoDaFicha({ galpao: { largura: 10, comprimento: 36, peDireito: 6, telhado: { aguas: 2 } }, lados: {}, adicionais: {} }).espacos)
       .toEqual([7.2, 7.2, 7.2, 7.2, 7.2]);
+  });
+
+  it('baldrame/tocos e geminado: regra k, toco identificado, n naves na planta e no corte', () => {
+    expect(alturaBaldrame(5)).toBe(0.4);
+    expect(alturaBaldrame(7.2)).toBe(0.6);
+    expect(espessuraPiso('leve')).toBe(0.1);
+    expect(espessuraPiso('medio')).toBe(0.12);
+    expect(espessuraPiso('pesado')).toBe(0.15);
+    expect(espessuraPiso(null, false)).toBe(0.1);
+    const b = apoiosBaldrameNave(20, 1);
+    expect(b.k).toBe(4);
+    expect(b.vao).toBe(5);
+    expect(b.apoios.map((a: any) => a.tipo)).toEqual(['canto', 'toco', 'oitao', 'toco', 'canto']);
+    // Vários oitões com viga: 22 m/2 oitões → k=6, vãos iguais.
+    expect(apoiosBaldrameNave(22, 2).k).toBe(6);
+
+    const geminado = {
+      galpao: { largura: 38, naves: { quantidade: 2, larguras: [20, 18] }, comprimento: 35, peDireito: 6, telhado: { aguas: 2 } },
+      lados: { esquerda: { platibanda: true }, direita: { platibanda: false } },
+      adicionais: { baldrame: true, piso: true }, baldrame: { onde: 'perimetro' },
+      piso: { tem: true, trafego: 'leve' }, mezanino: { tipo: 'nao' },
+    };
+    const resumo = resumoDaFicha(geminado);
+    expect(resumo.nVaos).toBe(2);
+    expect(resumo.eixosNaves).toEqual([0, 20, 38]);
+    expect((resumo.baldrame as any).cotaTopo).toBe(-0.1);
+    const planta = svgPlanta(resumo);
+    expect(planta).toContain('2 calhas na divisa');
+    expect(planta).toContain('T1 toco');
+    expect(planta).toContain('geminado');
+    expect(planta).toContain('2 naves (20,00 + 18,00)');
+    // Pilar compartilhado uma vez: 3 eixos x 6 pórticos + 4 oitões.
+    expect(planta.match(/P\d+ · S\d+/g)).toHaveLength(22);
+    const corte = svgPortico(resumo);
+    expect(corte).toContain('2 naves: 20,00 + 18,00 = 38,00 m');
+    expect(corte).toContain('2 calhas na divisa');
+    expect(corte).toContain('P2 geminado');
+    expect(corte.match(/class="d-tes"/g)).toHaveLength(4); // 2 vigas por nave
+    expect(corte).toContain('BALDRAME H=40');
+    // PDF do geminado sai da mesma fonte, com toco e divisa.
+    const pdf = Buffer.from(gerarResumoPdf({ codigo: '2026-100', dados: {
+      cliente: { nome: 'Geminado' }, ...geminado,
+    } })).toString('latin1');
+    expect(pdf).toContain('2 naves \\(20+18\\)');
+    expect(pdf).toContain('T = toco do baldrame');
+  });
+
+  it('raiz responde text/html mesmo se o asset vier text/plain', async () => {
+    const env = {
+      ASSETS: { fetch: async () => new Response('<html>ok</html>', { headers: { 'Content-Type': 'text/plain' } }) },
+    } as unknown as Env;
+    for (const caminho of ['/', '/index.html']) {
+      const r = await app.request(`http://localhost${caminho}`, {}, env);
+      expect(r.status).toBe(200);
+      expect(r.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
+      expect(await r.text()).toContain('<html>ok</html>');
+    }
+    const headers = readFileSync('public/_headers', 'utf8');
+    expect(headers).toContain('Content-Type: text/javascript; charset=utf-8');
+    expect(headers).toContain('Content-Type: image/svg+xml');
   });
 
   it('PDF do resumo: planta/corte EXATAMENTE os da prévia, com acentos', () => {
@@ -550,6 +614,81 @@ describe('E1 de ponta a ponta (Worker + migrações reais)', () => {
     const obra = await chamar('GET', `/api/v1/obras/${fichaId}`, undefined, 'diretor');
     expect(obra.corpo.solicitacao.status).toBe('em_elaboracao');
     expect(obra.corpo.proxima_acao).toContain('publicar a revisão');
+  });
+
+  it('excluir variante: rascunho some, publicada bloqueia, diretor não exclui', async () => {
+    const v3 = await chamar('POST', `/api/v1/obras/${fichaId}/orcamento/variantes`,
+      { nome: 'Descartável' }, 'engenheiro');
+    expect(v3.status).toBe(201);
+    expect((await chamar('DELETE', `/api/v1/orcamento/variantes/${v3.corpo.id}`, undefined, 'diretor')).status).toBe(403);
+    expect((await chamar('DELETE', `/api/v1/orcamento/variantes/${varianteId}`, undefined, 'engenheiro')).status).toBe(409);
+    expect((await chamar('DELETE', `/api/v1/orcamento/variantes/${v3.corpo.id}`, undefined, 'engenheiro')).status).toBe(200);
+    const orc = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    expect(orc.corpo.variantes.map((v: any) => v.id)).not.toContain(v3.corpo.id);
+  });
+
+  it('diretor não vê revisão em rascunho nem valor antigo; renomear variante é do engenheiro', async () => {
+    // Rev. 02 está em rascunho (mudança de item): diretor vê só até a
+    // Rev. 01 aceita, com tem_rascunho sem valor/resumo do rascunho.
+    const orcDir = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'diretor');
+    const vDir = orcDir.corpo.variantes.find((v: any) => v.id === varianteId);
+    expect(vDir.revisoes.map((r: any) => r.status)).not.toContain('rascunho');
+    expect(vDir.tem_rascunho).toBe(true);
+    const orcEng = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    const vEng = orcEng.corpo.variantes.find((v: any) => v.id === varianteId);
+    expect(vEng.revisoes.map((r: any) => r.status)).toContain('rascunho');
+
+    expect((await chamar('PUT', `/api/v1/orcamento/variantes/${variante2Id}`,
+      { nome: 'Sem baldrame (renomeada)' }, 'diretor')).status).toBe(403);
+    const renomeada = await chamar('PUT', `/api/v1/orcamento/variantes/${variante2Id}`,
+      { nome: 'Sem baldrame (renomeada)' }, 'engenheiro');
+    expect(renomeada.status).toBe(200);
+    expect(renomeada.corpo.nome).toBe('Sem baldrame (renomeada)');
+    expect((await chamar('PUT', `/api/v1/orcamento/variantes/${variante2Id}`,
+      { nome: '  ' }, 'engenheiro')).status).toBe(400);
+  });
+
+  it('excluir publicação: só engenheiro e só antes de o diretor visualizar', async () => {
+    const v = await chamar('POST', `/api/v1/obras/${fichaId}/orcamento/variantes`,
+      { nome: 'Publicação descartável' }, 'engenheiro');
+    const resumoPub = {
+      valor: 300000, area_m2: 800, prazo_dias: 90,
+      condicoes: 'Entrada + parcelas', resumo: 'Galpão 20x40, publicação de teste.',
+      planilha_arquivo_id: planilhaId,
+    };
+    const revA = await chamar('POST', `/api/v1/orcamento/variantes/${v.corpo.id}/revisoes`, {}, 'engenheiro');
+    await chamar('PUT', `/api/v1/orcamento/revisoes/${revA.corpo.id}`, resumoPub, 'engenheiro');
+    // Rascunho não tem publicação para excluir.
+    expect((await chamar('DELETE', `/api/v1/orcamento/revisoes/${revA.corpo.id}/publicacao`, undefined, 'engenheiro')).status).toBe(409);
+    await chamar('POST', `/api/v1/orcamento/revisoes/${revA.corpo.id}/publicar`, {}, 'engenheiro');
+    // Diretor não exclui publicação.
+    expect((await chamar('DELETE', `/api/v1/orcamento/revisoes/${revA.corpo.id}/publicacao`, undefined, 'diretor')).status).toBe(403);
+    // Engenheiro vê o botão permitido antes da visualização do diretor.
+    const orcEng = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    const revEng = orcEng.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes[0];
+    expect(revEng.pode_excluir_publicacao).toBe(true);
+    expect(revEng.visualizada_diretor_em).toBeFalsy();
+    const excluida = await chamar('DELETE', `/api/v1/orcamento/revisoes/${revA.corpo.id}/publicacao`, undefined, 'engenheiro');
+    expect(excluida.status).toBe(200);
+    const orcDepois = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    expect(orcDepois.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes).toHaveLength(0);
+
+    // Publica de novo; diretor abre o orçamento e a visualização trava.
+    const revB = await chamar('POST', `/api/v1/orcamento/variantes/${v.corpo.id}/revisoes`, {}, 'engenheiro');
+    await chamar('PUT', `/api/v1/orcamento/revisoes/${revB.corpo.id}`, resumoPub, 'engenheiro');
+    await chamar('POST', `/api/v1/orcamento/revisoes/${revB.corpo.id}/publicar`, {}, 'engenheiro');
+    const orcDir = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'diretor');
+    const revDir = orcDir.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes[0];
+    expect(revDir.visualizada_diretor_em).toBeTruthy();
+    const orcEng2 = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    const revEng2 = orcEng2.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes[0];
+    expect(revEng2.pode_excluir_publicacao).toBe(false);
+    const bloqueada = await chamar('DELETE', `/api/v1/orcamento/revisoes/${revB.corpo.id}/publicacao`, undefined, 'engenheiro');
+    expect(bloqueada.status).toBe(409);
+    expect(bloqueada.corpo.erro).toContain('já visualizou');
+    expect(bloqueada.corpo.erro).toContain('revisão nova');
+    const orcFinal = await chamar('GET', `/api/v1/obras/${fichaId}/orcamento`, undefined, 'engenheiro');
+    expect(orcFinal.corpo.variantes.find((x: any) => x.id === v.corpo.id).revisoes).toHaveLength(1);
   });
 
   it('agente de IA não aprova nem exclui sem confirmação humana', async () => {

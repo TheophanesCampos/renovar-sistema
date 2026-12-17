@@ -4,6 +4,7 @@ import { registrarEvento } from './avisos';
 import { carregarFicha, solicitacaoDaFicha } from './obra-base';
 import type { Env, Usuario } from './types';
 import { exigirPermissao } from './v1';
+import { normalizarComposicao, resumoPublico, type ItemCalculado } from './motor-calculo';
 
 // Orçamento da E1: variantes lado a lado na mesma solicitação, revisões
 // congeladas (Rev. 00, 01, 02...), aprovação interna do diretor separada do
@@ -123,6 +124,32 @@ interface RevisaoLinha {
 const carregarRevisao = (env: Env, id: string): Promise<RevisaoLinha | null> =>
   env.DB.prepare('SELECT * FROM orcamento_revisoes WHERE id = ?').bind(id).first<RevisaoLinha>();
 
+/**
+ * Registra a primeira visualização do diretor numa revisão publicada
+ * (abrir o orçamento ou baixar a planilha com valor). A partir daí a
+ * publicação não pode mais ser excluída pelo engenheiro: o caminho é
+ * publicar uma revisão nova (decisão de Theophanes, 17/12/2026).
+ * Desenvolvedor atuando como diretor conta como diretor; o
+ * desenvolvedor na própria função não marca visualização.
+ */
+export async function registrarVisualizacaoDiretor(
+  env: Env, u: Usuario, revisaoId: string,
+): Promise<boolean> {
+  if (u.perfil !== 'diretor' || u.ator_tipo !== 'usuario') return false;
+  const agora = new Date().toISOString();
+  const r = await env.DB.prepare(
+    `UPDATE orcamento_revisoes
+        SET visualizada_diretor_em = ?, visualizada_diretor_por = ?
+      WHERE id = ? AND status <> 'rascunho' AND visualizada_diretor_em IS NULL`,
+  ).bind(agora, u.email, revisaoId).run().catch(() => null);
+  if (r && r.meta.changes > 0) {
+    await registrarAuditoria(env.DB, u, 'orcamento.revisao_visualizada_diretor',
+      'orcamento_revisao', revisaoId, { visualizada_em: agora });
+    return true;
+  }
+  return false;
+}
+
 async function contextoRevisao(env: Env, revisao: RevisaoLinha) {
   const variante = await env.DB.prepare('SELECT * FROM orcamento_variantes WHERE id = ?')
     .bind(revisao.variante_id)
@@ -131,11 +158,24 @@ async function contextoRevisao(env: Env, revisao: RevisaoLinha) {
   return { variante, ficha };
 }
 
+/** Decisão de Theophanes (17/12/2026): a mensagem "Frete embutido no
+ * preço" não aparece em texto visível (planilha do diretor, condições,
+ * resumo). Revisões antigas já gravadas com a frase são limpas na
+ * leitura; o cálculo interno de transporte não muda. */
+export function semMensagemFreteEmbutido(texto: string): string {
+  return String(texto ?? '')
+    .replace(/\s*\bFrete embutido no preço(?:\s+por\s+m²)?\s*\.?/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 /** Esconde a referência da planilha de quem não pode vê-la (diretor inclusive). */
-function revisaoVisivel(u: Usuario, r: RevisaoLinha): Record<string, unknown> {
+function revisaoVisivel(u: Usuario, r: RevisaoLinha, resumoCorrigido?: string): Record<string, unknown> {
   const { planilha_arquivo_id, ...resto } = r;
   return {
     ...resto,
+    condicoes: semMensagemFreteEmbutido(r.condicoes),
+    resumo: semMensagemFreteEmbutido(resumoCorrigido ?? r.resumo),
     rotulo: rotuloRevisao(r.numero),
     planilha_arquivo_id: u.permissoes.includes('orcamento.planilha_ver') ? planilha_arquivo_id : null,
     tem_planilha: !!planilha_arquivo_id,
@@ -163,22 +203,72 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
     .bind(solicitacao.id)
     .all<{ id: string } & Record<string, unknown>>();
   const saida = [];
+  // Revisão em rascunho é trabalho interno do engenheiro: o diretor só
+  // vê revisão publicada (valor/resumo congelados). Sem isso, rascunho
+  // antigo aparece para o diretor com valor que o engenheiro já mudou
+  // no cálculo (conflito TESTE-001, 17/12/2026).
+  const veRascunho = ehEngenheiro(u);
   for (const v of variantes) {
-    const { results: revisoes } = await c.env.DB.prepare(
+    const { results: revisoesTodas } = await c.env.DB.prepare(
       'SELECT * FROM orcamento_revisoes WHERE variante_id = ? ORDER BY numero',
     )
       .bind(v.id)
       .all<RevisaoLinha>();
+    const revisoes = veRascunho ? revisoesTodas : revisoesTodas.filter((r) => r.status !== 'rascunho');
     const revisoesSaida = [];
     for (const r of revisoes) {
+      // Diretor abrindo o orçamento publicado registra a visualização
+      // (trava a exclusão da publicação pelo engenheiro).
+      if (u.perfil === 'diretor' && r.status !== 'rascunho'
+        && !r.visualizada_diretor_em) {
+        if (await registrarVisualizacaoDiretor(c.env, u, r.id)) {
+          r.visualizada_diretor_em = new Date().toISOString();
+          r.visualizada_diretor_por = u.email;
+        }
+      }
       const { results: descontos } = await c.env.DB.prepare(
         'SELECT * FROM descontos_comerciais WHERE revisao_id = ? ORDER BY criado_em',
       )
         .bind(r.id)
         .all();
-      revisoesSaida.push({ ...revisaoVisivel(u, r), descontos });
+      // Resumo gerado pelo motor em revisão antiga pode trazer a
+      // composição velha (baldrame em adicionais). Recalcula só a
+      // classificação a partir dos itens aplicados, sem mudar valor
+      // nem publicar nada: a Rev. 01 corrigida continua em rascunho
+      // até o engenheiro publicar.
+      let resumoCorrigido: string | undefined;
+      if (/^Variante "/.test(r.resumo) && r.resumo.includes('Planilha com valor em anexo')) {
+        const aplicado = await c.env.DB.prepare(
+          `SELECT itens, total_centavos, area_m2 FROM motor_orcamentos
+            WHERE revisao_id = ? AND status = 'aplicado'
+            ORDER BY aplicado_em DESC LIMIT 1`,
+        ).bind(r.id).first<{ itens: string; total_centavos: number; area_m2: number | null }>()
+          .catch(() => null);
+        if (aplicado) {
+          try {
+            const itens = normalizarComposicao(
+              JSON.parse(aplicado.itens || '[]') as ItemCalculado[]);
+            if (itens.length) {
+              resumoCorrigido = resumoPublico(
+                { itens, secoes: [], total_centavos: r.valor_centavos ?? aplicado.total_centavos,
+                  area_m2: r.area_m2 ?? aplicado.area_m2, avisos: [], completo: true },
+                String(v.nome ?? ''));
+            }
+          } catch { /* resumo gravado continua valendo */ }
+        }
+      }
+      revisoesSaida.push({
+        ...revisaoVisivel(u, r, resumoCorrigido), descontos,
+        pode_excluir_publicacao: ehEngenheiro(u) && r.status === 'publicada'
+          && !r.visualizada_diretor_em,
+      });
     }
-    saida.push({ ...v, revisoes: revisoesSaida });
+    saida.push({
+      ...v, revisoes: revisoesSaida,
+      // Só a existência do rascunho atravessa (sem valor/resumo): a tela
+      // do diretor mostra "aguardando publicação" em vez de valor velho.
+      tem_rascunho: revisoesTodas.some((r) => r.status === 'rascunho'),
+    });
   }
   return c.json({ solicitacao, variantes: saida });
 });
@@ -206,6 +296,69 @@ orcamento.post('/obras/:fichaId/orcamento/variantes', exigirPermissao('orcamento
     .bind(id, solicitacao.id, ficha.id, nome, String(corpo?.descricao ?? '').trim().slice(0, 1000), u.email, agora, agora)
     .run();
   return c.json({ id, nome, status: 'ativa' }, 201);
+});
+
+/**
+ * Excluir variante (pedido dele, 16/12/2026): some a variante com
+ * revisões em rascunho e cálculos internos dela. Variante com revisão
+ * publicada/aprovada/aceita não exclui: é histórico do diretor/cliente.
+ */
+orcamento.delete('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  if (!ehEngenheiro(u)) return c.json({ erro: 'só o engenheiro exclui variante' }, 403);
+  const variante = await c.env.DB.prepare('SELECT * FROM orcamento_variantes WHERE id = ?')
+    .bind(c.req.param('varianteId'))
+    .first<{ id: string; ficha_id: string; nome: string; status: string }>();
+  if (!variante) return c.json({ erro: 'variante não encontrada' }, 404);
+  const publicada = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM orcamento_revisoes WHERE variante_id = ? AND status != 'rascunho'",
+  ).bind(variante.id).first<{ n: number }>();
+  if ((publicada?.n ?? 0) > 0 || variante.status === 'aprovada') {
+    return c.json({ erro: 'variante com revisão publicada não pode ser excluída' }, 409);
+  }
+  // Cálculo legado sem variante da mesma obra: se esta é a última
+  // variante, ele é órfão dela e some junto — senão ressuscita na
+  // próxima variante criada (conflito TESTE-001, 17/12/2026).
+  const outras = await c.env.DB.prepare(
+    'SELECT COUNT(*) AS n FROM orcamento_variantes WHERE ficha_id = ? AND id != ?',
+  ).bind(variante.ficha_id, variante.id).first<{ n: number }>();
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
+    c.env.DB.prepare('DELETE FROM orcamento_revisoes WHERE variante_id = ?').bind(variante.id),
+    c.env.DB.prepare('DELETE FROM motor_orcamentos WHERE variante_id = ?').bind(variante.id),
+    ...((outras?.n ?? 0) === 0
+      ? [c.env.DB.prepare(
+          'DELETE FROM motor_orcamentos WHERE ficha_id = ? AND variante_id IS NULL AND revisao_id IS NULL',
+        ).bind(variante.ficha_id)]
+      : []),
+    c.env.DB.prepare('UPDATE motor_quantitativos SET variante_id = NULL WHERE variante_id = ?').bind(variante.id),
+    c.env.DB.prepare('DELETE FROM orcamento_variantes WHERE id = ?').bind(variante.id),
+  ]);
+  await registrarAuditoria(c.env.DB, u, 'variante.excluir', 'orcamento_variantes', variante.id, { nome: variante.nome, ficha_id: variante.ficha_id });
+  return c.json({ ok: true });
+});
+
+/** Renomear variante (pedido dele, 17/12/2026): nome é do engenheiro;
+ * revisão já publicada continua congelada com o resumo da época. */
+orcamento.put('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  if (!ehEngenheiro(u)) return c.json({ erro: 'só o engenheiro renomeia variante' }, 403);
+  const variante = await c.env.DB.prepare('SELECT * FROM orcamento_variantes WHERE id = ?')
+    .bind(c.req.param('varianteId'))
+    .first<{ id: string; ficha_id: string; nome: string; descricao: string }>();
+  if (!variante) return c.json({ erro: 'variante não encontrada' }, 404);
+  const corpo = (await c.req.json().catch(() => null)) as { nome?: unknown; descricao?: unknown } | null;
+  const nome = String(corpo?.nome ?? '').trim().slice(0, 120);
+  if (!nome) return c.json({ erro: 'dê um nome à variante (ex.: com baldrame)' }, 400);
+  const descricao = corpo?.descricao == null
+    ? variante.descricao
+    : String(corpo.descricao).trim().slice(0, 1000);
+  await c.env.DB.prepare(
+    'UPDATE orcamento_variantes SET nome = ?, descricao = ?, atualizado_em = ? WHERE id = ?',
+  ).bind(nome, descricao, new Date().toISOString(), variante.id).run();
+  await registrarAuditoria(c.env.DB, u, 'variante.renomear', 'orcamento_variantes', variante.id,
+    { de: variante.nome, para: nome, ficha_id: variante.ficha_id });
+  return c.json({ ok: true, id: variante.id, nome, descricao });
 });
 
 /** Nova revisão em rascunho (a primeira é a Rev. 00). */
@@ -251,8 +404,19 @@ orcamento.put('/orcamento/revisoes/:id', exigirPermissao('orcamento.elaborar'), 
   const pode = podeAcaoRevisao(revisao.status, 'editar');
   if (!pode.ok) return c.json({ erro: pode.erro }, 409);
   const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
-  const resumo = validarResumo(corpo);
-  if (!resumo) return c.json({ erro: 'informe valor, área, prazo e resumo válidos' }, 400);
+  // Valor/área/prazo nascem do cálculo do motor: se a tela não manda,
+  // preserva os que já estão na revisão (não se digita na mão).
+  const entrada = corpo ?? {};
+  const mesclado = {
+    condicoes: revisao.condicoes, resumo: revisao.resumo,
+    ...entrada,
+    ...(entrada.valor == null && entrada.valor_centavos == null
+      ? { valor_centavos: revisao.valor_centavos ?? undefined } : {}),
+    ...(entrada.area_m2 == null ? { area_m2: revisao.area_m2 ?? undefined } : {}),
+    ...(entrada.prazo_dias == null ? { prazo_dias: revisao.prazo_dias ?? undefined } : {}),
+  };
+  const resumo = validarResumo(mesclado);
+  if (!resumo) return c.json({ erro: 'complete o cálculo no motor (valor, área e prazo) e o resumo antes de salvar' }, 400);
   const planilhaId = corpo?.planilha_arquivo_id ? String(corpo.planilha_arquivo_id) : revisao.planilha_arquivo_id;
   const anteprojetoId = corpo?.anteprojeto_arquivo_id ? String(corpo.anteprojeto_arquivo_id) : revisao.anteprojeto_arquivo_id;
   for (const [arquivoId, tipo] of [[planilhaId, 'planilha_orcamento'], [anteprojetoId, 'anteprojeto']] as const) {
@@ -285,8 +449,15 @@ orcamento.post('/orcamento/revisoes/:id/publicar', exigirPermissao('orcamento.el
   if (!revisao.valor_centavos || !revisao.resumo.trim()) {
     return c.json({ erro: 'complete valor, área, prazo e resumo antes de publicar' }, 422);
   }
-  if (!revisao.planilha_arquivo_id || !revisao.anteprojeto_arquivo_id) {
-    return c.json({ erro: 'suba a planilha (privada, só sua) e o anteprojeto antes de publicar' }, 422);
+  // Decisão de Theophanes (16/12/2026): pode publicar valor/resumo e
+  // anexar o anteprojeto depois. Planilha do motor aplicada também vale.
+  if (!revisao.planilha_arquivo_id) {
+    const doMotor = await c.env.DB.prepare(
+      "SELECT id FROM motor_orcamentos WHERE revisao_id = ? AND status = 'aplicado' LIMIT 1",
+    ).bind(revisao.id).first().catch(() => null);
+    if (!doMotor) {
+      return c.json({ erro: 'aplique o cálculo do motor ou suba a planilha antes de publicar (o anteprojeto pode ser anexado depois)' }, 422);
+    }
   }
   const { variante, ficha } = await contextoRevisao(c.env, revisao);
   const agora = new Date().toISOString();
@@ -306,6 +477,71 @@ orcamento.post('/orcamento/revisoes/:id/publicar', exigirPermissao('orcamento.el
     destinatarios: ['diretor'],
   });
   return c.json({ ok: true, status: 'publicada', rotulo: rotuloRevisao(revisao.numero), publicada_em: agora });
+});
+
+/** Excluir publicação: só o engenheiro, só revisão publicada que o
+ * diretor ainda NÃO visualizou. Se já visualizou (ou já pediu revisão/
+ * aprovou/aceitou), bloqueia com orientação de publicar revisão nova. */
+orcamento.delete('/orcamento/revisoes/:id/publicacao', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  if (!ehEngenheiro(u)) return c.json({ erro: 'só o engenheiro exclui a publicação' }, 403);
+  const revisao = await carregarRevisao(c.env, c.req.param('id'));
+  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  if (revisao.status === 'rascunho') {
+    return c.json({ erro: 'esta revisão ainda não foi publicada: não há publicação para excluir' }, 409);
+  }
+  if (revisao.status !== 'publicada' || revisao.visualizada_diretor_em) {
+    return c.json({
+      erro: `o diretor já visualizou a ${rotuloRevisao(revisao.numero)}: a publicação não pode ser excluída. Publique uma revisão nova com a correção.`,
+      visualizada_diretor_em: revisao.visualizada_diretor_em ?? null,
+    }, 409);
+  }
+  const { variante, ficha } = await contextoRevisao(c.env, revisao);
+  // Cálculo aplicado volta a rascunho editável, sem revisão; a revisão
+  // publicada some e a solicitação volta para elaboração se não restar
+  // nenhuma outra revisão publicada na obra.
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE motor_orcamentos SET revisao_id = NULL, status = 'rascunho', aplicado_em = NULL
+        WHERE revisao_id = ?`,
+    ).bind(revisao.id),
+    c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id = ?').bind(revisao.id),
+    c.env.DB.prepare(
+      `DELETE FROM orcamento_revisoes
+        WHERE id = ? AND status = 'publicada' AND visualizada_diretor_em IS NULL`,
+    ).bind(revisao.id),
+  ]).catch(async () => {
+    // motor_orcamentos pode não existir em banco antigo: tenta sem ele.
+    await c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id = ?')
+      .bind(revisao.id).run().catch(() => null);
+    await c.env.DB.prepare(
+      `DELETE FROM orcamento_revisoes
+        WHERE id = ? AND status = 'publicada' AND visualizada_diretor_em IS NULL`,
+    ).bind(revisao.id).run();
+  });
+  const restante = await carregarRevisao(c.env, revisao.id);
+  if (restante) {
+    return c.json({
+      erro: `o diretor já visualizou a ${rotuloRevisao(revisao.numero)}: a publicação não pode ser excluída. Publique uma revisão nova com a correção.`,
+    }, 409);
+  }
+  if (variante) {
+    const outra = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM orcamento_revisoes r
+         JOIN orcamento_variantes v ON v.id = r.variante_id
+        WHERE v.solicitacao_id = ? AND r.status <> 'rascunho'`,
+    ).bind(variante.solicitacao_id).first<{ n: number }>().catch(() => null);
+    if (!outra || outra.n === 0) {
+      await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'em_elaboracao');
+    }
+  }
+  await registrarAuditoria(c.env.DB, u, 'orcamento.publicacao_excluida',
+    'orcamento_revisao', revisao.id, {
+      rotulo: rotuloRevisao(revisao.numero), variante: variante?.nome ?? null,
+      ficha_id: ficha?.id ?? null, valor_centavos: revisao.valor_centavos,
+      publicada_em: revisao.publicada_em ?? null,
+    });
+  return c.json({ ok: true, excluida: rotuloRevisao(revisao.numero) });
 });
 
 /** Diretor pede revisão com motivo; a publicada continua congelada. */
