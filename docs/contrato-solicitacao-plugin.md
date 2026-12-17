@@ -1,6 +1,6 @@
 # Contrato solicitação ↔ plugin Revit
 
-Versão atual do contrato: **2.0** (`schema/solicitacao.schema.json`).
+Versão atual do contrato: **2.1** (`schema/solicitacao.schema.json`).
 Este documento é a fonte da verdade entre o renovar-sistema (quem produz o
 JSON) e o plugin do Revit (quem consome para gerar o anteprojeto).
 **Briefing pronto para passar ao agente do plugin:**
@@ -77,7 +77,7 @@ continua valendo na 2.0.
   `uma-agua-assimetrico.json` (uma água, platibanda/divisa só na
   esquerda, portão só na direita), `baldrame-20m-tocos.json` (nave de
   20 m, 1 oitão, k=4, tocos a 5 m e 15 m) e `geminado-2-naves.json`
-  (20 + 18 m, pilar compartilhado, duas calhas na divisa) — todos 2.0.
+  (20 + 18 m, pilar compartilhado, duas calhas na divisa) — todos 2.1.
 
 ## Unidades e convenções geométricas
 
@@ -128,7 +128,8 @@ continua valendo na 2.0.
 - **Mezanino**: `adicionais.mezanino.tipo` = `nao` | `total` | `parcial`.
   No parcial, `de`/`ate` são distâncias em metros **a partir da frente**
   (eixo Y), faixa de largura cheia. `total` cobre todo o comprimento
-  (`de`/`ate` vêm `null`). `escada`/`esperaLaje` só valem com mezanino.
+  (`de`/`ate` vêm `null`). `altura` (2.1, opcional/`null`) é a cota do
+  piso do mezanino em metros. `escada`/`esperaLaje` só valem com mezanino.
 - **Portões**: por lado, lista de `{qtd, largura, altura, posicao}`.
   `posicao` (quando informada) é a distância do centro do portão até a
   origem do lado (frente/fundo: a partir da esquerda, na **largura
@@ -214,7 +215,7 @@ continua valendo na 2.0.
 ## Enums fechados
 
 Valores fora destas listas são erro de contrato (o teste de fixtures falha):
-`versao: "2.0"`; `unidades: "m"`; `telhado.aguas`/`cobertura.aguas`: 1|2;
+`versao: "2.1"`; `unidades: "m"`; `telhado.aguas`/`cobertura.aguas`: 1|2;
 `caimentoUmaAgua`: `esquerda_para_direita|direita_para_esquerda`;
 `fundacao.tipo`: `sapata|bloco|estaca|radier`;
 `fundacao.solo.tipo`: `arenoso|argiloso|rochoso|aterro|desconhecido`;
@@ -248,14 +249,45 @@ plugin ignora o que ainda não gera, sem erro.
 O anteprojeto (PDF/DWG) sobe pela interface na pasta `Arquitetonico` ou como
 anteprojeto da revisão do orçamento — não há upload automático nesta versão.
 Junto, quando possível, um JSON de metadados com o mesmo `obraCodigo`,
-`variante.id`, `revisao.numero`, `versao` do contrato lida ("2.0") e os
+`variante.id`, `revisao.numero`, `versao` do contrato lida ("2.1") e os
 valores técnicos efetivamente usados (vãos, inclinação, apoios, naves,
 tocos), para conferência. Quantitativos para o motor de orçamento usam
 `pecas[].tipo` em `pilar_lateral`, `pilar_geminado`, `pilar_oitao`,
-`toco_baldrame`, `calice`, `sapata`, `tesoura`, `viga_oitao`, `terca`,
-`baldrame`, com o pilar geminado **uma vez só** e as duas calhas de cada
-divisa no comprimento de calha. Mudança de item pedida pelo cliente não
-edita revisão publicada: gera revisão nova no sistema e uma exportação nova.
+`toco_baldrame`, `calice`, `calice_toco`, `sapata`, `tesoura`,
+`viga_oitao`, `terca`, `baldrame`, `viga_mezanino`, `pilar_mezanino` e
+`escada`, com o pilar geminado **uma vez só** e as duas calhas de cada
+divisa no comprimento de calha. `pecas[].secao` conhecida é honrada,
+mas as regras de composição mandam: vigas/laje/escada do mezanino vão
+para `MEZANINO`; baldrame/tocos/cálices dos tocos vão para
+`FECHAMENTOS` quando há fechamento em alvenaria de blocos/placas e para
+`ADICIONAIS` sem ele; peças já incluídas nos índices não repetem.
+
+**Interligação modelo × ficha (2.1, caso Ivan Moura 17/12/2026):** o JSON
+de quantitativos pode trazer bloco opcional `modelo` com o que foi
+efetivamente modelado — `largura_m`, `comprimento_m`, `pe_direito_m`,
+`aguas`, `inclinacao_pct`, `naves {quantidade, larguras_m}`,
+`mezanino {tem, tipo, de_m, ate_m, altura_m, escada}`,
+`adicionais {piso, baldrame, marquise, anexo, mezanino}`,
+`baldrame_onde`, `fechamento {area_m2, tipo, lados}` e `calha_lados`.
+Na importação o sistema compara com a ficha e gera **sugestões
+revisáveis campo a campo + Aceitar tudo** (só engenheiro, no motor):
+importar nunca sobrescreve a solicitação. Aceitar atualiza ficha,
+prévia e histórico/auditoria e recalcula o orçamento em cálculo
+rascunho novo; revisão publicada continua congelada. Ausência no JSON
+não desmarca adicional/mezanino (pode ainda não estar modelado, como
+escada/telha); só `false` explícito sugere desmarcar. Área sozinha sem
+dimensões/lados vira conferência, sem inventar medida.
+
+**Peso de transporte:** mandar `peso_transportavel_t` (só peças
+pré-moldadas que viajam), `peso_fundacao_local_t` (sapatas e cálices
+moldados no local, fora do transporte), `peso_total_t` (bruto) e
+`peso_telha_incluido` (true/false). Sem transportável explícito, o
+motor usa `peso_total_t - peso_fundacao_local_t`; `peso_total_t`
+sozinho é o formato legado e já deve vir sem fundação local. Telha não
+modelada entra por estimativa editável só quando
+`peso_telha_incluido` não é `true`. Mudança de item pedida pelo cliente
+não edita revisão publicada: gera revisão nova no sistema e uma
+exportação nova.
 
 ## Evolução do contrato
 
@@ -273,7 +305,9 @@ edita revisão publicada: gera revisão nova no sistema e uma exportação nova.
 ## Briefing para o agente do plugin (copiar/colar)
 
 > Você desenvolve o plugin do Revit da Renovar. O contrato de entrada
-> mudou para a **versão 2.0** (decisões de Theophanes de 16/12/2026,
+> mudou para a **versão 2.1** (2.0 de 16/12/2026 + interligação
+> modelo × ficha e peso transportável de 17/12/2026; decisões de
+> Theophanes de 16/12/2026,
 > capítulos 8 e 9 das suas sugestões). É **quebra limpa, sem
 > depreciação**: ninguém usa a 1.x ainda, então campo removido some de
 > vez — não trate 1.0/1.1 como formato válido novo, só o gabarito
@@ -389,13 +423,21 @@ edita revisão publicada: gera revisão nova no sistema e uma exportação nova.
 > `calice`, `sapata`, `tesoura`, `viga_oitao`, `terca`, `baldrame` —
 > com `quantidade`, `comprimento_m` e `volume_m3` total das peças;
 > `comprimentos.calha_m` incluindo as duas calhas de cada divisa;
-> `volumes.baldrame_m3` pela regra H=vao/12; e `peso_total_t` com o
-> pilar geminado uma vez só. Junto do anteprojeto (PDF/DWG na pasta
+> `volumes.baldrame_m3` pela regra H=vao/12; `viga_mezanino`/
+> `pilar_mezanino`/`escada` para o mezanino; bloco `modelo` com
+> dimensões, pé-direito, naves, mezanino (tipo/altura/escada),
+> adicionais, baldrame_onde, fechamento e calha_lados efetivamente
+> modelados; e pesos `peso_transportavel_t` (só pré-moldadas que
+> viajam), `peso_fundacao_local_t` (sapatas/cálices moldados no
+> local, fora do transporte), `peso_total_t` bruto e
+> `peso_telha_incluido`, com o pilar geminado uma vez só. Divergência
+> modelo × ficha vira sugestão revisável no sistema, nunca
+> sobrescreve direto. Junto do anteprojeto (PDF/DWG na pasta
 > da obra), devolva quando possível o JSON de metadados com
 > `obraCodigo`, `variante.id`, `revisao.numero`, `versao` lida
-> ("2.0") e os valores técnicos efetivamente usados.
+> ("2.1") e os valores técnicos efetivamente usados.
 >
-> **Ordem sugerida no plugin:** ler a 2.0 e os fixtures novos →
+> **Ordem sugerida no plugin:** ler a 2.1 e os fixtures novos →
 > platibanda por lateral e oitão com tesoura → vários oitões com
 > viga → baldrame/tocos → naves do geminado (eixos internos, pilar
 > compartilhado, duas calhas) → terças com vão até 7,20 m →

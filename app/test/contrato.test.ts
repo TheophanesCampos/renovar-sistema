@@ -41,7 +41,7 @@ function validar(valor: unknown, regra: Record<string, unknown>, caminho: string
     }
     if (regra.additionalProperties === false) {
       for (const chave of Object.keys(obj)) {
-        if (!(chave in props)) erros.push(`${caminho}.${chave}: campo fora do contrato 2.0`);
+        if (!(chave in props)) erros.push(`${caminho}.${chave}: campo fora do contrato 2.1`);
       }
     }
   }
@@ -62,7 +62,7 @@ describe('contrato solicitação ↔ plugin Revit', () => {
       expect(errosDe(fixture), arquivo).toEqual([]);
       const soma = fixture.tecnico.vaosPorticos.reduce((a: number, b: number) => a + b, 0);
       expect(Math.abs(soma - fixture.galpao.comprimento), arquivo).toBeLessThanOrEqual(0.02);
-      expect(fixture.versao, arquivo).toBe('2.0');
+      expect(fixture.versao, arquivo).toBe('2.1');
       const somaNaves = fixture.galpao.naves.larguras.reduce((a: number, b: number) => a + b, 0);
       expect(Math.abs(somaNaves - fixture.galpao.largura), arquivo).toBeLessThanOrEqual(0.02);
       expect(fixture.galpao.naves.larguras.length, arquivo).toBe(fixture.galpao.naves.quantidade);
@@ -85,7 +85,7 @@ describe('contrato solicitação ↔ plugin Revit', () => {
           piso: { tem: true, trafego: 'pesado' },
           baldrame: { onde: 'perimetro' },
           marquise: { tem: true, projecao: 2.5, alturaLivre: 4.5 },
-          mezanino: { tipo: 'parcial', de: 0, ate: 10, escada: true },
+          mezanino: { tipo: 'parcial', de: 0, ate: 10, altura: 4.8, escada: true },
           lados: { frente: { portoes: [{ qtd: 1, largura: 5, altura: 5 }], marquise: 2.5 }, esquerda: { platibanda: true } },
           captacaoAgua: true, observacoes: '',
         },
@@ -96,7 +96,7 @@ describe('contrato solicitação ↔ plugin Revit', () => {
     );
     expect(errosDe(saida)).toEqual([]);
     const adicionais = saida.adicionais as Record<string, Record<string, unknown>>;
-    expect(adicionais.mezanino).toMatchObject({ tipo: 'parcial', de: 0, ate: 10, escada: true });
+    expect(adicionais.mezanino).toMatchObject({ tipo: 'parcial', de: 0, ate: 10, altura: 4.8, escada: true });
     expect(adicionais.marquise.lados).toEqual(['frente']);
     expect((saida.tecnico as Record<string, unknown>).platibanda).toBe(true);
   });
@@ -113,7 +113,7 @@ describe('contrato solicitação ↔ plugin Revit', () => {
     expect((saida.cliente as Record<string, unknown>).telefone).toBeNull();
   });
 
-  it('exportação 2.0: caimento, afastamentos, seções e fundação; sem obsGerador', () => {
+  it('exportação 2.1: caimento, afastamentos, seções e fundação; sem obsGerador', () => {
     const saida = montarExportacao(
       {
         id: 'f3', codigo: '2026-022',
@@ -135,7 +135,7 @@ describe('contrato solicitação ↔ plugin Revit', () => {
       null, { variante: null, revisao: null },
     );
     expect(errosDe(saida)).toEqual([]);
-    expect(saida.versao).toBe('2.0');
+    expect(saida.versao).toBe('2.1');
     const galpao = saida.galpao as Record<string, Record<string, unknown>>;
     expect(galpao.telhado.caimentoUmaAgua).toBe('direita_para_esquerda');
     const obra = saida.obra as Record<string, Record<string, unknown>>;

@@ -71,6 +71,9 @@ total).
   `GET /motor/textos/historico`, `POST /motor/textos/:id/restaurar`
   (mesma regra: restaurar cria versão nova)
 - `POST/GET /obras/:fichaId/motor/quantitativos` (origem `revit`/`manual`)
+- `GET /obras/:fichaId/motor/sugestoes-modelo`,
+  `POST /motor/sugestoes-modelo/:id/campos/:campo`,
+  `POST /motor/sugestoes-modelo/:id/aceitar-tudo` (só engenheiro)
 - `POST /obras/:fichaId/motor/calcular`, `GET /obras/:fichaId/motor/orcamentos`
 - `POST /motor/orcamentos/:id/aplicar-revisao`
 - `GET /motor/orcamentos/:id/planilha.xlsx|pdf` e
@@ -97,6 +100,40 @@ total).
 ```
 
 Campo desconhecido é ignorado; ausente/nulo = não informado (não inventar).
+
+## Interligação modelo × ficha + peso transportável (17/12/2026)
+
+Caso Ivan Moura 2026-001: ficha com pé-direito 7,50 e mezanino total em
+campos separados (`adicionais.mezanino=true` + `mezanino.tipo=total`),
+modelo com pé-direito 7,80 e mezanino em 4,80. O motor aceita os
+formatos separados/objeto/booleano do mezanino sem aviso falso de laje.
+O JSON de quantitativos pode trazer bloco `modelo` (dimensões,
+pé-direito, águas/inclinação, naves, mezanino tipo/faixa/altura/escada,
+adicionais, `baldrame_onde`, fechamento tipo/lados, `calha_lados`).
+Importar compara com a ficha e grava sugestões em
+`motor_sugestoes_modelo` (migração `0013`): painel "Modelo × ficha" na
+aba Orçamento, campo a campo (Recusar/Ciente à esquerda, Aceitar à
+direita) + Aceitar tudo, só engenheiro. Importar nunca altera a ficha;
+aceitar atualiza ficha/prévia, grava histórico/auditoria e recalcula a
+variante em cálculo rascunho novo, preservando itens manuais/ajustes.
+Revisão publicada e cabeçalho da planilha aplicada ficam congelados
+(`cabecalho_snapshot`). Ausência no JSON não desmarca
+adicional/mezanino; só `false` explícito sugere desmarcar. Área sozinha
+sem dimensões/lados é conferência sem botão de aceitar.
+
+Composição sem duplicar: fundação/estrutura/cobertura/calha em
+ESTRUTURA GERAL; laje PI, vigas do mezanino, pilares/apoios do mezanino
+e escada em MEZANINO; baldrame/tocos/cálices dos tocos em FECHAMENTOS
+quando há fechamento em alvenaria de blocos/placas, senão em ADICIONAIS.
+Pilares laterais/tesouras/terças/sapatas/cálices de pilares já estão nos
+índices e não repetem; cálice combinado não repete a parte dos tocos
+quando `calice_toco` vem separado.
+
+Peso de transporte é o **transportável**: `peso_transportavel_t`
+explícito; senão `peso_total_t - peso_fundacao_local_t`; senão
+`peso_total_t` legado (já sem fundação local). Sapatas e cálices
+moldados no local nunca viajam. Estimativa de telha só soma quando
+`peso_telha_incluido` não é `true`.
 
 ## Pacote ficha → planilha + custo de distância (16/12/2026)
 
@@ -132,8 +169,8 @@ Decisões do Theophanes aplicadas sobre a primeira fatia:
   a versão usada e a planilha antiga continua com o texto da versão dela.
 - **Custo de distância incremental:** preço padrão é Eunápolis (fabricação,
   entrega e montagem local já inclusos). Outra cidade entra só como
-  acréscimo: transporte (peso das peças dos quantitativos `peso_total_t` ou
-  estimativa por volume, caminhão 8 t editável, aproveitamento real da
+  acréscimo: transporte (peso transportável dos quantitativos, sem
+  fundação moldada no local, caminhão 8 t editável, aproveitamento real da
   carga — peça longa pode gerar viagem extra —, viagens por teto, motorista
   R$ 250/viagem, diesel R$ 8/l, consumo ida carregado 3,5 km/l e volta vazio
   4,5 km/l editáveis, desgaste/km e pedágio), equipe (marmita/refeições,
@@ -186,10 +223,11 @@ Decisões do Theophanes aplicadas sobre a primeira fatia:
   `banheiro{quantidade,area_m2}`, `portoes[{descricao,quantidade,largura_m,
   altura_m,area_m2}]`, `areas.lanternim_m2/banheiro_m2` e
   `volumes.fundacao_m3/escada_m3/piso_m3`.
-- **Peso obrigatório:** só `peso_total_t` explícito do Revit (ou peso
-  manual explícito dele). Sem peso, **cálculo com distância bloqueia
-  (422)** e **fechar/aplicar na revisão bloqueia (422)**. Não se estima
-  peso por volume.
+- **Peso obrigatório:** peso transportável explícito do Revit
+  (`peso_transportavel_t`, ou bruto menos fundação local, ou legado sem
+  fundação local) ou peso manual explícito dele. Sem peso transportável,
+  **cálculo com distância bloqueia (422)** e **fechar/aplicar na revisão
+  bloqueia (422)**. Não se estima peso por volume.
 - **"Já incluso"** aparece na tela como **entrega local já no preço
   padrão**: o preço padrão já considera fabricação, entrega e
   montagem local em Eunápolis; o campo desconta essa parcela do custo de

@@ -3,11 +3,12 @@ import { registrarAuditoria } from './auditoria';
 import {
   calcularDistancia, calcularOrcamentoMotor, conferirQuantitativos, dadosFichaMotor,
   embutirAcrescimoSimplificado, gerarMemorialCalculo, INSUMOS_PADRAO, itensPublicos, MODELO_PRECOS, naoIncluiDoEscopo,
-  normalizarComposicao, pesoPecasToneladas, resumoPublico, validarEntradaDistancia, validarInsumos,
+  normalizarComposicao, pesoPecasToneladas, pesoTransportavelDetalhe, resumoPublico, validarEntradaDistancia, validarInsumos,
   validarQuantitativos,
   UNIDADES, type InsumosMotor, type ItemCalculado, type ItemQuantitativo, type PrecoTabela, type Quantitativos, type Unidade,
 } from './motor-calculo';
 import { TEXTOS_V1, validarInterruptores, validarTextos, type TextosBiblioteca } from './motor-textos';
+import { aplicarSugestoesModelo, gerarSugestoesModelo, type SugestaoModelo } from './modelo-sugestoes';
 import { rotuloDocumento } from './cliente-dados';
 import { gerarPlanilhaImpressaHtml, gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx, nomeArquivoPlanilha, type CabecalhoPlanilha } from './motor-planilha';
 import { carregarFicha, dadosDaFicha } from './obra-base';
@@ -401,10 +402,11 @@ motor.post('/motor/composicoes', async (c) => {
 motor.post('/motor/transporte/simular', async (c) => {
   const corpo = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
   const entrada = validarEntradaDistancia(corpo?.distancia ?? corpo);
-  const peso = entrada.pesoPecasT ?? null;
+  const quantSim = corpo?.quantitativos ? validarQuantitativos(corpo.quantitativos) : null;
+  const peso = entrada.pesoPecasT ?? (quantSim ? pesoPecasToneladas(quantSim) : null);
   if (entrada.distanciaKm && entrada.distanciaKm > 0 && !peso) {
     return c.json({
-      erro: 'Informe o peso_total_t explícito das peças (Revit) para calcular o transporte. Não estimamos o peso por volume.',
+      erro: 'Informe o peso transportável explícito das peças pré-moldadas (Revit) para calcular o transporte. Sapatas/cálices moldados no local não viajam e não estimamos peso por volume.',
       codigo: 'peso_obrigatorio',
     }, 422);
   }
@@ -421,19 +423,46 @@ motor.post('/obras/:fichaId/motor/quantitativos', async (c) => {
   const quantitativos = validarQuantitativos(corpo?.quantitativos ?? corpo);
   if (!quantitativos) return c.json({ erro: 'quantitativos inválidos: envie o JSON do anteprojeto ou preencha as áreas/peças' }, 400);
   const origem = corpo?.origem === 'revit' ? 'revit' : 'manual';
-  const avisos = conferirQuantitativos(dadosFichaMotor(dadosDaFicha(ficha)), quantitativos);
+  const dadosFicha = dadosDaFicha(ficha);
+  const avisos = conferirQuantitativos(dadosFichaMotor(dadosFicha), quantitativos);
   const id = crypto.randomUUID();
   const agora = new Date().toISOString();
+  const varianteId = corpo?.variante_id ? String(corpo.variante_id) : null;
+  const revisaoId = corpo?.revisao_id ? String(corpo.revisao_id) : null;
   await c.env.DB.prepare(
     `INSERT INTO motor_quantitativos (id, ficha_id, variante_id, revisao_id, origem, identificacao, itens, avisos, criado_por, criado_em)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(id, ficha.id,
-    corpo?.variante_id ? String(corpo.variante_id) : null,
-    corpo?.revisao_id ? String(corpo.revisao_id) : null,
+  ).bind(id, ficha.id, varianteId, revisaoId,
     origem, JSON.stringify(quantitativos.identificacao), JSON.stringify(quantitativos),
     JSON.stringify(avisos), u.email, agora).run();
-  await registrarAuditoria(c.env.DB, u, 'motor.quantitativos', 'ficha', ficha.id, { origem, avisos: avisos.length });
-  return c.json({ id, origem, quantitativos, avisos }, 201);
+  // Interligação: divergência modelo x ficha vira sugestão revisável.
+  // Importar nunca sobrescreve a solicitação; só o aceite altera.
+  const camposSugeridos = gerarSugestoesModelo(dadosFicha, quantitativos);
+  let sugestoesModelo: Record<string, unknown> | null = null;
+  if (camposSugeridos.length) {
+    const sugestaoId = crypto.randomUUID();
+    await c.env.DB.prepare(
+      `INSERT INTO motor_sugestoes_modelo
+         (id, ficha_id, quantitativo_id, variante_id, revisao_id, campos, decisoes, status, criado_por, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?, '{}', 'pendente', ?, ?)`,
+    ).bind(sugestaoId, ficha.id, id, varianteId, revisaoId,
+      JSON.stringify(camposSugeridos), u.email, agora).run();
+    sugestoesModelo = {
+      id: sugestaoId, ficha_id: ficha.id, quantitativo_id: id,
+      variante_id: varianteId, revisao_id: revisaoId,
+      campos: camposSugeridos, decisoes: {}, status: 'pendente', criado_em: agora,
+    };
+  }
+  const pesoDetalhe = pesoTransportavelDetalhe(quantitativos);
+  await registrarAuditoria(c.env.DB, u, 'motor.quantitativos', 'ficha', ficha.id,
+    { origem, avisos: avisos.length, sugestoes_modelo: camposSugeridos.length,
+      peso_transportavel_t: pesoDetalhe.transportavel_t });
+  return c.json({
+    id, origem, quantitativos, avisos,
+    peso_transportavel_t: pesoDetalhe.transportavel_t,
+    peso_detalhe: pesoDetalhe,
+    sugestoes_modelo: sugestoesModelo,
+  }, 201);
 });
 
 motor.get('/obras/:fichaId/motor/quantitativos', async (c) => {
@@ -441,12 +470,17 @@ motor.get('/obras/:fichaId/motor/quantitativos', async (c) => {
     'SELECT id, variante_id, revisao_id, origem, identificacao, itens, avisos, criado_por, criado_em FROM motor_quantitativos WHERE ficha_id = ? ORDER BY criado_em DESC LIMIT 50',
   ).bind(c.req.param('fichaId')).all<Record<string, unknown>>();
   return c.json({
-    quantitativos: results.map((r) => ({
-      ...r,
-      identificacao: JSON.parse(String(r.identificacao || '{}')),
-      itens: JSON.parse(String(r.itens || '{}')),
-      avisos: JSON.parse(String(r.avisos || '[]')),
-    })),
+    quantitativos: results.map((r) => {
+      const itens = JSON.parse(String(r.itens || '{}'));
+      const validado = validarQuantitativos(itens);
+      return {
+        ...r,
+        identificacao: JSON.parse(String(r.identificacao || '{}')),
+        itens,
+        avisos: JSON.parse(String(r.avisos || '[]')),
+        peso_transportavel_t: validado ? pesoPecasToneladas(validado) : null,
+      };
+    }),
   });
 });
 
@@ -457,7 +491,7 @@ interface MotorOrcamentoLinha {
   total_centavos: number; area_m2: number | null; prazo_dias: number | null;
   pagamento: string; validade_dias: number; condicoes: string; status: string;
   distancia?: string; interruptores?: string; nao_inclui?: string;
-  textos_versao?: number; insumos_snapshot?: string;
+  textos_versao?: number; insumos_snapshot?: string; cabecalho_snapshot?: string | null;
   aplicado_em: string | null; criado_por: string; criado_em: string;
 }
 
@@ -541,13 +575,13 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
     const km = Number(obraDados.distanciaKm);
     if (Number.isFinite(km) && km > 0) entradaDistancia.distanciaKm = km;
   }
-  // Peso das peças obrigatório do Revit para transporte: sem
-  // peso_total_t explícito (quantitativos) nem peso manual explícito,
-  // cálculo com distância bloqueia. Nunca estimar por volume.
+  // Peso transportável obrigatório do Revit para transporte: só peças
+  // pré-moldadas. Sapatas/cálices moldados no local ficam fora; sem
+  // peso explícito (quantitativos ou manual), distância bloqueia.
   const pesoExplicito = entradaDistancia.pesoPecasT ?? pesoPecasToneladas(quantitativos);
   if (entradaDistancia.distanciaKm && entradaDistancia.distanciaKm > 0 && !pesoExplicito) {
     return c.json({
-      erro: 'Informe o peso_total_t explícito das peças (Revit) para calcular com distância/transporte. Não estimamos o peso por volume.',
+      erro: 'Informe o peso transportável explícito das peças pré-moldadas (Revit) para calcular com distância/transporte. Sapatas/cálices moldados no local não viajam e não estimamos peso por volume.',
       codigo: 'peso_obrigatorio',
     }, 422);
   }
@@ -561,6 +595,7 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
   // ainda não devolve; entra no peso de transporte marcado como estimativa.
   const coberturaM2 = quantitativos.areas.cobertura_m2 ?? quantitativos.areas.projecao_m2 ?? null;
   const pesoTelhaT = coberturaM2 && insumos.pesoTelhaKgM2 > 0
+    && quantitativos.peso_telha_incluido !== true
     ? Math.round(coberturaM2 * insumos.pesoTelhaKgM2 / 10) / 100 : 0;
   const entradaComTelha = pesoTelhaT && entradaDistancia.distanciaKm
     ? { ...entradaDistancia, pesoPecasT: (pesoExplicito ?? 0) + pesoTelhaT }
@@ -568,7 +603,7 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
   const distancia = calcularDistancia(entradaComTelha, insumos, pesoPecasToneladas(quantitativos));
   if (pesoTelhaT && entradaDistancia.distanciaKm) {
     distancia.pesoTelhaEstimadoT = pesoTelhaT;
-    distancia.avisos.push(`Peso da telha estimado em ${String(pesoTelhaT).replace('.', ',')} t (${String(coberturaM2).replace('.', ',')} m² × ${String(insumos.pesoTelhaKgM2).replace('.', ',')} kg/m², insumo editável) somado ao peso das peças para o transporte.`);
+    distancia.avisos.push(`Peso da telha estimado em ${String(pesoTelhaT).replace('.', ',')} t (${String(coberturaM2).replace('.', ',')} m² × ${String(insumos.pesoTelhaKgM2).replace('.', ',')} kg/m², insumo editável) somado ao peso transportável das peças pré-moldadas. Sapatas/cálices moldados no local ficam fora.`);
   }
   const itensFinais = normalizarComposicao(embutirAcrescimoSimplificado(
     base.itens, distancia.transporteLiquidoCentavos, distancia.montagemCentavos));
@@ -639,6 +674,12 @@ motor.get('/obras/:fichaId/motor/orcamentos', async (c) => {
 });
 
 async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<CabecalhoPlanilha | null> {
+  if (orc.cabecalho_snapshot) {
+    try {
+      const snapshot = JSON.parse(orc.cabecalho_snapshot) as CabecalhoPlanilha;
+      if (snapshot && typeof snapshot === 'object' && snapshot.cliente) return snapshot;
+    } catch { /* snapshot ilegível: monta do estado atual */ }
+  }
   const ficha = await carregarFicha(env, orc.ficha_id);
   if (!ficha) return null;
   const dados = dadosDaFicha(ficha);
@@ -699,6 +740,296 @@ async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<Cabe
 
 const carregarMotorOrcamento = (env: Env, id: string): Promise<MotorOrcamentoLinha | null> =>
   env.DB.prepare('SELECT * FROM motor_orcamentos WHERE id = ?').bind(id).first<MotorOrcamentoLinha>();
+
+// ---------- Sugestões do modelo (interligação quantitativos -> ficha) ----------
+// Só engenheiro (middleware do motor). Importar não sobrescreve: cada
+// divergência espera aceite/recusa campo a campo ou Aceitar tudo.
+// Aceitar atualiza ficha/prévia e gera cálculo novo em rascunho para a
+// variante, preservando histórico; revisão publicada e planilha do
+// diretor ficam congeladas (snapshot do cabeçalho).
+interface SugestaoModeloLinha {
+  id: string; ficha_id: string; quantitativo_id: string;
+  variante_id: string | null; revisao_id: string | null;
+  campos: string; decisoes: string; status: string;
+  criado_por: string; criado_em: string; revisado_em: string | null;
+}
+
+const parseSugestaoModelo = (r: SugestaoModeloLinha) => ({
+  ...r,
+  campos: JSON.parse(r.campos || '[]') as SugestaoModelo[],
+  decisoes: JSON.parse(r.decisoes || '{}') as Record<string, unknown>,
+});
+
+async function congelarCabecalhosAplicados(
+  env: Env, fichaId: string, varianteId: string | null,
+): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM motor_orcamentos
+      WHERE ficha_id = ? AND status = 'aplicado' AND cabecalho_snapshot IS NULL
+        AND (? IS NULL OR variante_id = ? OR variante_id IS NULL)`,
+  ).bind(fichaId, varianteId, varianteId).all<MotorOrcamentoLinha>().catch(() => ({ results: [] as MotorOrcamentoLinha[] }));
+  for (const orc of results) {
+    const cab = await cabecalhoDaObra(env, { ...orc, cabecalho_snapshot: null });
+    if (!cab) continue;
+    await env.DB.prepare('UPDATE motor_orcamentos SET cabecalho_snapshot = ? WHERE id = ?')
+      .bind(JSON.stringify(cab), orc.id).run().catch(() => null);
+  }
+}
+
+async function recalcularAposSugestaoModelo(
+  env: Env, u: Usuario, fichaId: string,
+  varianteId: string | null, quantitativoId: string,
+): Promise<{ id: string; total_centavos: number; area_m2: number | null } | null> {
+  let atual: MotorOrcamentoLinha | null = null;
+  if (varianteId) {
+    atual = await env.DB.prepare(
+      `SELECT * FROM motor_orcamentos WHERE ficha_id = ? AND variante_id = ?
+        ORDER BY criado_em DESC LIMIT 1`,
+    ).bind(fichaId, varianteId).first<MotorOrcamentoLinha>();
+    if (!atual) {
+      const totalVariantes = await env.DB.prepare(
+        `SELECT COUNT(*) AS total FROM orcamento_variantes v
+          JOIN solicitacoes_orcamento s ON s.id = v.solicitacao_id
+          WHERE s.ficha_id = ?`,
+      ).bind(fichaId).first<{ total: number }>().catch(() => null);
+      if ((totalVariantes?.total ?? 0) <= 1) {
+        atual = await env.DB.prepare(
+          `SELECT * FROM motor_orcamentos WHERE ficha_id = ? AND variante_id IS NULL
+            ORDER BY criado_em DESC LIMIT 1`,
+        ).bind(fichaId).first<MotorOrcamentoLinha>();
+      }
+    }
+  } else {
+    atual = await env.DB.prepare(
+      'SELECT * FROM motor_orcamentos WHERE ficha_id = ? ORDER BY criado_em DESC LIMIT 1',
+    ).bind(fichaId).first<MotorOrcamentoLinha>();
+  }
+  if (!atual?.tabela_id) return null;
+  const quantLinha = await env.DB.prepare(
+    'SELECT id, itens FROM motor_quantitativos WHERE id = ? AND ficha_id = ?',
+  ).bind(quantitativoId || atual.quantitativo_id || '', fichaId)
+    .first<{ id: string; itens: string }>();
+  if (!quantLinha) return null;
+  const quantitativos = validarQuantitativos(JSON.parse(quantLinha.itens));
+  const ficha = await carregarFicha(env, fichaId);
+  if (!quantitativos || !ficha) return null;
+  const dadosFicha = dadosDaFicha(ficha);
+  const fichaMotor = dadosFichaMotor(dadosFicha);
+  const tabela = await precosDaTabela(env, atual.tabela_id);
+  const itensAtuais = JSON.parse(atual.itens || '[]') as ItemCalculado[];
+  const manuais: ItemQuantitativo[] = itensAtuais
+    .filter((i) => i.codigo.startsWith('manual') || i.codigo.startsWith('catalogo:')
+      || i.codigo.startsWith('padrao:'))
+    .map((i) => ({
+      codigo: i.codigo.startsWith('catalogo:') ? 'manual' : i.codigo,
+      descricao: i.descricao, secao: i.secao, unidade: i.unidade,
+      quantidade: i.quantidade,
+      preco_centavos: i.preco_base_unit_centavos ?? i.preco_unit_centavos,
+      catalogo_id: i.codigo.startsWith('catalogo:') ? i.codigo.slice(9) : null,
+      adicionar_ao_catalogo: false,
+    }));
+  const ajustes = itensAtuais.filter((i) => i.ajuste_manual
+    && !i.codigo.startsWith('manual') && !i.codigo.startsWith('catalogo:')
+    && !i.codigo.startsWith('padrao:'));
+  const insumos = validarInsumos(JSON.parse(atual.insumos_snapshot || '{}'));
+  const base = calcularOrcamentoMotor(fichaMotor, quantitativos, tabela, {}, manuais, {
+    cubCentavosM2: insumos.cubCentavosM2,
+    portaoCentavosM2: insumos.portaoCentavosM2,
+  });
+  const memoria = JSON.parse(atual.distancia || '{}') as any;
+  const entradaDistancia = validarEntradaDistancia(memoria?.entrada ?? {});
+  const pesoTransportavel = pesoPecasToneladas(quantitativos);
+  // Peso antigo igual ao total bruto (com fundação local) não pode
+  // continuar viajando: volta para o transportável do modelo.
+  if (entradaDistancia.pesoPecasT && quantitativos.peso_total_t && pesoTransportavel
+    && Math.abs(entradaDistancia.pesoPecasT - quantitativos.peso_total_t) < 0.001
+    && Math.abs(pesoTransportavel - quantitativos.peso_total_t) >= 0.001) {
+    entradaDistancia.pesoPecasT = pesoTransportavel;
+  }
+  const pesoExplicito = entradaDistancia.pesoPecasT ?? pesoTransportavel;
+  const coberturaM2 = quantitativos.areas.cobertura_m2 ?? quantitativos.areas.projecao_m2 ?? null;
+  const pesoTelhaT = coberturaM2 && insumos.pesoTelhaKgM2 > 0
+    && quantitativos.peso_telha_incluido !== true
+    ? Math.round(coberturaM2 * insumos.pesoTelhaKgM2 / 10) / 100 : 0;
+  const entradaComTelha = pesoTelhaT && entradaDistancia.distanciaKm
+    ? { ...entradaDistancia, pesoPecasT: (pesoExplicito ?? 0) + pesoTelhaT }
+    : entradaDistancia;
+  const distancia = calcularDistancia(entradaComTelha, insumos, pesoTransportavel);
+  if (pesoTelhaT && entradaDistancia.distanciaKm) {
+    distancia.pesoTelhaEstimadoT = pesoTelhaT;
+    distancia.avisos.push(`Peso da telha estimado em ${String(pesoTelhaT).replace('.', ',')} t somado ao peso transportável das peças pré-moldadas. Sapatas/cálices moldados no local ficam fora.`);
+  }
+  let itensFinais = normalizarComposicao(embutirAcrescimoSimplificado(
+    base.itens, distancia.transporteLiquidoCentavos, distancia.montagemCentavos));
+  if (ajustes.length) {
+    const porCodigo = new Map(ajustes.map((i) => [i.codigo, i]));
+    itensFinais = normalizarComposicao(itensFinais.map((i) => {
+      const ajuste = porCodigo.get(i.codigo);
+      if (!ajuste) return i;
+      const precoBase = ajuste.preco_base_unit_centavos ?? ajuste.preco_unit_centavos;
+      const unitT = i.acrescimo_transporte_unit_centavos ?? 0;
+      const unitM = i.acrescimo_montagem_unit_centavos ?? 0;
+      const total = Math.round(ajuste.quantidade * precoBase)
+        + Math.round(ajuste.quantidade * (unitT + unitM));
+      return {
+        ...i, descricao: ajuste.descricao, quantidade: ajuste.quantidade,
+        unidade: ajuste.unidade, preco_base_unit_centavos: precoBase,
+        ajuste_manual: true, preco_unit_centavos: Math.round(total / ajuste.quantidade),
+        total_centavos: total,
+      };
+    }));
+  }
+  const totalCentavos = itensFinais.reduce((soma, i) => soma + i.total_centavos, 0);
+  const avisos = [...new Set([...base.avisos, ...distancia.avisos,
+    'Recalculado após aceite de sugestão do modelo; cálculo anterior ficou no histórico.'])];
+  const naoInclui = naoIncluiDoEscopo(fichaMotor, base.itens,
+    typeof dadosFicha.captacaoAgua === 'boolean' ? dadosFicha.captacaoAgua : null);
+  let revisaoRascunhoId: string | null = atual.status === 'rascunho' ? atual.revisao_id : null;
+  if (!revisaoRascunhoId && varianteId) {
+    const rev = await env.DB.prepare(
+      `SELECT id FROM orcamento_revisoes WHERE variante_id = ? AND status = 'rascunho'
+        ORDER BY numero DESC LIMIT 1`,
+    ).bind(varianteId).first<{ id: string }>().catch(() => null);
+    revisaoRascunhoId = rev?.id ?? null;
+  }
+  const id = crypto.randomUUID();
+  const agora = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO motor_orcamentos (id, ficha_id, variante_id, revisao_id, tabela_id, quantitativo_id,
+       itens, avisos, total_centavos, area_m2, prazo_dias, pagamento, validade_dias, condicoes,
+       status, criado_por, criado_em, atualizado_em,
+       distancia, interruptores, nao_inclui, textos_versao, insumos_snapshot)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, fichaId, varianteId ?? atual.variante_id, revisaoRascunhoId,
+    atual.tabela_id, quantLinha.id,
+    JSON.stringify(itensFinais), JSON.stringify(avisos), totalCentavos, base.area_m2,
+    atual.prazo_dias, atual.pagamento, atual.validade_dias, atual.condicoes,
+    u.email, agora, agora,
+    JSON.stringify({ entrada: entradaDistancia, resultado: distancia }),
+    atual.interruptores ?? '{}', JSON.stringify(naoInclui),
+    atual.textos_versao ?? 1, atual.insumos_snapshot ?? '{}').run();
+  await registrarAuditoria(env.DB, u, 'motor.recalculado_sugestao_modelo', 'ficha', fichaId,
+    { motor_orcamento_id: id, anterior_id: atual.id, total_centavos: totalCentavos });
+  return { id, total_centavos: totalCentavos, area_m2: base.area_m2 };
+}
+
+async function decidirSugestoesModelo(
+  env: Env, u: Usuario, sugestaoId: string,
+  selecao: { campo: string; decisao: 'aceitar' | 'recusar' }[] | 'aceitar-tudo',
+): Promise<{ statusHttp: number; corpo: Record<string, unknown> }> {
+  const linha = await env.DB.prepare('SELECT * FROM motor_sugestoes_modelo WHERE id = ?')
+    .bind(sugestaoId).first<SugestaoModeloLinha>().catch(() => null);
+  if (!linha) return { statusHttp: 404, corpo: { erro: 'sugestão do modelo não encontrada' } };
+  const sugestao = parseSugestaoModelo(linha);
+  const pendentes = sugestao.campos.filter((campo) => !(campo.campo in sugestao.decisoes));
+  const escolhidas = selecao === 'aceitar-tudo'
+    ? pendentes.map((campo) => ({
+        campo: campo.campo,
+        decisao: campo.aplicavel ? 'aceitar' as const : 'ciente' as const,
+      }))
+    : selecao;
+  if (!escolhidas.length) {
+    return { statusHttp: 409, corpo: { erro: 'nenhum campo pendente nesta sugestão do modelo' } };
+  }
+  for (const escolha of escolhidas) {
+    const campo = sugestao.campos.find((c) => c.campo === escolha.campo);
+    if (!campo) return { statusHttp: 400, corpo: { erro: `campo não veio nesta sugestão: ${escolha.campo}` } };
+    if (escolha.campo in sugestao.decisoes) {
+      return { statusHttp: 409, corpo: { erro: `campo já revisado: ${campo.rotulo}` } };
+    }
+    if (escolha.decisao === 'aceitar' && !campo.aplicavel) {
+      return { statusHttp: 422, corpo: { erro: `"${campo.rotulo}" é só conferência e não atualiza a ficha automaticamente` } };
+    }
+  }
+  const agora = new Date().toISOString();
+  const aceitar = escolhidas.filter((e) => e.decisao === 'aceitar')
+    .map((e) => sugestao.campos.find((c) => c.campo === e.campo)!)
+    .filter(Boolean);
+  let aplicadas: ReturnType<typeof aplicarSugestoesModelo>['aplicadas'] = [];
+  if (aceitar.length) {
+    const ficha = await carregarFicha(env, linha.ficha_id);
+    if (!ficha) return { statusHttp: 404, corpo: { erro: 'obra não encontrada' } };
+    await congelarCabecalhosAplicados(env, linha.ficha_id, linha.variante_id);
+    const resultado = aplicarSugestoesModelo(dadosDaFicha(ficha), aceitar);
+    aplicadas = resultado.aplicadas;
+    if (!aplicadas.length) {
+      return { statusHttp: 422, corpo: { erro: 'não foi possível aplicar a sugestão do modelo à ficha' } };
+    }
+    await env.DB.prepare(
+      'UPDATE fichas SET dados = ?, versao = versao + 1, atualizado_em = ? WHERE id = ?',
+    ).bind(JSON.stringify(resultado.dados), agora, ficha.id).run();
+    await env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
+      .bind(ficha.id, u.email, agora,
+        `aceitou sugestão do modelo: ${aplicadas.map((a) => `${a.rotulo} ${a.antes} → ${a.depois}`).join('; ')}`)
+      .run();
+  }
+  const decisoes = { ...sugestao.decisoes } as Record<string, unknown>;
+  for (const escolha of escolhidas) {
+    const campo = sugestao.campos.find((c) => c.campo === escolha.campo)!;
+    decisoes[escolha.campo] = {
+      decisao: escolha.decisao, por: u.email, em: agora,
+      valor_ficha: campo.valor_ficha, valor_modelo: campo.valor_modelo,
+    };
+  }
+  const completa = sugestao.campos.every((campo) => campo.campo in decisoes);
+  const status = completa ? 'revisada' : 'parcial';
+  await env.DB.prepare(
+    'UPDATE motor_sugestoes_modelo SET decisoes = ?, status = ?, revisado_em = ? WHERE id = ?',
+  ).bind(JSON.stringify(decisoes), status, completa ? agora : null, linha.id).run();
+  await registrarAuditoria(env.DB, u,
+    selecao === 'aceitar-tudo' ? 'motor.sugestao_modelo_aceitar_tudo' : 'motor.sugestao_modelo_decidida',
+    'motor_sugestao_modelo', linha.id,
+    { ficha_id: linha.ficha_id, quantitativo_id: linha.quantitativo_id,
+      escolhas: escolhidas, aplicadas });
+  let recalculo: Awaited<ReturnType<typeof recalcularAposSugestaoModelo>> = null;
+  let recalculoErro: string | null = null;
+  if (aplicadas.length) {
+    try {
+      recalculo = await recalcularAposSugestaoModelo(
+        env, u, linha.ficha_id, linha.variante_id, linha.quantitativo_id);
+    } catch (e) {
+      recalculoErro = e instanceof Error ? e.message : 'falha ao recalcular o orçamento em rascunho';
+    }
+  }
+  return {
+    statusHttp: 200,
+    corpo: {
+      ok: true, id: linha.id, status, decisoes,
+      aceitos: aplicadas.map((a) => a.campo), aplicadas,
+      recalculo, recalculo_erro: recalculoErro,
+      revisao_publicada_intacta: true,
+    },
+  };
+}
+
+motor.get('/obras/:fichaId/motor/sugestoes-modelo', async (c) => {
+  const ficha = await carregarFicha(c.env, c.req.param('fichaId'));
+  if (!ficha) return c.json({ erro: 'obra não encontrada' }, 404);
+  const varianteId = c.req.query('variante_id') || null;
+  const { results } = await c.env.DB.prepare(
+    `SELECT * FROM motor_sugestoes_modelo
+      WHERE ficha_id = ? AND (? IS NULL OR variante_id = ? OR variante_id IS NULL)
+      ORDER BY criado_em DESC LIMIT 20`,
+  ).bind(ficha.id, varianteId, varianteId).all<SugestaoModeloLinha>()
+    .catch(() => ({ results: [] as SugestaoModeloLinha[] }));
+  return c.json({ sugestoes: results.map(parseSugestaoModelo) });
+});
+
+motor.post('/motor/sugestoes-modelo/:id/campos/:campo', async (c) => {
+  const corpo = (await c.req.json().catch(() => null)) as { decisao?: unknown } | null;
+  if (corpo?.decisao !== 'aceitar' && corpo?.decisao !== 'recusar') {
+    return c.json({ erro: 'decisão deve ser aceitar ou recusar' }, 400);
+  }
+  const r = await decidirSugestoesModelo(c.env, c.get('usuario'), c.req.param('id'),
+    [{ campo: c.req.param('campo'), decisao: corpo.decisao }]);
+  return c.json(r.corpo, r.statusHttp as 200);
+});
+
+motor.post('/motor/sugestoes-modelo/:id/aceitar-tudo', async (c) => {
+  const r = await decidirSugestoesModelo(c.env, c.get('usuario'), c.req.param('id'), 'aceitar-tudo');
+  return c.json(r.corpo, r.statusHttp as 200);
+});
+
 
 /** Edita a planilha pronta do cálculo ainda em rascunho (só engenheiro):
  * descrição, quantidade, unidade, preço-base e acréscimo de
@@ -814,15 +1145,15 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
   if (orc.total_centavos <= 0 || !orc.area_m2 || !orc.prazo_dias) {
     return c.json({ erro: 'complete preços, área e prazo do cálculo antes de aplicar' }, 422);
   }
-  // Fechar exige peso explícito das peças (Revit ou manual conferido),
-  // guardado na memória de distância do cálculo. Sem peso, não fecha:
-  // recalcular informando peso_total_t.
+  // Fechar exige peso transportável explícito das peças pré-moldadas
+  // (Revit ou manual conferido), guardado na memória do cálculo.
+  // Sapatas/cálices moldados no local não entram nesse peso.
   const memoriaDistancia = JSON.parse(orc.distancia || '{}') as any;
   const pesoFechamento = memoriaDistancia?.resultado?.pesoPecasT
     ?? memoriaDistancia?.entrada?.pesoPecasT ?? null;
   if (!pesoFechamento || !(pesoFechamento > 0)) {
     return c.json({
-      erro: 'Informe o peso_total_t explícito das peças (Revit) e recalcule antes de fechar/aplicar na revisão. Não estimamos o peso por volume.',
+      erro: 'Informe o peso transportável explícito das peças pré-moldadas (Revit) e recalcule antes de fechar/aplicar na revisão. Sapatas/cálices moldados no local não viajam e não estimamos peso por volume.',
       codigo: 'peso_obrigatorio',
     }, 422);
   }
@@ -844,9 +1175,13 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
     `UPDATE orcamento_revisoes SET valor_centavos = ?, area_m2 = ?, prazo_dias = ?,
        condicoes = ?, resumo = ?, atualizado_em = ? WHERE id = ? AND status = 'rascunho'`,
   ).bind(orc.total_centavos, orc.area_m2, orc.prazo_dias, condicoes, resumo, agora, revisao.id).run();
+  const cabecalhoSnapshot = await cabecalhoDaObra(c.env,
+    { ...orc, revisao_id: revisao.id, aplicado_em: agora, cabecalho_snapshot: null });
   await c.env.DB.prepare(
-    "UPDATE motor_orcamentos SET status = 'aplicado', revisao_id = ?, aplicado_em = ?, atualizado_em = ? WHERE id = ?",
-  ).bind(revisao.id, agora, agora, orc.id).run();
+    `UPDATE motor_orcamentos SET status = 'aplicado', revisao_id = ?, aplicado_em = ?,
+       atualizado_em = ?, cabecalho_snapshot = ? WHERE id = ?`,
+  ).bind(revisao.id, agora, agora,
+    cabecalhoSnapshot ? JSON.stringify(cabecalhoSnapshot) : null, orc.id).run();
   await registrarAuditoria(c.env.DB, u, 'motor.aplicado_revisao', 'orcamento_revisao', revisao.id,
     { motor_orcamento_id: orc.id, total_centavos: orc.total_centavos });
   return c.json({ ok: true, revisao_id: revisao.id, rotulo: rotuloRevisao(revisao.numero), resumo, total_centavos: orc.total_centavos });

@@ -145,7 +145,7 @@ export function resumoDaFicha(S) {
   const nModulos = espacos.length;
   const eixosX = [0];
   for (const v of espacos) eixosX.push(eixosX[eixosX.length - 1] + v);
-  const mezaninoMarcado = adicionais.mezanino ?? (S.mezanino?.tipo && S.mezanino.tipo !== 'nao');
+  const mezaninoMarcado = adicionais.mezanino === true || adicionais.mezanino?.tem === true || adicionais.mezanino?.tipo === 'total' || adicionais.mezanino?.tipo === 'parcial' || S.mezanino?.tipo === 'total' || S.mezanino?.tipo === 'parcial';
   // Platibanda só nas laterais (esquerda/direita): frente/fundo são
   // oitões e não têm platibanda (decisão caps. 8/9, contrato 2.0).
   const platibandaFaces = {
@@ -225,13 +225,13 @@ export function resumoDaFicha(S) {
     platibanda: temPlatibanda ? { altura: 0.8, faces: platibandaFaces, topo: altura + 0.8 } : null,
     mezanino: mezaninoMarcado
       ? {
-          cotas: [Math.min(altura - 1, 3.2)],
+          cotas: [Number(S.mezanino?.altura) > 0 ? Math.min(Number(S.mezanino.altura), Math.max(0.5, altura - 0.5)) : Math.min(altura - 1, 3.2)],
           direcao: 'porticos',
           faces: { esq: 'borda', dir: 'borda' },
           hLaje: 0.3,
           largLaje: 1.25,
           pavimentos: 1,
-          tipo: S.mezanino?.tipo || 'total',
+          tipo: S.mezanino?.tipo && S.mezanino.tipo !== 'nao' ? S.mezanino.tipo : (adicionais.mezanino?.tipo || 'total'),
           de: S.mezanino?.de != null && Number(S.mezanino.de) >= 0 ? Number(S.mezanino.de) : 0,
           ate: Number(S.mezanino?.ate) > 0 ? Number(S.mezanino.ate) : comprimento,
         }
