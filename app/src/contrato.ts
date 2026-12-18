@@ -37,6 +37,7 @@ export function montarExportacao(
   solicitacao: { id: string; status: string } | null,
   varianteRevisao: { variante: { id: string; nome: string } | null; revisao: { id: string; numero: number } | null },
   agora: Date = new Date(),
+  responsavel: { nome?: string | null; titulo?: string | null; crea?: string | null } = {},
 ): Obj {
   const d = ficha.dados;
   const cliente = (d.cliente ?? {}) as Obj;
@@ -166,6 +167,14 @@ export function montarExportacao(
       telefone: txt(cliente.telefone),
       email: txt(cliente.email),
       contato: txt(cliente.contato),
+    },
+    // Responsável técnico para o carimbo: cadastro fixo da empresa (variáveis do
+    // Worker RESPONSAVEL_TECNICO_*) + ART por obra (ficha: tecnico.art).
+    responsavelTecnico: {
+      nome: txt(responsavel.nome),
+      titulo: txt(responsavel.titulo),
+      crea: txt(responsavel.crea),
+      art: txt(tecnicoFicha.art),
     },
     obra: {
       cidade: txt(obra.cidade),
@@ -347,6 +356,8 @@ contrato.get("/obras/:fichaId/exportar-json", async (c) => {
     { id: ficha.id, codigo: ficha.codigo ?? ficha.id, dados: dadosDaFicha(ficha) },
     solicitacao,
     { variante, revisao },
+    new Date(),
+    { nome: c.env.RESPONSAVEL_TECNICO_NOME, titulo: c.env.RESPONSAVEL_TECNICO_TITULO, crea: c.env.RESPONSAVEL_TECNICO_CREA },
   );
   return new Response(JSON.stringify(corpo, null, 2), {
     headers: {

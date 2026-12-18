@@ -1506,6 +1506,36 @@
         "string",
         "null"
       ]
+    },
+    "responsavelTecnico": {
+      "type": "object",
+      "description": "Responsável técnico do projeto, para o carimbo da prancha. Cadastro fixo da empresa (variáveis do Worker) + ART por obra (ficha: tecnico.art). Tudo opcional.",
+      "properties": {
+        "nome": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "titulo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "crea": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "art": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
     }
   },
   "description": "Contrato 2.0 (16/12/2026, caps. 8/9): quebra limpa sem depreciação. Platibanda só nas laterais, apoio tesoura|viga, alvenaria estruturada, baldrame com tocos e naves do geminado."
