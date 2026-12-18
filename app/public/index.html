@@ -2839,7 +2839,8 @@ document.addEventListener('change',async e=>{
     const inpPrazo=document.getElementById('motor-prazo');
     if(inpPrazo)inpPrazo.hidden=comb;
     atualizarIndicadoresAoVivo();
-    agendarSalvarOrc();
+    await salvarItensOrc();
+    recarregarObra();
     return;
   }
   const inp=e.target.closest('input[data-rev-ante-up]');
