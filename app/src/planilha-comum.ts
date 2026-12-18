@@ -10,6 +10,18 @@ import {
   type TextosBiblioteca,
 } from './motor-textos';
 
+export interface ClausulaCustomItem {
+  on: boolean;
+  txt: string;
+}
+
+export interface ClausulasCustom {
+  condicoes?: ClausulaCustomItem[];
+  contratante?: ClausulaCustomItem[];
+  contratado?: ClausulaCustomItem[];
+  consideracoes?: ClausulaCustomItem[];
+}
+
 export interface CabecalhoPlanilha {
   cliente: string;
   documentoRotulo?: string | null; // 'CPF: ...' só quando informado
@@ -23,6 +35,7 @@ export interface CabecalhoPlanilha {
   naoInclui?: string[];
   interruptores?: InterruptoresTextos;
   textos?: TextosBiblioteca;
+  clausulasCustom?: ClausulasCustom | null;
   responsavelTecnico?: string;
   creaResponsavel?: string;
   codigoObra: string | null;
@@ -38,6 +51,7 @@ export interface CabecalhoPlanilha {
   navesQuantidade?: number | null;
   areaM2: number | null;
   prazoDias: number | null;
+  prazoACombinar?: boolean;
   pagamento: string;
   condicoes: string;
 }
@@ -197,9 +211,11 @@ const codigoBaseDetalhe = (codigo?: string): string => {
 
 export const descricaoItem = (item: ItemCalculado): { titulo: string; detalhe: string } => {
   const base = codigoBaseDetalhe(item.codigo);
+  const padrao = (base && DETALHE_PUBLICO_POR_CODIGO[base]) || DETALHE_PUBLICO[item.descricao] || '';
+  const detalhe = item.nota !== undefined ? semMensagemFrete(item.nota) : padrao;
   return {
     titulo: semMensagemFrete(item.descricao),
-    detalhe: (base && DETALHE_PUBLICO_POR_CODIGO[base]) || DETALHE_PUBLICO[item.descricao] || '',
+    detalhe,
   };
 };
 
@@ -264,21 +280,46 @@ export function specsDe(cab: CabecalhoPlanilha): { rotulo: string; valor: string
   if (cab.navesQuantidade && cab.navesQuantidade > 1) {
     specs.push({ rotulo: 'Naves', valor: String(cab.navesQuantidade) });
   }
-  if (cab.prazoDias) specs.push({ rotulo: 'Prazo', valor: `${cab.prazoDias} dias` });
+  if (cab.prazoACombinar) specs.push({ rotulo: 'Prazo', valor: 'A combinar' });
+  else if (cab.prazoDias) specs.push({ rotulo: 'Prazo', valor: `${cab.prazoDias} dias` });
   return specs;
 }
 
-/** Bloco final da biblioteca de textos versionada + interruptores. */
+/** Bloco final da biblioteca de textos versionada + interruptores ou cláusulas customizadas. */
 export function blocoFinal(cab: CabecalhoPlanilha): { numero: string; texto: string; titulo?: boolean }[] {
+  if (cab.clausulasCustom && typeof cab.clausulasCustom === 'object') {
+    const grupos: Array<[string, keyof ClausulasCustom, string]> = [
+      ['1', 'condicoes', 'CONDIÇÕES COMERCIAIS'],
+      ['2', 'contratante', 'OBRIGAÇÕES DO CONTRATANTE'],
+      ['3', 'contratado', 'OBRIGAÇÕES DO CONTRATADO'],
+      ['4', 'consideracoes', 'CONSIDERAÇÕES GERAIS'],
+    ];
+    const saida: { numero: string; texto: string; titulo?: boolean }[] = [];
+    for (const [num, chave, tit] of grupos) {
+      const ativos = (cab.clausulasCustom[chave] ?? [])
+        .filter((c) => c && c.on && String(c.txt ?? '').trim())
+        .map((c) => semMensagemFrete(String(c.txt).trim()));
+      if (!ativos.length) continue;
+      saida.push({ numero: num, texto: tit, titulo: true });
+      ativos.forEach((txt, idx) => saida.push({ numero: `${num}.${idx + 1}`, texto: txt }));
+    }
+    if (saida.length) return saida;
+  }
   const linhas = montarBlocoFinal(cab.textos ?? TEXTOS_V1, {
-    prazoDias: cab.prazoDias,
+    prazoDias: cab.prazoACombinar ? null : cab.prazoDias,
     pagamento: cab.pagamento,
     validadeDias: cab.validadeDias,
     validadeData: validadeDataBR(cab),
     contratado: CONTRATADO,
     interruptores: validarInterruptores(cab.interruptores),
     naoInclui: cab.naoInclui ?? [],
-  }).map((l) => ({ ...l, texto: semMensagemFrete(l.texto) }));
+  }).map((l) => {
+    let texto = semMensagemFrete(l.texto);
+    if (cab.prazoACombinar && /^Prazo\b/i.test(texto)) {
+      texto = 'Prazo de entrega: a combinar.';
+    }
+    return { ...l, texto };
+  });
   const obs = semMensagemFrete(cab.condicoes);
   if (obs) linhas.splice(1, 0, { numero: '1.0', texto: `Observações: ${obs}` });
   return linhas;

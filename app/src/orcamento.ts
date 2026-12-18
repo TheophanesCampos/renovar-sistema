@@ -63,7 +63,8 @@ export function podeAcaoRevisao(status: string, acao: AcaoRevisao): { ok: true }
 export interface ResumoRevisao {
   valor_centavos: number;
   area_m2: number;
-  prazo_dias: number;
+  prazo_dias: number | null;
+  prazo_a_combinar?: boolean;
   condicoes: string;
   resumo: string;
 }
@@ -74,16 +75,18 @@ export function validarResumo(corpo: unknown): ResumoRevisao | null {
   const b = corpo as Record<string, unknown>;
   const valor = Number(b.valor_centavos ?? (b.valor != null ? Math.round(Number(b.valor) * 100) : NaN));
   const area = Number(b.area_m2);
+  const prazoACombinar = b.prazo_a_combinar === true || b.prazo_a_combinar === 1;
   const prazo = Number(b.prazo_dias);
   const resumo = String(b.resumo ?? '').trim().slice(0, 4000);
   if (!Number.isInteger(valor) || valor <= 0) return null;
   if (!Number.isFinite(area) || area <= 0 || area > 1_000_000) return null;
-  if (!Number.isInteger(prazo) || prazo <= 0 || prazo > 3650) return null;
+  if (!prazoACombinar && (!Number.isInteger(prazo) || prazo <= 0 || prazo > 3650)) return null;
   if (!resumo) return null;
   return {
     valor_centavos: valor,
     area_m2: area,
-    prazo_dias: prazo,
+    prazo_dias: prazoACombinar ? null : prazo,
+    prazo_a_combinar: prazoACombinar,
     condicoes: String(b.condicoes ?? '').trim().slice(0, 2000),
     resumo,
   };
@@ -124,6 +127,7 @@ interface RevisaoLinha {
   valor_centavos: number | null;
   area_m2: number | null;
   prazo_dias: number | null;
+  prazo_a_combinar?: number | null;
   condicoes: string;
   resumo: string;
   planilha_arquivo_id: string | null;
@@ -557,8 +561,8 @@ orcamento.post('/orcamento/revisoes/:id/publicar', exigirPermissao('orcamento.el
   if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
   const pode = podeAcaoRevisao(revisao.status, 'publicar');
   if (!pode.ok) return c.json({ erro: pode.erro }, 409);
-  if (!revisao.valor_centavos || !revisao.area_m2 || !revisao.prazo_dias || !revisao.resumo.trim()) {
-    return c.json({ erro: 'complete valor, área, prazo e resumo antes de publicar' }, 422);
+  if (!revisao.valor_centavos || !revisao.area_m2 || (!revisao.prazo_dias && !revisao.prazo_a_combinar) || !revisao.resumo.trim()) {
+    return c.json({ erro: 'complete valor, área, prazo (ou A combinar) e resumo antes de publicar' }, 422);
   }
   // Decisão de Theophanes (16/12/2026): pode publicar valor/resumo e
   // anexar o anteprojeto depois. Planilha do motor aplicada também vale.
