@@ -143,7 +143,7 @@ Ver `docs/proximos-passos.md`.
 - Botão Pranchas instalado e rodado pelo dono no modelo do Ivan: "parece tudo certo" (locação, cortes, cobertura). 140 testes do app passam; 2 falham desde antes (comparação da logo em `e1.test` e `motor.test`).
 
 **Pendências (começar daqui no próximo anteprojeto)**
-1. Deploy do Worker (nome e CREA do engenheiro só passam a sair no JSON depois dele; pedir confirmação) e commit de `renovar-sistema` e `Revit-Claude` (arquivos da Prancha do dono ficam fora; `gerar_rotinas.py` é misto).
+1. ~~Deploy e commit~~ feitos em 17/12/2026: PR #22 mesclado na `main`, Worker `renovar-ficha` publicado da `main` (versão 3922aaca); `Revit-Claude` commit 5ad0df4 na branch `anteprojeto` (sem merge na `main` de lá; sobraram 9 arquivos da Prancha do pilar, do dono, sem commit).
 2. Definir o título do engenheiro e criar a tela de cadastro do engenheiro e de ART por obra (hoje só `tecnico.art` da ficha).
 3. Medir o tempo do botão de pranchas pelo relatório e otimizar a etapa mais lenta; etiquetas de pilar das plantas de forma saem "sem posição livre" (P1–P12); relatório dos cortes diz "0 vigas de cobertura".
 4. Famílias/template (lado do dono): material C35 + Modelo/Nota-chave na TERÇA GENÉRICA, "Concreto, Moldado in loco" na SAPATA RETA, parâmetro "Modelo" ligado à categoria Escadas; ajustes do modelo de vista "Volume Concreto".
