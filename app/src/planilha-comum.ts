@@ -288,6 +288,16 @@ export function specsDe(cab: CabecalhoPlanilha): { rotulo: string; valor: string
 /** Bloco final da biblioteca de textos versionada + interruptores ou cláusulas customizadas. */
 export function blocoFinal(cab: CabecalhoPlanilha): { numero: string; texto: string; titulo?: boolean }[] {
   if (cab.clausulasCustom && typeof cab.clausulasCustom === 'object') {
+    const prazoTxt = cab.prazoACombinar ? 'a combinar' : (cab.prazoDias ? `${cab.prazoDias} DIAS` : 'a combinar');
+    const pagTxt = (cab.pagamento || '').trim() || 'a combinar';
+    const valData = validadeDataBR(cab);
+    const interpolar = (s: string): string => semMensagemFrete(
+      s.replace(/\{prazo\}/g, prazoTxt)
+        .replace(/\{pagamento\}/g, pagTxt)
+        .replace(/\{validadeDias\}/g, String(cab.validadeDias || 15))
+        .replace(/\{validadeData\}/g, valData)
+        .replace(/\{contratado\}/g, CONTRATADO),
+    );
     const grupos: Array<[string, keyof ClausulasCustom, string]> = [
       ['1', 'condicoes', 'CONDIÇÕES COMERCIAIS'],
       ['2', 'contratante', 'OBRIGAÇÕES DO CONTRATANTE'],
@@ -298,7 +308,7 @@ export function blocoFinal(cab: CabecalhoPlanilha): { numero: string; texto: str
     for (const [num, chave, tit] of grupos) {
       const ativos = (cab.clausulasCustom[chave] ?? [])
         .filter((c) => c && c.on && String(c.txt ?? '').trim())
-        .map((c) => semMensagemFrete(String(c.txt).trim()));
+        .map((c) => interpolar(String(c.txt).trim()));
       if (!ativos.length) continue;
       saida.push({ numero: num, texto: tit, titulo: true });
       ativos.forEach((txt, idx) => saida.push({ numero: `${num}.${idx + 1}`, texto: txt }));

@@ -1604,7 +1604,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   const prazoDias=(o&&o.prazo_dias)||null;
   const prazoACombinar=!!(o&&o.prazo_a_combinar);
   const totalCent=o?o.total_centavos:null;
-  window._ORC_ATUAL_CFG={id:o?o.id:'',editavel,clausulas_custom:(o&&o.clausulas_custom)||null,textos:txt,prazo_a_combinar:prazoACombinar,prazo_dias:prazoDias,area_m2:areaM2};
+  window._ORC_ATUAL_CFG={id:o?o.id:'',editavel,clausulas_custom:(o&&o.clausulas_custom)||null,textos:txt,prazo_a_combinar:prazoACombinar,prazo_dias:prazoDias,pagamento:(o&&o.pagamento)||'',validade_dias:(o&&o.validade_dias)||15,nao_inclui:(o&&o.nao_inclui)||[],area_m2:areaM2};
 
   let identQuant='';
   if(quant){
@@ -2913,11 +2913,17 @@ function abrirModalClausulas(){
     document.getElementById('cfg-cl-cancel').addEventListener('click',()=>ov.classList.remove('open'));
   }
   const txt=cfg.textos||{};
+  const prazoTxt=cfg.prazo_a_combinar?'a combinar':(cfg.prazo_dias?cfg.prazo_dias+' DIAS':'a combinar');
+  const pagTxt=(cfg.pagamento||'').trim()||'a combinar';
+  const valDias=cfg.validade_dias||15;
+  const valData=dataBR(new Date(Date.now()+valDias*86400000).toISOString());
+  const interp=s=>String(s||'').replace(/\{prazo\}/g,prazoTxt).replace(/\{pagamento\}/g,pagTxt).replace(/\{validadeDias\}/g,String(valDias)).replace(/\{validadeData\}/g,valData).replace(/\{contratado\}/g,'RENOVAR PREMOLDADOS E CONSTRUÇÕES LTDA');
+  const naoIncluiTxt=(cfg.nao_inclui&&cfg.nao_inclui.length)?'Não inclui: '+cfg.nao_inclui.join(', ')+'.':'';
   const base=cfg.clausulas_custom||{
-    condicoes:[txt.condicaoPrazo,txt.condicaoPagamento,txt.condicaoValidade,txt.garantia].filter(Boolean).map(t=>({on:true,txt:t})),
-    contratante:(txt.obrigacoesContratante||[]).map(t=>({on:true,txt:t})),
-    contratado:(txt.obrigacoesContratado||[]).map(t=>({on:true,txt:t})),
-    consideracoes:(txt.consideracoes||[]).map(t=>({on:true,txt:t})),
+    condicoes:[txt.condicaoPrazo,txt.condicaoPagamento,txt.condicaoValidade,naoIncluiTxt,txt.garantia].filter(Boolean).map(t=>({on:true,txt:interp(t)})),
+    contratante:(txt.obrigacoesContratante||[]).map(t=>({on:true,txt:interp(t)})),
+    contratado:(txt.obrigacoesContratado||[]).map(t=>({on:true,txt:interp(t)})),
+    consideracoes:(txt.consideracoes||[]).map(t=>({on:true,txt:interp(t)})),
   };
   const dados=JSON.parse(JSON.stringify(base));
   const grupos=[['condicoes','Condições comerciais'],['contratante','Obrigações do contratante'],['contratado','Obrigações do contratado'],['consideracoes','Considerações gerais']];
