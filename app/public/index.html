@@ -1363,6 +1363,39 @@ function atualizarSimulacaoDiretor(raiz,origem){
   }
 }
 
+// Cartão enxuto "Documentos da revisão" (Fatia 1, Issue #21):
+// PDF + Excel salvos em Comercial ao publicar e Anteprojeto PDF em Arquitetonico.
+function documentosRevisaoHTML(rev,engenheiro){
+  const pdf=rev.pdf_arquivo,xlsx=rev.xlsx_arquivo,ante=rev.anteprojeto_arquivo;
+  const linhaPdf=`<div class="doc-linha">
+    <div class="doc-info"><span class="doc-badge pdf">PDF</span><div class="doc-txt">
+      <span class="doc-nome">${pdf?esc(pdf.nome):'Planilha orçamentária (PDF)'}</span>
+      <span class="doc-meta">${pdf?tamFmt(pdf.tamanho)+' · Comercial':(rev.valor_centavos?'Gerado sob demanda':'Gerado automaticamente ao publicar')}</span>
+    </div></div>
+    <div class="doc-acoes">${pdf?`<a class="btn sm" href="/api/v1/arquivos/${esc(pdf.id)}/baixar" target="_blank" rel="noopener">Baixar</a>`:(rev.valor_centavos?`<button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="pdf">Baixar</button>`:'')}</div>
+  </div>`;
+  const linhaXlsx=`<div class="doc-linha">
+    <div class="doc-info"><span class="doc-badge xlsx">XLSX</span><div class="doc-txt">
+      <span class="doc-nome">${xlsx?esc(xlsx.nome):'Planilha orçamentária (Excel)'}</span>
+      <span class="doc-meta">${xlsx?tamFmt(xlsx.tamanho)+' · Comercial':(rev.valor_centavos?'Gerado sob demanda':'Gerado automaticamente ao publicar')}</span>
+    </div></div>
+    <div class="doc-acoes">${xlsx?`<a class="btn sm" href="/api/v1/arquivos/${esc(xlsx.id)}/baixar" target="_blank" rel="noopener">Baixar</a>`:(rev.valor_centavos?`<button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="xlsx">Baixar</button>`:'')}</div>
+  </div>`;
+  const linhaAnte=`<div class="doc-linha">
+    <div class="doc-info"><span class="doc-badge ante">PDF</span><div class="doc-txt">
+      <span class="doc-nome">${ante?esc(ante.nome):'Anteprojeto (PDF)'}</span>
+      <span class="doc-meta">${ante?tamFmt(ante.tamanho)+' · Arquitetonico':'Anteprojeto ainda não anexado.'}</span>
+    </div></div>
+    <div class="doc-acoes">
+      ${ante?`<a class="btn sm" href="/api/v1/arquivos/${esc(ante.id)}/baixar" target="_blank" rel="noopener">Abrir</a>`:''}
+      ${engenheiro?`<button type="button" class="btn sm" data-act="rev-ante-anexar" data-id="${esc(rev.id)}">${ante?'Substituir':'Anexar PDF'}</button>`:''}
+      ${engenheiro&&ante?`<button type="button" class="btn sm orc-excluir" data-act="rev-ante-excluir" data-id="${esc(rev.id)}" data-nome="${esc(ante.nome)}">Excluir</button>`:''}
+      ${engenheiro?`<input type="file" accept=".pdf,application/pdf" hidden id="rev-ante-up-${esc(rev.id)}" data-rev-ante-up="${esc(rev.id)}">`:''}
+    </div>
+  </div>`;
+  return `<div class="docs-rev"><div class="docs-rev-tit">Documentos da revisão</div>${linhaPdf}${linhaXlsx}${linhaAnte}</div>`;
+}
+
 // Cartões de revisão com as ações de cada estado (publicar, pedir
 // revisão, aprovar, aceite, desconto, mudança de item, anexos).
 function revisaoAcoesHTML(v,engenheiro,diretor){
@@ -1371,8 +1404,9 @@ function revisaoAcoesHTML(v,engenheiro,diretor){
     +(engenheiro?`<button type="button" class="btn pri full" data-act="nova-revisao" data-id="${esc(v.id)}">Criar Rev. 00</button>`:'');
   let corpo=v.revisoes.map(rev=>{
     let b=`<div class="revisao"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
-      <b>${esc(rev.rotulo)}</b><span class="tag">${esc(ROT_REV[rev.status]||rev.status)}</span></div>
+      <b>${esc(rev.rotulo)}</b><span class="tag">${esc(rev.arquivada_em?'Arquivada (registro)':(ROT_REV[rev.status]||rev.status))}</span></div>
       ${rev.publicada_em?`<div class="hint">Publicada em ${esc(dataBR(rev.publicada_em))} (congelada)</div>`:''}
+      ${rev.arquivada_em?`<div class="hint">Arquivada em ${esc(dataBR(rev.arquivada_em))} · arquivos movidos para Arquivo (registro histórico).</div>`:''}
       ${rev.motivo_revisao?`<div class="hint">Motivo do pedido de revisão: ${esc(rev.motivo_revisao)}</div>`:''}
       ${rev.mudanca_item?`<div class="hint">Mudança de item: ${esc(rev.mudanca_item)}</div>`:''}
       <div class="kv"><span>Valor</span><span>${brl(rev.valor_centavos)}</span></div>
@@ -1382,6 +1416,7 @@ function revisaoAcoesHTML(v,engenheiro,diretor){
       ${rev.resumo?`<p style="margin:8px 0">${esc(rev.resumo)}</p>`:''}
       <div class="hint">${rev.tem_planilha?'Planilha completa enviada (só o engenheiro vê).':'Sem planilha ainda.'}
       ${rev.anteprojeto_arquivo_id?' Anteprojeto enviado.':' Sem anteprojeto ainda.'}</div>
+      ${documentosRevisaoHTML(rev,engenheiro)}
       ${rev.aprovada_interna_em?`<div class="hint">Aprovação interna em ${esc(dataBR(rev.aprovada_interna_em))}.</div>`:''}
       ${rev.valor_centavos?`<div class="sol-row" style="margin:6px 0"><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="xlsx">Planilha com valor (XLSX)</button><button type="button" class="btn sm" data-act="planilha-valor" data-id="${esc(rev.id)}" data-tipo="pdf">Planilha com valor (PDF)</button><button type="button" class="btn sm" data-act="planilha-impressa" data-id="${esc(rev.id)}">Prévia impressa</button></div>`:''}
       ${rev.aceite_cliente_em?`<div class="hint">Aceite do cliente registrado em ${esc(dataBR(rev.aceite_cliente_em))}${rev.aceite_cliente_obs?': '+esc(rev.aceite_cliente_obs):''}.</div>`:''}
@@ -1419,12 +1454,12 @@ function revisaoAcoesHTML(v,engenheiro,diretor){
         <button type="button" class="btn" data-act="desconto-revisao" data-id="${esc(rev.id)}">Registrar desconto</button></div>
         <p class="hint">Desconto é registro comercial sobre a revisão aprovada; não gera revisão nova.</p>`;
     }
-    if(engenheiro&&rev.status==='publicada'){
+    if(engenheiro&&rev.status==='publicada'&&!rev.arquivada_em){
       b+=rev.pode_excluir_publicacao
         ?`<div class="sol-row"><button type="button" class="btn orc-excluir" data-act="excluir-publicacao" data-id="${esc(rev.id)}" data-rotulo="${esc(rev.rotulo)}">Excluir publicação</button><span class="hint">O diretor ainda não visualizou esta revisão.</span></div>`
-        :`<div class="hint">O diretor já visualizou esta revisão: a publicação não pode ser excluída. Para corrigir, publique uma revisão nova.</div>`;
+        :`<div class="sol-row"><button type="button" class="btn" data-act="arquivar-revisao" data-id="${esc(rev.id)}" data-rotulo="${esc(rev.rotulo)}">Arquivar revisão</button><span class="hint">O diretor já visualizou: arquive para abrir a próxima revisão em rascunho.</span></div>`;
     }
-    if(engenheiro&&rev.status!=='rascunho'&&rev===ultima){
+    if(engenheiro&&rev.status!=='rascunho'&&!rev.arquivada_em&&rev===ultima){
       b+=`<div class="sol-row"><input type="text" id="mudanca-${esc(rev.id)}" placeholder="Mudança de item (gera revisão nova)" aria-label="Mudança de item">
         <button type="button" class="btn" data-act="nova-revisao-item" data-id="${esc(rev.id)}">Gerar revisão nova</button></div>`;
     }
@@ -1432,6 +1467,11 @@ function revisaoAcoesHTML(v,engenheiro,diretor){
   }).join('');
   if(engenheiro&&ultima&&ultima.status==='revisao_pedida'){
     corpo+=`<button type="button" class="btn pri full" data-act="nova-revisao" data-id="${esc(v.id)}">Criar Rev. ${String(ultima.numero+1).padStart(2,'0')}</button>`;
+  }
+  if(engenheiro&&v.revisoes_excluidas&&v.revisoes_excluidas.length){
+    corpo+=`<details class="lixeira-sec"><summary class="hint" style="cursor:pointer">Revisões excluídas (${v.revisoes_excluidas.length}) — clique para restaurar</summary>
+      ${v.revisoes_excluidas.map(rx=>`<div class="doc-linha"><div class="doc-info"><div class="doc-txt"><span class="doc-nome">${esc(rx.rotulo)} · ${brl(rx.valor_centavos)}</span><span class="doc-meta">Excluída em ${esc(dataBR(rx.excluida_em))}</span></div></div><div class="doc-acoes"><button type="button" class="btn sm" data-act="restaurar-revisao" data-id="${esc(rx.id)}" data-rotulo="${esc(rx.rotulo)}">↺ Restaurar</button></div></div>`).join('')}
+    </details>`;
   }
   return corpo;
 }
@@ -1926,8 +1966,12 @@ async function abrirImpressa(url){
 }
 
 async function abaArquivos(){
-  const r=await api('GET','/api/v1/obras/'+OBRA+'/arquivos');
+  const [r,rLix]=await Promise.all([
+    api('GET','/api/v1/obras/'+OBRA+'/arquivos'),
+    api('GET','/api/v1/obras/'+OBRA+'/arquivos/lixeira').catch(()=>({arquivos:[]})),
+  ]);
   const pastas=r.pastas_visiveis;
+  const lixeira=rLix.arquivos||[];
   let html='';
   if(r.armazenamento==='simulado-teste')html+='<div class="note">Ambiente de teste sem Drive real: os arquivos ficam guardados só aqui, com limite de 10 MB. Em produção vão para as pastas da obra no Drive, e arquivo grande sobe em partes.</div>';
   if(temPerm('arquivos.enviar')&&pastas.length)html+=`<div class="card"><h2>Enviar arquivo</h2>
@@ -1947,6 +1991,13 @@ async function abaArquivos(){
         <button type="button" class="link" data-act="excluir-arquivo" data-id="${esc(a.id)}" data-nome="${esc(a.nome)}">Excluir</button></span></li>`).join('')}</ul>`
       :'<p class="lead" style="padding:10px 18px">Nenhum arquivo nesta pasta.</p>')+'</div>';
   }).join('');
+  if(lixeira.length){
+    html+=`<details class="sec lixeira-sec"><summary class="sec-h"><h2>Lixeira / Arquivo da obra (${lixeira.length})</h2><span class="hint">abrir</span></summary>
+      <ul class="list">${lixeira.map(a=>`<li style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <span><b>${esc(a.nome)}</b><br><span style="color:var(--muted)">${esc(a.pasta)} · ${esc(a.motivo_exclusao)}${a.revisao_rotulo?' · '+esc(a.revisao_rotulo):''} · ${esc(dataBR(a.excluido_em))}</span></span>
+        <span>${a.restauravel?`<button type="button" class="btn sm" data-act="restaurar-arquivo" data-id="${esc(a.id)}" data-nome="${esc(a.nome)}">↺ Restaurar</button>`:(a.eh_registro?'<span class="tag-reg">registro</span>':'<span class="tag-reg">pacote excluído</span>')}</span>
+      </li>`).join('')}</ul></details>`;
+  }
   if(!pastas.length)html+='<p class="lead">Nenhuma pasta visível para a sua função.</p>';
   return html;
 }
@@ -2134,7 +2185,7 @@ app.addEventListener('click',async e=>{
       await api('POST','/api/v1/motor/orcamentos/'+a.dataset.id+'/aplicar-revisao',{revisao_id:rascunho.id});
       const r=await api('POST','/api/v1/orcamento/revisoes/'+rascunho.id+'/publicar',{});
       const ov=document.getElementById('orc-previa');if(ov)ov.classList.remove('aberto');
-      toast(r.rotulo+' publicada para o diretor e congelada. Anteprojeto pode ser anexado depois.');
+      toast(r.rotulo+' publicada para o diretor e congelada.'+(r.aviso_drive?' Aviso Drive: '+r.aviso_drive:' PDF e Excel salvos em Comercial.'));
       recarregarObra()}
     else if(act==='motor-restaurar-calculo'){
       ask('Restaurar este cálculo como atual? Cria uma cópia editável nova; o histórico continua guardado, somente consulta.','Restaurar',async()=>{
@@ -2263,9 +2314,26 @@ app.addEventListener('click',async e=>{
         if(ORC_VARIANTE_ID===a.dataset.id)ORC_VARIANTE_ID=null;
         toast('Variante excluída.');recarregarObra()})}
     else if(act==='excluir-publicacao'){
-      ask('Excluir a publicação da '+a.dataset.rotulo+'? O diretor ainda não visualizou. O cálculo volta a rascunho editável.','Excluir',async()=>{
+      ask('Excluir a publicação da '+a.dataset.rotulo+' junto com PDF, Excel e anteprojeto? O diretor ainda não visualizou; os arquivos vão para a Lixeira/Arquivo e podem ser restaurados.','Sim, excluir tudo',async()=>{
         const r=await api('DELETE','/api/v1/orcamento/revisoes/'+a.dataset.id+'/publicacao');
-        toast('Publicação da '+r.excluida+' excluída.');recarregarObra()})}
+        toast('Publicação da '+r.excluida+' excluída.'+(r.aviso_drive?' '+r.aviso_drive:''));recarregarObra()})}
+    else if(act==='arquivar-revisao'){
+      ask('Arquivar a '+a.dataset.rotulo+'? O diretor já visualizou: os arquivos vão para Arquivo como registro histórico e a próxima revisão abre em rascunho.','Sim, arquivar',async()=>{
+        const r=await api('POST','/api/v1/orcamento/revisoes/'+a.dataset.id+'/arquivar',{});
+        toast(r.arquivada+' arquivada'+(r.nova_revisao?' e '+r.nova_revisao.rotulo+' aberta em rascunho.':'.')+(r.aviso_drive?' '+r.aviso_drive:''));recarregarObra()})}
+    else if(act==='restaurar-revisao'){
+      const r=await api('POST','/api/v1/orcamento/revisoes/'+a.dataset.id+'/restaurar',{});
+      toast(r.restaurada+' restaurada com '+r.arquivos_restaurados+' arquivo(s).'+(r.aviso_drive?' '+r.aviso_drive:''));recarregarObra()}
+    else if(act==='restaurar-arquivo'){
+      const r=await api('POST','/api/v1/arquivos/'+a.dataset.id+'/restaurar',{});
+      toast('Arquivo “'+r.nome+'” restaurado.'+(r.aviso_drive?' '+r.aviso_drive:''));recarregarObra()}
+    else if(act==='rev-ante-anexar'){
+      const inp=document.getElementById('rev-ante-up-'+a.dataset.id);
+      if(inp){inp.value='';inp.click()}}
+    else if(act==='rev-ante-excluir'){
+      ask('Excluir o anteprojeto “'+(a.dataset.nome||'PDF')+'” desta revisão? O diretor deixará de vê-lo aqui.','Sim, excluir',async()=>{
+        await api('DELETE','/api/v1/orcamento/revisoes/'+a.dataset.id+'/anteprojeto');
+        toast('Anteprojeto excluído.');recarregarObra()})}
     else if(act==='renomear-variante'){
       const nome=prompt('Nome da variante',a.dataset.nome||'');
       if(nome==null)return;
@@ -2293,7 +2361,7 @@ app.addEventListener('click',async e=>{
         planilha_arquivo_id:planilhaId||undefined,anteprojeto_arquivo_id:anteId||undefined});
       if(act==='publicar-revisao'){
         const r=await api('POST','/api/v1/orcamento/revisoes/'+id+'/publicar',{});
-        toast(r.rotulo+' publicada e congelada. O diretor foi avisado.')}
+        toast(r.rotulo+' publicada e congelada. O diretor foi avisado.'+(r.aviso_drive?' Aviso Drive: '+r.aviso_drive:''))}
       else toast('Rascunho salvo.');
       recarregarObra()}
     else if(act==='pedir-revisao'){
@@ -2583,6 +2651,22 @@ document.addEventListener('click',e=>{
     if(navBtn){
       if(navBtn.dataset.act==='lista'){if(location.hash==='#lista')rota();else location.hash='#lista'}
       else if(navBtn.dataset.act==='orcamentos-pagina')location.hash='#orcamentos'}}});
+document.addEventListener('change',async e=>{
+  const inp=e.target.closest('input[data-rev-ante-up]');
+  if(!inp||!inp.files||!inp.files[0])return;
+  const revId=inp.dataset.revAnteUp;
+  const arq=inp.files[0];
+  try{
+    toast('Enviando anteprojeto '+arq.name+'…');
+    const fd=new FormData();
+    fd.append('arquivo',arq);
+    const res=await fetch('/api/v1/orcamento/revisoes/'+encodeURIComponent(revId)+'/anteprojeto',{method:'POST',body:fd});
+    const j=await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error(j.erro||'Falha ao enviar anteprojeto ('+res.status+')');
+    toast(j.substituido_id?'Anteprojeto substituído.':'Anteprojeto anexado.');
+    recarregarObra();
+  }catch(err){toast(err.message||'Falha ao enviar anteprojeto.');}
+});
 
 (async()=>{aplicarView();
   try{USER=await api('GET','/api/me')}

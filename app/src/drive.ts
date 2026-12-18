@@ -254,3 +254,52 @@ export async function baixarArquivoDrive(env: Env, driveId: string): Promise<Res
   if (!r.ok) throw new Error(`drive download ${r.status}`);
   return r;
 }
+
+/** Garante a subpasta Arquivo sob a pasta da obra (Renovar-Sistema/AAAA-NNN Cliente - Cidade/Arquivo). */
+export async function garantirPastaArquivo(
+  env: Env,
+  f: { codigo: string; cliente: string; cidade: string },
+  pastaObraId?: string | null,
+): Promise<{ obraId: string; arquivoId: string }> {
+  const token = await tokenDeAcesso(env);
+  let obraId = pastaObraId ?? null;
+  if (!obraId) {
+    const raiz = await acharOuCriarPasta(token, RAIZ, 'root');
+    const obra = await acharOuCriarPasta(token, nomePasta(f.codigo, f.cliente, f.cidade), raiz.id);
+    obraId = obra.id;
+  }
+  const arquivo = await acharOuCriarPasta(token, 'Arquivo', obraId);
+  return { obraId, arquivoId: arquivo.id };
+}
+
+/**
+ * Move um arquivo fisicamente entre pastas no Google Drive via PATCH
+ * (addParents + removeParents). Se pastaOrigemId não for passada, consulta
+ * os parents atuais do arquivo antes de mover.
+ */
+export async function moverArquivoDrive(
+  env: Env,
+  driveId: string,
+  pastaDestinoId: string,
+  pastaOrigemId?: string | null,
+): Promise<{ id: string; parents: string[] }> {
+  const token = await tokenDeAcesso(env);
+  let remover = pastaOrigemId ? [pastaOrigemId] : [];
+  if (!remover.length) {
+    const meta = await drive<{ parents?: string[] }>(
+      token,
+      `${API}/files/${encodeURIComponent(driveId)}?fields=parents`,
+    );
+    remover = (meta.parents ?? []).filter((p) => p !== pastaDestinoId);
+  }
+  const params = new URLSearchParams({
+    addParents: pastaDestinoId,
+    fields: 'id,parents',
+  });
+  if (remover.length) params.set('removeParents', remover.join(','));
+  return drive<{ id: string; parents: string[] }>(
+    token,
+    `${API}/files/${encodeURIComponent(driveId)}?${params}`,
+    { method: 'PATCH' },
+  );
+}

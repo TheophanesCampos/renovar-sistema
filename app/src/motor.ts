@@ -1061,6 +1061,33 @@ async function orcamentoDaRevisao(env: Env, revisaoId: string): Promise<MotorOrc
   ).bind(revisaoId).first<MotorOrcamentoLinha>();
 }
 
+/** Gera PDF e Excel da planilha com valor para salvar em arquivos_obra ao publicar. */
+export async function gerarDocumentosRevisaoMotor(
+  env: Env,
+  revisaoId: string,
+): Promise<{
+  pdf: { nome: string; bytes: Uint8Array; mime: string };
+  xlsx: { nome: string; bytes: Uint8Array; mime: string };
+} | null> {
+  const orc = await orcamentoDaRevisao(env, revisaoId);
+  if (!orc) return null;
+  const cab = await cabecalhoDaObra(env, orc);
+  if (!cab) return null;
+  const itens = itensPublicos(parseJsonSeguro<ItemCalculado[]>(orc.itens, [])) as ItemCalculado[];
+  return {
+    pdf: {
+      nome: nomeArquivoPlanilha(cab, 'pdf'),
+      bytes: gerarPlanilhaValorPdf(cab, itens),
+      mime: 'application/pdf',
+    },
+    xlsx: {
+      nome: nomeArquivoPlanilha(cab, 'xlsx'),
+      bytes: gerarPlanilhaValorXlsx(cab, itens),
+      mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    },
+  };
+}
+
 /** Revisão em rascunho é interna do engenheiro: diretor só baixa
  * planilha com valor de revisão publicada (17/12/2026). */
 async function revisaoVisivelParaPlanilha(env: Env, revisaoId: string, perfil: string): Promise<boolean> {
