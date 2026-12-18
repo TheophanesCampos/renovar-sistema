@@ -1641,8 +1641,9 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
       const unitM=i.acrescimo_montagem_unit_centavos||0;
       const dis=editavel?'':' disabled';
       const unidades=[...new Set(['m2','m3','m','un','vb',i.unidade])];
+      const notaVal=notaDeItem(i);
       return `<div class="orc-grade orc-item resultado-item" data-codigo="${esc(i.codigo||'')}" data-secao="${esc(sn)}" data-ajuste="${i.ajuste_manual?'1':''}">
-        <div class="orc-cel nome-cel" data-rotulo="Item"><input type="text" class="res-descricao nome-item" value="${esc(i.descricao)}" aria-label="Item"${dis}><textarea class="res-nota" placeholder="Nota/comentário que aparece no PDF (opcional)…" aria-label="Nota do item no PDF"${dis}>${esc(notaDeItem(i))}</textarea></div>
+        <div class="orc-cel nome-cel" data-rotulo="Item"><input type="text" class="res-descricao nome-item" value="${esc(i.descricao)}" aria-label="Item"${dis}><input type="hidden" class="res-nota" value="${esc(notaVal)}"></div>
         <div class="orc-cel" data-rotulo="Qtd"><input type="text" inputmode="decimal" class="res-qtd" value="${num2(i.quantidade)}" aria-label="Qtd"${dis}></div>
         <div class="orc-cel" data-rotulo="Un"><select class="res-unidade" aria-label="Unidade"${dis}>${unidades.map(u=>`<option value="${esc(u)}"${u===i.unidade?' selected':''}>${esc(UN_ROT[u]||u)}</option>`).join('')}</select></div>
         <div class="orc-cel" data-rotulo="Preço base R$"><input type="text" inputmode="decimal" class="res-preco" value="${reais(precoBase)}" aria-label="Preço base R$"${dis}></div>
@@ -1650,7 +1651,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         <div class="orc-cel" data-rotulo="Montagem un. R$"><input type="text" inputmode="decimal" class="res-montagem" value="${reais(unitM)}" aria-label="Montagem un. R$"${dis}></div>
         <div class="orc-cel valor final res-final" data-rotulo="Preço final un. R$">${num2((precoBase+unitT+unitM)/100)}</div>
         <div class="orc-cel valor total-item res-total" data-rotulo="Total R$">${num2((i.total_centavos||0)/100)}</div>
-        <div class="orc-cel remover-cel">${editavel?'<button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button>':''}</div>
+        <div class="orc-cel remover-cel">${editavel?`<button type="button" class="btn-nota${notaVal?' tem-nota':''}" data-act="motor-item-nota" title="Editar nota/comentário do PDF" aria-label="Editar nota do item">✎</button><button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button>`:''}</div>
       </div>`}).join('');
     return hdr+rows;
   }).join('')
@@ -1992,7 +1993,7 @@ function linhaItemOrcHTML({codigo,secao,descricao,quantidade,unidade,precoCent,t
   const fmt=c=>(c/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const finalCent=(precoCent||0)+(transpCent||0)+(montCent||0);
   return `<div class="orc-grade orc-item resultado-item" data-codigo="${esc(codigo)}" data-secao="${esc(secao||'SERVIÇOS ADICIONAIS/OBRAS CIVIS')}" data-ajuste="1" data-editado="1">
-    <div class="orc-cel nome-cel" data-rotulo="Item"><input type="text" class="res-descricao nome-item" value="${esc(descricao||'')}" placeholder="Descrição do item" aria-label="Item"><textarea class="res-nota" placeholder="Nota/comentário que aparece no PDF (opcional)…" aria-label="Nota do item no PDF"></textarea>${cadastrar?'<label class="hint" style="display:flex;gap:4px;align-items:center;padding:0 10px 8px"><input type="checkbox" class="res-cadastrar" style="width:auto;min-height:auto"> adicionar ao cadastro</label>':''}</div>
+    <div class="orc-cel nome-cel" data-rotulo="Item"><input type="text" class="res-descricao nome-item" value="${esc(descricao||'')}" placeholder="Descrição do item" aria-label="Item"><input type="hidden" class="res-nota" value="">${cadastrar?'<label class="hint" style="display:flex;gap:4px;align-items:center;padding:0 10px 8px"><input type="checkbox" class="res-cadastrar" style="width:auto;min-height:auto"> adicionar ao cadastro</label>':''}</div>
     <div class="orc-cel" data-rotulo="Qtd"><input type="text" inputmode="decimal" class="res-qtd" value="${fmt((quantidade||1)*100)}" aria-label="Qtd"></div>
     <div class="orc-cel" data-rotulo="Un"><select class="res-unidade" aria-label="Unidade">${['m2','m3','m','un','vb'].map(u=>`<option value="${u}"${u===unidade?' selected':''}>${UN_ROT[u]}</option>`).join('')}</select></div>
     <div class="orc-cel" data-rotulo="Preço base R$"><input type="text" inputmode="decimal" class="res-preco" value="${precoCent?fmt(precoCent):''}" aria-label="Preço base R$"></div>
@@ -2000,7 +2001,7 @@ function linhaItemOrcHTML({codigo,secao,descricao,quantidade,unidade,precoCent,t
     <div class="orc-cel" data-rotulo="Montagem un. R$"><input type="text" inputmode="decimal" class="res-montagem" value="${montCent?fmt(montCent):''}" aria-label="Montagem un. R$"></div>
     <div class="orc-cel valor final res-final" data-rotulo="Preço final un. R$">${fmt(finalCent)}</div>
     <div class="orc-cel valor total-item res-total" data-rotulo="Total R$">${fmt(Math.round((quantidade||1)*finalCent))}</div>
-    <div class="orc-cel remover-cel"><button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button></div>
+    <div class="orc-cel remover-cel"><button type="button" class="btn-nota" data-act="motor-item-nota" title="Editar nota/comentário do PDF" aria-label="Editar nota do item">✎</button><button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button></div>
   </div>`}
 async function recalcularMotor(){
   if(ORC_RECALCULANDO){ORC_RECALC_PENDENTE=true;return}
@@ -2271,6 +2272,7 @@ app.addEventListener('click',async e=>{
         toast('Valores padrão salvos na versão '+r.versao+' dos insumos.')}
       await recalcularMotor()}
     else if(act==='motor-cfg-clausulas'){abrirModalClausulas()}
+    else if(act==='motor-item-nota'){abrirModalNotaItem(a.closest('.resultado-item'))}
     else if(act==='motor-calcular'){await recalcularMotor()}
     else if(act==='motor-resultado-adicionar'){
       const caixa=a.closest('.resultado-orcamento');
@@ -2839,6 +2841,48 @@ document.addEventListener('change',async e=>{
     recarregarObra();
   }catch(err){toast(err.message||'Falha ao enviar anteprojeto.');}
 });
+
+function abrirModalNotaItem(linha){
+  if(!linha)return;
+  const desc=(linha.querySelector('.res-descricao')||{}).value||'Item';
+  const notaEl=linha.querySelector('.res-nota');
+  const btnNota=linha.querySelector('.btn-nota');
+  const cod=String(linha.dataset.codigo||'').replace(/^padrao:/,'');
+  const avisosRelacao={
+    fundacao_m2:'Este item tem relação com as cláusulas de fundação/sondagem e materiais de fundação no final do orçamento.',
+    cobertura_m2:'Este item tem relação com cobertura e captação de água nas Considerações finais.',
+    calha_m:'Este item tem relação com calhas e captação de água nas Considerações finais.',
+    baldrame_m3:'Este item tem relação com fechamento/alvenaria nas Obrigações e Considerações finais.',
+    fechamento_m2:'Este item tem relação com fechamento/alvenaria nas Obrigações e Considerações finais.',
+  };
+  const aviso=avisosRelacao[cod]||(/funda|sapata|calha|cobert|baldrame|fechamento/i.test(desc)?'Se esta anotação alterar escopo ou responsabilidade, vale conferir as cláusulas finais em ⚙️ Textos e cláusulas.':'');
+  let ov=document.getElementById('cfg-nota-ov');
+  if(!ov){
+    ov=document.createElement('div');
+    ov.id='cfg-nota-ov';ov.className='cfg-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');
+    ov.innerHTML='<div class="cfg-modal" style="max-width:540px"><h3 id="nota-mod-tit"></h3><p class="hint" style="margin:0 0 10px">Este texto aparece abaixo do nome do item no PDF, Excel e na aba Orçamento.</p><textarea id="nota-mod-txt" rows="4" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:14.5px;resize:vertical" placeholder="Deixe vazio para não exibir anotação neste item."></textarea><div id="nota-mod-aviso"></div><div class="cfg-foot"><button type="button" class="btn" id="nota-mod-cancel">Cancelar</button><button type="button" class="btn pri" id="nota-mod-save">Salvar nota</button></div></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click',ev=>{if(ev.target===ov)ov.classList.remove('open')});
+    document.getElementById('nota-mod-cancel').addEventListener('click',()=>ov.classList.remove('open'));
+  }
+  document.getElementById('nota-mod-tit').textContent='✎ Nota do item — '+desc;
+  const ta=document.getElementById('nota-mod-txt');
+  ta.value=notaEl?notaEl.value:'';
+  const avEl=document.getElementById('nota-mod-aviso');
+  avEl.innerHTML=aviso?`<div class="nota-aviso"><span>⚠️ ${esc(aviso)}</span><button type="button" class="btn sm" id="nota-mod-abrir-cfg">⚙️ Rever cláusulas</button></div>`:'';
+  const btnCfg=document.getElementById('nota-mod-abrir-cfg');
+  if(btnCfg)btnCfg.onclick=()=>{ov.classList.remove('open');abrirModalClausulas()};
+  document.getElementById('nota-mod-save').onclick=()=>{
+    const novo=ta.value.trim();
+    if(notaEl)notaEl.value=novo;
+    if(btnNota)btnNota.classList.toggle('tem-nota',!!novo);
+    ov.classList.remove('open');
+    agendarSalvarOrc();
+    toast(aviso?'Nota salva. Confira ⚙️ Textos e cláusulas se precisar ajustar o rodapé.':'Nota do item salva.');
+  };
+  ov.classList.add('open');
+  ta.focus();
+}
 
 function abrirModalClausulas(){
   const cfg=window._ORC_ATUAL_CFG;
