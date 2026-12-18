@@ -129,6 +129,7 @@ describe('Orçamento v2 — Fatia B (planilha soberana, notas, prazo A combinar 
     expect(html).toContain('motor-prazo-modo');
     expect(html).toContain('data-act="motor-cfg-clausulas"');
     expect(html).toContain('abrirModalClausulas');
+    expect(html).toContain('/^#obra\\/([\\w-]+)(?:\\/([\\w-]+))?$/');
     expect(css).toContain('.ind-grid-ed');
     expect(css).toContain('.cfg-modal');
   });

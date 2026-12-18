@@ -954,7 +954,7 @@ async function mostrarLista(){
 async function rota(){
   if(FICHA&&!CONFLITO)await gravar();
   if(location.hash==='#orcamentos'){await mostrarOrcamentos();return}
-  const obra=/^#obra\/([\w-]+)(?:\/(\w+))?$/.exec(location.hash);
+  const obra=/^#obra\/([\w-]+)(?:\/([\w-]+))?$/.exec(location.hash);
   if(obra){await mostrarObra(obra[1],obra[2]||'visao');return}
   const m=/^#f\/([\w-]+)(\/resumo)?$/.exec(location.hash);
   if(m)await abrir(m[1],m[2]?STEPS.length-1:null);else await mostrarLista()}
