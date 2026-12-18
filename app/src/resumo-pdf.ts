@@ -5,6 +5,8 @@
 // Nada de desenho paralelo: mudou a prévia, mudou o PDF junto.
 // Galpão pré-moldado: viga maciça inclinada sobre os pilares, sem treliça.
 import { resumoDaFicha, svgPlanta, svgPortico } from '../public/previa/desenho.js';
+import { ladosPendentes } from './obra-base';
+import { escPdf, montarPdf, rgbDe, svgPathParaPdfOps } from './pdf-base';
 
 
 // Logotipo oficial da Renovar (app/public/logo/renovar-logo-dark.svg,
@@ -24,18 +26,6 @@ const m = (v: unknown): string => {
   return n == null ? '—' : `${String(n).replace('.', ',')} m`;
 };
 const simNao = (v: unknown): string => (v === true ? 'Sim' : v === false ? 'Não' : '—');
-
-// PDF usa WinAnsi (Latin-1): acentos do português entram direto; só troca
-// travessões/aspas tipográficas e o que estiver fora do Latin-1.
-const winAnsi = (s: string): string =>
-  s
-    .replace(/[–—]/g, '-')
-    .replace(/[“”]/g, '"')
-    .replace(/[‘’]/g, "'")
-    .replace(/✓/g, 'ok')
-    .replace(/[^\x00-\xFF]/g, '?');
-const escPdf = (s: string): string =>
-  winAnsi(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 
 const LADOS = ['frente', 'fundo', 'esquerda', 'direita'] as const;
 type Lado = (typeof LADOS)[number];
@@ -94,11 +84,6 @@ const ESTILOS: Record<string, Estilo> = {
   'd-portao': { fill: '#D8DEE5', stroke: '#14202B', largura: 1 },
   'd-nivel-circulo': { fill: '#FFFFFF', stroke: '#14202B', largura: 1 },
   'd-nivel-azul': { fill: '#1E9BE0', stroke: 'none' },
-};
-const rgbDe = (hex: string): [number, number, number] => {
-  const h = hex.replace('#', '');
-  const v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
-  return [parseInt(v.slice(0, 2), 16) / 255, parseInt(v.slice(2, 4), 16) / 255, parseInt(v.slice(4, 6), 16) / 255];
 };
 const desescapar = (s: string): string =>
   s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
@@ -177,63 +162,8 @@ function desenharSvgNoPdf(
       const pts = (attrs.points || '').trim().split(/\s+/).map((par) => par.split(',').map(Number));
       if (pts.length) pintar(pts.map(([x, y], i) => `${f(X(x))} ${f(Y(y))} ${i === 0 ? 'm' : 'l'}`).join(' ') + (tag === 'polygon' ? ' h' : ''));
     } else if (tag === 'path') {
-      // Caminhos do desenho e da logotipo oficial: M, L, H, V, Q, C, A, Z.
-      const tokens = (attrs.d || '').match(/[MLHVQCAZ]|-?[\d.]+(?:e-?\d+)?/g) || [];
-      const cmds: string[] = [];
-      let i = 0;
-      let atual: [number, number] = [0, 0];
-      let inicio: [number, number] = [0, 0];
-      const n = () => Number(tokens[i++]);
-      let implicito = 'L';
-      while (i < tokens.length) {
-        // Coordenadas repetidas sem letra repetem o comando (M vira L).
-        let cmd = tokens[i];
-        if (/^[MLHVQCAZ]$/.test(cmd)) { i++; implicito = cmd === 'M' ? 'L' : cmd; }
-        else cmd = implicito;
-        if (cmd === 'M') {
-          atual = [n(), n()]; inicio = atual;
-          cmds.push(`${f(X(atual[0]))} ${f(Y(atual[1]))} m`);
-        } else if (cmd === 'L') {
-          atual = [n(), n()];
-          cmds.push(`${f(X(atual[0]))} ${f(Y(atual[1]))} l`);
-        } else if (cmd === 'H') {
-          atual = [n(), atual[1]];
-          cmds.push(`${f(X(atual[0]))} ${f(Y(atual[1]))} l`);
-        } else if (cmd === 'V') {
-          atual = [atual[0], n()];
-          cmds.push(`${f(X(atual[0]))} ${f(Y(atual[1]))} l`);
-        } else if (cmd === 'Q') {
-          const q: [number, number] = [n(), n()];
-          const fim: [number, number] = [n(), n()];
-          const c1: [number, number] = [atual[0] + (2 / 3) * (q[0] - atual[0]), atual[1] + (2 / 3) * (q[1] - atual[1])];
-          const c2: [number, number] = [fim[0] + (2 / 3) * (q[0] - fim[0]), fim[1] + (2 / 3) * (q[1] - fim[1])];
-          cmds.push(`${f(X(c1[0]))} ${f(Y(c1[1]))} ${f(X(c2[0]))} ${f(Y(c2[1]))} ${f(X(fim[0]))} ${f(Y(fim[1]))} c`);
-          atual = fim;
-        } else if (cmd === 'C') {
-          const c1: [number, number] = [n(), n()];
-          const c2: [number, number] = [n(), n()];
-          const fim: [number, number] = [n(), n()];
-          cmds.push(`${f(X(c1[0]))} ${f(Y(c1[1]))} ${f(X(c2[0]))} ${f(Y(c2[1]))} ${f(X(fim[0]))} ${f(Y(fim[1]))} c`);
-          atual = fim;
-        } else if (cmd === 'A') {
-          const rx = n(); i += 3; const sweep = n();
-          const fim: [number, number] = [n(), n()];
-          const centro: [number, number] =
-            tokens[i] === 'L' ? [Number(tokens[i + 1]), Number(tokens[i + 2])] : [(atual[0] + fim[0]) / 2, (atual[1] + fim[1]) / 2];
-          let a0 = Math.atan2(atual[1] - centro[1], atual[0] - centro[0]);
-          let a1 = Math.atan2(fim[1] - centro[1], fim[0] - centro[0]);
-          if (sweep === 1 && a1 < a0) a1 += Math.PI * 2;
-          if (sweep === 0 && a1 > a0) a1 -= Math.PI * 2;
-          for (let j = 1; j <= 8; j++) {
-            const a = a0 + ((a1 - a0) * j) / 8;
-            cmds.push(`${f(X(centro[0] + rx * Math.cos(a)))} ${f(Y(centro[1] + rx * Math.sin(a)))} l`);
-          }
-          atual = fim;
-        } else if (cmd === 'Z') {
-          cmds.push('h');
-          atual = inicio;
-        }
-      }
+      // Caminhos do desenho e da logotipo oficial: M, L, H, V, Q, C, A, Z (pdf-base.ts).
+      const cmds = svgPathParaPdfOps(attrs.d || '', X, Y, f);
       if (cmds.length) pintar(cmds.join(' '));
     } else if (tag === 'text') {
       const conteudo = desescapar(mt[3] || '');
@@ -263,9 +193,6 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   const ns = obj(d.ns);
   const ladoDe = (l: Lado): Obj => obj(lados[l]);
 
-  const largura = num(galpao.largura) ?? 10;
-  const comprimento = num(galpao.comprimento) ?? 35;
-  const peDireito = num(galpao.peDireito) ?? 6;
   const aguas = num(telhado.aguas) === 1 ? 1 : 2;
   const tecnico = obj(d.tecnico);
   // Inclinação que vale é a técnica (engenheiro).
@@ -273,12 +200,8 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   const temMezanino = adicionais.mezanino === true || (mezanino.tipo != null && mezanino.tipo !== 'nao');
 
   // Lado a lado pendente: pulado ou com resposta faltando (sem "não sei").
-  const ladosPendentes = LADOS.filter((l) =>
-    ['divisa', 'alvenaria', 'calha', ...(l === 'esquerda' || l === 'direita' ? ['platibanda'] : [])].some(
-      (f) => ladoDe(l)[f] == null && ns[`lados.${l}.${f}`] !== true,
-    ),
-  );
-  const ladoALadoPendente = ladosPendentes.length > 0;
+  const pendentes = ladosPendentes(d) as Lado[];
+  const ladoALadoPendente = pendentes.length > 0;
 
   const marcados = [
     ['piso', 'Piso'],
@@ -323,8 +246,8 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
     ],
     ['Captação de água', simNao(d.captacaoAgua)],
     ['Prazo desejado', txt(obra.prazoDesejadoData)],
-    ['Lado a lado', ladoALadoPendente ? `Pendente: completar ${ladosPendentes.map((l) => LN[l].toLowerCase()).join(', ')}` : 'Completo'],
-    ['Observações', txt(d.observacoes).slice(0, 110)],
+    ['Lado a lado', ladoALadoPendente ? `Pendente: completar ${pendentes.map((l) => LN[l].toLowerCase()).join(', ')}` : 'Completo'],
+    ['Observações', txt(d.observacoes)],
   ];
 
   let ops: string[] = [];
@@ -335,12 +258,6 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   // Largura aproximada da Helvetica para centralizar rótulos.
   const largTexto = (s: string, tamanho: number, negrito = false) =>
     s.length * tamanho * (negrito ? 0.58 : 0.52);
-  const textoCentro = (cx: number, y: number, tamanho: number, fonte: 'F1' | 'F2', s: string) =>
-    texto(cx - largTexto(s, tamanho, fonte === 'F2') / 2, y, tamanho, fonte, s);
-  const linha = (x1: number, y1: number, x2: number, y2: number, larguraLinha = 1, tracejado = false) =>
-    ops.push(
-      `${tracejado ? '[4 3] 0 d ' : '[] 0 d '}${larguraLinha} w ${f1(x1)} ${f1(y1)} m ${f1(x2)} ${f1(y2)} l S`,
-    );
   const retangulo = (x: number, y: number, w: number, h: number, preencher = false, larguraLinha = 1) =>
     ops.push(`[] 0 d ${larguraLinha} w ${f1(x)} ${f1(y)} ${f1(w)} ${f1(h)} re ${preencher ? 'f' : 'S'}`);
   const cor = (rgb: [number, number, number], traco = true) =>
@@ -367,8 +284,19 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   cabecalho();
 
   // Dados em duas colunas
+  const quebrarDuasLinhas = (s: string, maxPorLinha: number): [string, string] => {
+    const limpo = s.replace(/\s+/g, ' ').trim();
+    if (limpo.length <= maxPorLinha) return [limpo, ''];
+    const corte = limpo.lastIndexOf(' ', maxPorLinha);
+    const idx = corte > Math.floor(maxPorLinha * 0.5) ? corte : maxPorLinha;
+    const l1 = limpo.slice(0, idx).trim();
+    const resto = limpo.slice(idx).trim();
+    const l2 = resto.length > maxPorLinha ? `${resto.slice(0, maxPorLinha - 3).trimEnd()}...` : resto;
+    return [l1, l2];
+  };
   let y = 756;
   const metade = Math.ceil(linhas.length / 2);
+  let obsDuasLinhas = false;
   linhas.forEach(([rotulo, valor], i) => {
     const col = i < metade ? 0 : 1;
     const yy = y - (i % metade) * 21;
@@ -376,9 +304,18 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
     cor(CINZA, false);
     texto(x, yy, 8.5, 'F1', rotulo.toUpperCase());
     cor(rotulo === 'Lado a lado' && ladoALadoPendente ? VERMELHO : GRAFITE, false);
-    texto(x, yy - 11, 10.5, 'F2', valor.slice(0, 44));
+    if (rotulo === 'Observações' && valor !== '—' && valor.length > 44) {
+      const [l1, l2] = quebrarDuasLinhas(valor, 48);
+      texto(x, yy - 11, 9.5, 'F2', l1);
+      if (l2) {
+        texto(x, yy - 22, 9.5, 'F2', l2);
+        obsDuasLinhas = true;
+      }
+    } else {
+      texto(x, yy - 11, 10.5, 'F2', valor.slice(0, 44));
+    }
   });
-  const fimDados = y - metade * 21 - 4;
+  const fimDados = y - metade * 21 - (obsDuasLinhas ? 15 : 4);
 
 
   // ---------- Planta e corte: os MESMOS da prévia do site ----------
@@ -430,7 +367,7 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
     bits.push(`calha ${campo('calha', simNao(d.calha).toLowerCase())}`);
     cor(CINZA, false);
     texto(42, sy, 9.5, 'F2', LN[l]);
-    cor(ladosPendentes.includes(l) ? VERMELHO : GRAFITE, false);
+    cor(pendentes.includes(l) ? VERMELHO : GRAFITE, false);
     texto(110, sy, 9.5, 'F1', bits.join(' · ').slice(0, 96));
     sy -= 15;
   }
@@ -449,33 +386,10 @@ export function gerarResumoPdf(ficha: { codigo: string | null; dados: Obj }): Ui
   sy -= 16;
   texto(42, sy, 9.5, 'F1', 'Quando a profundidade da base não vem na ficha, o desenho mostra a fundação enterrada sem inventar cota.');
   texto(42, 30, 9, 'F1', 'Esquema ilustrativo a partir da ficha de solicitação. Não é projeto: medidas e estrutura são confirmadas pelo engenheiro.');
-  texto(42, 16, 9, 'F1', `Página 2 de 2 · Gerado em ${new Date().toLocaleDateString('pt-BR')} pelo Renovar Sistema.`);
+  const agoraLocal = new Date(Date.now() - 3 * 3600_000); // America/Sao_Paulo = UTC-3
+  const dataHojeBR = `${String(agoraLocal.getUTCDate()).padStart(2, '0')}/${String(agoraLocal.getUTCMonth() + 1).padStart(2, '0')}/${agoraLocal.getUTCFullYear()}`;
+  texto(42, 16, 9, 'F1', `Página 2 de 2 · Gerado em ${dataHojeBR} pelo Renovar Sistema.`);
   paginas.push(ops);
 
-  const conteudos = paginas.map((pagina) => pagina.join('\n'));
-  const objetos = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 2 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /ExtGState << /GS0 7 0 R >> >> /Contents 6 0 R >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
-    `<< /Length ${conteudos[0].length} >>\nstream\n${conteudos[0]}\nendstream`,
-    '<< /Type /ExtGState /ca 0.45 /CA 0.45 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> /ExtGState << /GS0 7 0 R >> >> /Contents 9 0 R >>',
-    `<< /Length ${conteudos[1].length} >>\nstream\n${conteudos[1]}\nendstream`,
-  ];
-  let pdf = '%PDF-1.4\n';
-  const offsets: number[] = [];
-  objetos.forEach((corpo, i) => {
-    offsets.push(pdf.length);
-    pdf += `${i + 1} 0 obj\n${corpo}\nendobj\n`;
-  });
-  const xref = pdf.length;
-  pdf += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
-  for (const off of offsets) pdf += `${String(off).padStart(10, '0')} 00000 n \n`;
-  pdf += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
-  // Latin-1 byte a byte (WinAnsi): acentos preservados.
-  const bytes = new Uint8Array(pdf.length);
-  for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 0xff;
-  return bytes;
+  return montarPdf(paginas, { comExtGState: true });
 }

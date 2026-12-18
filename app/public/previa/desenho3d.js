@@ -25,6 +25,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
+const escSvg = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 /** Faces 3D de um prisma, com a normal para fora. */
 export function facesPrisma(p, passo = 2) {
@@ -88,13 +89,13 @@ export function svg3d(pecas, { az = -58, el = 24, W = 900, H = 480, setas = [], 
   const idCor = (c) => 'v3d' + cores.indexOf(c);
   for (const sA of setas) {
     const [xa, ya] = P2(sA.de), [xb, yb] = P2(sA.ate), c = sA.cor || '#F04E0A';
-    partes.push(`<line x1="${xa.toFixed(1)}" y1="${ya.toFixed(1)}" x2="${xb.toFixed(1)}" y2="${yb.toFixed(1)}" stroke="${c}" stroke-width="2" marker-end="url(#${idCor(c)})"/>`);
+    partes.push(`<line x1="${xa.toFixed(1)}" y1="${ya.toFixed(1)}" x2="${xb.toFixed(1)}" y2="${yb.toFixed(1)}" stroke="${escSvg(c)}" stroke-width="2" marker-end="url(#${idCor(c)})"/>`);
   }
   for (const t of textos) {
     const [x, y] = P2(t.em);
-    partes.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="${t.cor || '#14202B'}" stroke="#fff" stroke-width="3" paint-order="stroke">${t.txt}</text>`);
+    partes.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="${escSvg(t.cor || '#14202B')}" stroke="#fff" stroke-width="3" paint-order="stroke">${escSvg(t.txt)}</text>`);
   }
-  const defs = cores.map((c) => `<marker id="${idCor(c)}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join('');
+  const defs = cores.map((c) => `<marker id="${idCor(c)}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${escSvg(c)}"/></marker>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Vista 3D do galpão"><defs>${defs}</defs>${partes.join('')}</svg>`;
 }
 
@@ -184,20 +185,40 @@ export function cenaGalpao(r, d = {}, cam = {}) {
   if (r.umaAgua) for (let v = 0; v < nV; v++) for (let t = 0; t < nT; t++) xsT.push(eixosN[v] + 0.15 + ((larguras[v] - 0.3) * t) / (nT - 1));
   else for (let v = 0; v < nV; v++) for (let t = 0; t < nT; t++) { const s = 0.15 + ((larguras[v] / 2 - 0.25) * t) / (nT - 1); xsT.push(eixosN[v] + s, eixosN[v + 1] - s); }
   for (const x of xsT) for (let k = 0; k < nMod; k++) add('cobertura', { eixo: 'y', sec: ret(x - 0.055, x + 0.055, topoEm(x), topoEm(x) + hTer), de: yk(k) + 0.08, ate: yk(k + 1) - 0.08, cls: 'terca' });
-  // calhas
+  // calhas (booleano por compatibilidade ou objeto por lado { frente, fundo, esquerda, direita })
   if (d.calhas) {
-    const xsC = r.umaAgua ? [r.ladoAlto === 'dir' ? -0.25 : larg + 0.25, ...eixosN.slice(1, -1).flatMap((x) => [x - 0.25, x + 0.25])] : [-0.25, larg + 0.25, ...eixosN.slice(1, -1).flatMap((x) => [x - 0.25, x + 0.25])];
+    const cObj = typeof d.calhas === 'object' ? d.calhas : null;
+    const temEsq = cObj ? !!cObj.esquerda : (!r.umaAgua || r.ladoAlto === 'dir');
+    const temDir = cObj ? !!cObj.direita : (!r.umaAgua || r.ladoAlto !== 'dir');
+    const xsC = [];
+    if (temEsq) xsC.push(-0.25);
+    if (temDir) xsC.push(larg + 0.25);
+    if (temEsq || temDir || !cObj) xsC.push(...eixosN.slice(1, -1).flatMap((x) => [x - 0.25, x + 0.25]));
     for (const xc of xsC) {
       const z = hEm(Math.min(larg, Math.max(0, xc))) + 0.05;
       for (let k = 0; k < nMod; k++) add('cobertura', { eixo: 'y', sec: [[xc - 0.22, z], [xc + 0.22, z], [xc + 0.22, z + 0.45], [xc + 0.16, z + 0.45], [xc + 0.16, z + 0.07], [xc - 0.16, z + 0.07], [xc - 0.16, z + 0.45], [xc - 0.22, z + 0.45]], de: yk(k), ate: yk(k + 1), cls: 'calha' });
     }
+    if (cObj) {
+      const ysC = [];
+      if (cObj.frente) ysC.push(-0.25);
+      if (cObj.fundo) ysC.push(L + 0.25);
+      for (const yc of ysC) {
+        const z = H + 0.05;
+        for (let v = 0; v < nV; v++) add('cobertura', { eixo: 'x', sec: [[yc - 0.22, z], [yc + 0.22, z], [yc + 0.22, z + 0.45], [yc + 0.16, z + 0.45], [yc + 0.16, z + 0.07], [yc - 0.16, z + 0.07], [yc - 0.16, z + 0.45], [yc - 0.22, z + 0.45]], de: eixosN[v], ate: eixosN[v + 1], cls: 'calha' });
+      }
+    }
   }
   // vigas longitudinais (por módulo, de face a face dos pilares) e transversais (por vão)
   const vigaLong = (x, zt, h, b, cls) => { for (let k = 0; k < nMod; k++) add('vigas', { eixo: 'y', sec: ret(x - b / 2, x + b / 2, zt - h, zt), de: yk(k) + by / 2, ate: yk(k + 1) - by / 2, cls }); };
-  const vigaTrans = (y, zt, h, b, cls) => { for (let v = 0; v < nV; v++) add('vigas', { eixo: 'x', sec: ret(y - b / 2, y + b / 2, zt - h, zt), de: v * vao + bx / 2, ate: (v + 1) * vao - bx / 2, cls }); };
-  for (let j = 0; j <= nV; j++) vigaLong(eixosN[j], hv, hv, bv, 'baldrame');
-  for (const y of [0, L]) for (let v = 0; v < nV; v++) {
-    add('vigas', { eixo: 'x', sec: ret(y - bv / 2, y + bv / 2, 0, hv), de: eixosN[v] + bx / 2, ate: eixosN[v + 1] - bx / 2, cls: 'baldrame' });
+  const vigaTrans = (y, zt, h, b, cls) => { for (let v = 0; v < nV; v++) add('vigas', { eixo: 'x', sec: ret(y - b / 2, y + b / 2, zt - h, zt), de: eixosN[v] + bx / 2, ate: eixosN[v + 1] - bx / 2, cls }); };
+  if (r.baldrame && r.baldrame.marcado) {
+    const ondeB = r.baldrame.onde || 'perimetro';
+    if (ondeB === 'perimetro' || ondeB === 'laterais') {
+      for (const x of [0, larg]) vigaLong(x, hv, hv, bv, 'baldrame');
+    }
+    if (ondeB === 'perimetro' || ondeB === 'frente_fundo') {
+      for (const y of [0, L]) vigaTrans(y, hv, hv, bv, 'baldrame');
+    }
   }
   const faceX = { esq: 0, dir: larg }, faceY = { frente: 0, fundo: L };
   for (const l of r.fechamento || []) {
@@ -224,12 +245,12 @@ export function cenaGalpao(r, d = {}, cam = {}) {
         }
       }
     } else {
-      for (let j = 0; j <= nV; j++) vigaLong(j * vao, zApoio, hvm, bvm, 'apoio');
+      for (let j = 0; j <= nV; j++) vigaLong(eixosN[j], zApoio, hvm, bvm, 'apoio');
       for (const f of ['frente', 'fundo']) if (faces[f] === 'borda') vigaTrans(faceY[f], c, hvm, bvm, 'borda');
       for (let v = 0; v < nV; v++) for (let k = 0; k < nMod; k++) {
-        if (simples) { add('mezanino', { eixo: 'x', sec: ret(yk(k) + by / 2, yk(k + 1) - by / 2, c - hLaje, c), de: v * vao + bvm / 2, ate: (v + 1) * vao - bvm / 2, cls: 'laje' }); continue; }
+        if (simples) { add('mezanino', { eixo: 'x', sec: ret(yk(k) + by / 2, yk(k + 1) - by / 2, c - hLaje, c), de: eixosN[v] + bvm / 2, ate: eixosN[v + 1] - bvm / 2, cls: 'laje' }); continue; }
         const n = Math.max(1, Math.ceil(vk(k) / largLaje - 1e-9)), w = (vk(k) - by) / n;
-        for (let q = 0; q < n; q++) add('mezanino', { eixo: 'x', sec: secaoPi(yk(k) + by / 2 + q * w, w, c, hLaje), de: v * vao + bvm / 2, ate: (v + 1) * vao - bvm / 2, cls: 'laje' });
+        for (let q = 0; q < n; q++) add('mezanino', { eixo: 'x', sec: secaoPi(yk(k) + by / 2 + q * w, w, c, hLaje), de: eixosN[v] + bvm / 2, ate: eixosN[v + 1] - bvm / 2, cls: 'laje' });
       }
     }
   }

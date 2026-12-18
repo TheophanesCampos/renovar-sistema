@@ -246,28 +246,36 @@ linksCliente.post('/sugestoes/:id/campos/:campo', exigirPermissao('cliente.suges
   if (campo in decisoes) return c.json({ erro: 'campo já revisado' }, 409);
 
   const agora = new Date().toISOString();
-  let valorAnterior = '';
+  const completa = Object.keys(campos).every((k) => k === campo || k in decisoes);
   if (corpo.decisao === 'aceitar') {
     const ficha = await carregarFicha(c.env, sug.ficha_id);
     if (!ficha) return c.json({ erro: 'obra não encontrada' }, 404);
     const aplicado = aplicarCampoAceito(dadosDaFicha(ficha), campo, campos[campo] as string);
-    valorAnterior = aplicado.valorAnterior;
     const clienteNome =
       campo === 'nome' ? (campos.nome as string).slice(0, 200) : ficha.cliente;
-    await c.env.DB.prepare(
-      'UPDATE fichas SET dados = ?, cliente = ?, versao = versao + 1, atualizado_em = ? WHERE id = ?',
-    )
-      .bind(JSON.stringify(aplicado.dados), clienteNome, agora, ficha.id)
-      .run();
-    await c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)')
-      .bind(ficha.id, u.email, agora, `aceitou sugestão do cliente: ${CAMPOS_CLIENTE[campo].rotulo}`)
+    const cidade =
+      campo === 'cidade' ? (campos.cidade as string).slice(0, 200) : ficha.cidade;
+    decisoes[campo] = { decisao: corpo.decisao, por: u.email, em: agora, valor_anterior: aplicado.valorAnterior };
+    const [atualizacao] = await c.env.DB.batch([
+      c.env.DB.prepare(
+        'UPDATE fichas SET dados = ?, cliente = ?, cidade = ?, versao = versao + 1, atualizado_em = ? WHERE id = ? AND versao = ?',
+      ).bind(JSON.stringify(aplicado.dados), clienteNome, cidade, agora, ficha.id, ficha.versao),
+      c.env.DB.prepare(
+        'INSERT INTO historico (ficha_id, usuario, quando, mudou) SELECT ?, ?, ?, ? WHERE changes() > 0',
+      ).bind(ficha.id, u.email, agora, `aceitou sugestão do cliente: ${CAMPOS_CLIENTE[campo].rotulo}`),
+      c.env.DB.prepare(
+        'UPDATE sugestoes_cliente SET decisoes = ?, status = ?, revisado_em = ? WHERE id = ? AND changes() > 0',
+      ).bind(JSON.stringify(decisoes), completa ? 'revisada' : 'parcial', completa ? agora : null, sug.id),
+    ]);
+    if (!atualizacao || atualizacao.meta.changes === 0) {
+      return c.json({ erro: 'obra foi alterada por outra pessoa; tente novamente' }, 409);
+    }
+  } else {
+    decisoes[campo] = { decisao: corpo.decisao, por: u.email, em: agora, valor_anterior: '' };
+    await c.env.DB.prepare('UPDATE sugestoes_cliente SET decisoes = ?, status = ?, revisado_em = ? WHERE id = ?')
+      .bind(JSON.stringify(decisoes), completa ? 'revisada' : 'parcial', completa ? agora : null, sug.id)
       .run();
   }
-  decisoes[campo] = { decisao: corpo.decisao, por: u.email, em: agora, valor_anterior: valorAnterior };
-  const completa = Object.keys(campos).every((k) => k in decisoes);
-  await c.env.DB.prepare('UPDATE sugestoes_cliente SET decisoes = ?, status = ?, revisado_em = ? WHERE id = ?')
-    .bind(JSON.stringify(decisoes), completa ? 'revisada' : 'parcial', completa ? agora : null, sug.id)
-    .run();
   await registrarAuditoria(c.env.DB, u, `cliente.sugestao_${corpo.decisao === 'aceitar' ? 'aceita' : 'recusada'}`, 'sugestao_cliente', sug.id, { campo });
   return c.json({ ok: true, campo, decisao: corpo.decisao, status: completa ? 'revisada' : 'parcial' });
 });
@@ -291,25 +299,34 @@ linksCliente.post('/sugestoes/:id/aceitar-tudo', exigirPermissao('cliente.sugest
   const agora = new Date().toISOString();
   let dados = dadosDaFicha(ficha);
   let clienteNome = ficha.cliente;
+  let cidade = ficha.cidade;
   for (const campo of pendentes) {
     const aplicado = aplicarCampoAceito(dados, campo, campos[campo] as string);
     dados = aplicado.dados;
     if (campo === 'nome') clienteNome = (campos.nome as string).slice(0, 200);
+    if (campo === 'cidade') cidade = (campos.cidade as string).slice(0, 200);
     decisoes[campo] = { decisao: 'aceitar', por: u.email, em: agora, valor_anterior: aplicado.valorAnterior };
   }
   const completa = Object.keys(campos).every((k) => k in decisoes);
-  await c.env.DB.batch([
+  const [atualizacao] = await c.env.DB.batch([
     c.env.DB.prepare(
-      'UPDATE fichas SET dados = ?, cliente = ?, versao = versao + 1, atualizado_em = ? WHERE id = ?',
-    ).bind(JSON.stringify(dados), clienteNome, agora, ficha.id),
-    c.env.DB.prepare('INSERT INTO historico (ficha_id, usuario, quando, mudou) VALUES (?, ?, ?, ?)').bind(
+      'UPDATE fichas SET dados = ?, cliente = ?, cidade = ?, versao = versao + 1, atualizado_em = ? WHERE id = ? AND versao = ?',
+    ).bind(JSON.stringify(dados), clienteNome, cidade, agora, ficha.id, ficha.versao),
+    c.env.DB.prepare(
+      'INSERT INTO historico (ficha_id, usuario, quando, mudou) SELECT ?, ?, ?, ? WHERE changes() > 0',
+    ).bind(
       ficha.id, u.email, agora,
       `aceitou todas as sugestões do cliente: ${pendentes.map((campo) => CAMPOS_CLIENTE[campo].rotulo).join(', ')}`,
     ),
-    c.env.DB.prepare('UPDATE sugestoes_cliente SET decisoes = ?, status = ?, revisado_em = ? WHERE id = ?').bind(
+    c.env.DB.prepare(
+      'UPDATE sugestoes_cliente SET decisoes = ?, status = ?, revisado_em = ? WHERE id = ? AND changes() > 0',
+    ).bind(
       JSON.stringify(decisoes), completa ? 'revisada' : 'parcial', completa ? agora : null, sug.id,
     ),
   ]);
+  if (!atualizacao || atualizacao.meta.changes === 0) {
+    return c.json({ erro: 'obra foi alterada por outra pessoa; tente novamente' }, 409);
+  }
   await registrarAuditoria(c.env.DB, u, 'cliente.sugestao_aceita_tudo', 'sugestao_cliente', sug.id, { campos: pendentes });
   return c.json({ ok: true, aceitos: pendentes, status: completa ? 'revisada' : 'parcial' });
 });

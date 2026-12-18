@@ -5,8 +5,10 @@ import {
   baixarArquivoDrive,
   conectado,
   enviarArquivoDrive,
+  garantirPastaArquivo,
   garantirPastas,
   iniciarUploadResumivel,
+  moverArquivoDrive,
 } from './drive';
 import { ehPastaObra, PASTAS_OBRA, type PastaObra } from './drive-nome';
 import { carregarFicha } from './obra-base';
@@ -61,11 +63,13 @@ export const pastasVisiveis = (u: Pick<Usuario, 'permissoes'>): PastaObra[] =>
 
 const simulado = (env: Env): boolean => env.ARQUIVOS_SIMULADOS === '1' && env.AMBIENTE_TESTE === '1';
 
+export const ehArmazenamentoSimulado = simulado;
+
 const nomeSeguro = (nome: string): string =>
   nome.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) || 'arquivo';
 
-const paraBase64 = (buf: ArrayBuffer): string => {
-  const bytes = new Uint8Array(buf);
+const paraBase64 = (buf: ArrayBuffer | Uint8Array): string => {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) {
     bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -74,6 +78,67 @@ const paraBase64 = (buf: ArrayBuffer): string => {
 };
 const deBase64 = (s: string): Uint8Array =>
   Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
+
+export async function salvarArquivoObra(
+  env: Env,
+  u: Usuario,
+  params: {
+    fichaId: string;
+    pasta: PastaObra;
+    tipo: TipoDocumento;
+    nome: string;
+    mime: string;
+    conteudo: ArrayBuffer | Uint8Array;
+    revisaoId?: string | null;
+  },
+): Promise<
+  | { ok: true; id: string; nome: string; tamanho: number; armazenamento: 'drive' | 'simulado'; drive_id: string | null; criado_em: string }
+  | { ok: false; erro: string; status: 503 | 502 }
+> {
+  const ehSimulado = simulado(env);
+  const id = crypto.randomUUID();
+  const nome = nomeSeguro(params.nome);
+  const mime = params.mime || 'application/octet-stream';
+  const bytes = params.conteudo instanceof Uint8Array ? params.conteudo : new Uint8Array(params.conteudo);
+  const tamanho = bytes.byteLength;
+  const agora = new Date().toISOString();
+  let driveId: string | null = null;
+  let drivePastaId: string | null = null;
+  let conteudoSimulado: string | null = null;
+
+  if (ehSimulado) {
+    conteudoSimulado = paraBase64(bytes);
+  } else {
+    if (!(await conectado(env))) {
+      return {
+        ok: false,
+        erro: 'O Drive ainda não está ligado. O engenheiro liga em Início → Ligar o Drive.',
+        status: 503,
+      };
+    }
+    try {
+      drivePastaId = await destinoDrive(env, params.fichaId, params.pasta);
+      const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      driveId = await enviarArquivoDrive(env, drivePastaId, nome, mime, buf);
+    } catch (e) {
+      return { ok: false, erro: e instanceof Error ? e.message : 'falha ao enviar ao Drive', status: 502 };
+    }
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO arquivos_obra (id, ficha_id, pasta, tipo_documento, nome, mime, tamanho,
+       armazenamento, drive_id, drive_pasta_id, conteudo_simulado, status, enviado_por, criado_em, revisao_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pronto', ?, ?, ?)`,
+  )
+    .bind(
+      id, params.fichaId, params.pasta, params.tipo, nome, mime, tamanho,
+      ehSimulado ? 'simulado' : 'drive', driveId, drivePastaId, conteudoSimulado,
+      u.email, agora, params.revisaoId ?? null,
+    )
+    .run();
+
+  return { ok: true, id, nome, tamanho, armazenamento: ehSimulado ? 'simulado' : 'drive', drive_id: driveId, criado_em: agora };
+}
 
 interface ArquivoLinha {
   id: string;
@@ -89,6 +154,90 @@ interface ArquivoLinha {
   status: string;
   enviado_por: string;
   criado_em: string;
+  excluido_em?: string | null;
+  excluido_por?: string | null;
+  motivo_exclusao?: string | null;
+  revisao_id?: string | null;
+  drive_pasta_id?: string | null;
+  pasta_drive_ativa_id?: string | null;
+}
+
+/**
+ * Move arquivos físicos no Google Drive para a subpasta Arquivo da obra,
+ * guardando pasta_drive_ativa_id para permitir devolução ao restaurar.
+ * Nunca trava a operação no banco se o Drive estiver desconectado ou falhar.
+ */
+export async function moverArquivosParaPastaArquivo(
+  env: Env,
+  ficha: { id: string; codigo: string | null; cliente: string; cidade: string; drive_pasta?: string | null } | null,
+  arquivoIds: string[],
+): Promise<string | null> {
+  const ids = [...new Set(arquivoIds.filter(Boolean))];
+  if (!ids.length) return null;
+  const ph = ids.map(() => '?').join(', ');
+  const { results: arqs } = await env.DB.prepare(
+    `SELECT id, armazenamento, drive_id, drive_pasta_id, pasta_drive_ativa_id
+       FROM arquivos_obra WHERE id IN (${ph})`,
+  ).bind(...ids).all<Pick<ArquivoLinha, 'id' | 'armazenamento' | 'drive_id' | 'drive_pasta_id' | 'pasta_drive_ativa_id'>>();
+  const doDrive = arqs.filter((a) => a.armazenamento === 'drive' && a.drive_id);
+  if (!doDrive.length) return null;
+  if (!ficha?.codigo) return 'Obra sem pasta no Drive: arquivos mantidos apenas no banco.';
+  if (!(await conectado(env))) return 'Drive desconectado: arquivos movidos apenas no sistema.';
+  try {
+    const { obraId, arquivoId } = await garantirPastaArquivo(
+      env,
+      { codigo: ficha.codigo, cliente: ficha.cliente, cidade: ficha.cidade },
+      ficha.drive_pasta,
+    );
+    if (!ficha.drive_pasta) {
+      await env.DB.prepare('UPDATE fichas SET drive_pasta = ? WHERE id = ?').bind(obraId, ficha.id).run();
+    }
+    for (const a of doDrive) {
+      const ativaId = a.pasta_drive_ativa_id ?? a.drive_pasta_id ?? null;
+      await moverArquivoDrive(env, a.drive_id!, arquivoId, a.drive_pasta_id);
+      await env.DB.prepare(
+        'UPDATE arquivos_obra SET pasta_drive_ativa_id = ?, drive_pasta_id = ? WHERE id = ?',
+      ).bind(ativaId, arquivoId, a.id).run();
+    }
+    return null;
+  } catch (e) {
+    return e instanceof Error ? `Drive: ${e.message}` : 'falha ao mover arquivos para Arquivo no Drive';
+  }
+}
+
+/**
+ * Devolve arquivos físicos da subpasta Arquivo para a pasta ativa original
+ * no Google Drive ao restaurar. Fallback resiliente se Drive falhar.
+ */
+export async function restaurarArquivosNoDrive(
+  env: Env,
+  ficha: { id: string; codigo: string | null; cliente: string; cidade: string } | null,
+  arquivoIds: string[],
+): Promise<string | null> {
+  const ids = [...new Set(arquivoIds.filter(Boolean))];
+  if (!ids.length) return null;
+  const ph = ids.map(() => '?').join(', ');
+  const { results: arqs } = await env.DB.prepare(
+    `SELECT id, pasta, armazenamento, drive_id, drive_pasta_id, pasta_drive_ativa_id
+       FROM arquivos_obra WHERE id IN (${ph})`,
+  ).bind(...ids).all<Pick<ArquivoLinha, 'id' | 'pasta' | 'armazenamento' | 'drive_id' | 'drive_pasta_id' | 'pasta_drive_ativa_id'>>();
+  const doDrive = arqs.filter((a) => a.armazenamento === 'drive' && a.drive_id);
+  if (!doDrive.length) return null;
+  if (!(await conectado(env))) return 'Drive desconectado: arquivos restaurados apenas no sistema.';
+  try {
+    for (const a of doDrive) {
+      let destinoId = a.pasta_drive_ativa_id ?? null;
+      if (!destinoId && ficha?.codigo) {
+        destinoId = await destinoDrive(env, ficha.id, a.pasta);
+      }
+      if (!destinoId) continue;
+      await moverArquivoDrive(env, a.drive_id!, destinoId, a.drive_pasta_id);
+      await env.DB.prepare('UPDATE arquivos_obra SET drive_pasta_id = ? WHERE id = ?').bind(destinoId, a.id).run();
+    }
+    return null;
+  } catch (e) {
+    return e instanceof Error ? `Drive: ${e.message}` : 'falha ao devolver arquivos no Drive';
+  }
 }
 
 export const arquivos = new Hono<Ctx>();
@@ -248,15 +397,36 @@ arquivos.post('/obras/:fichaId/arquivos/resumivel', exigirPermissao('arquivos.en
 
 /** Confirma o fim do upload em partes, com o id que o Drive devolveu. */
 arquivos.post('/arquivos/:id/confirmar', exigirPermissao('arquivos.enviar'), async (c) => {
+  const u = c.get('usuario');
   const corpo = (await c.req.json().catch(() => null)) as { drive_id?: unknown } | null;
   const driveId = String(corpo?.drive_id ?? '').trim();
   if (!/^[A-Za-z0-9_-]{10,200}$/.test(driveId)) return c.json({ erro: 'drive_id inválido' }, 400);
+  const a = await c.env.DB.prepare(
+    "SELECT * FROM arquivos_obra WHERE id = ? AND status = 'pendente_upload' AND excluido_em IS NULL",
+  )
+    .bind(c.req.param('id'))
+    .first<ArquivoLinha>();
+  if (!a) return c.json({ erro: 'upload não encontrado ou já confirmado' }, 404);
+  if (!podeAcessarArquivo(u, a.pasta, a.tipo_documento)) {
+    return c.json({ erro: 'sem permissão nesta pasta' }, 403);
+  }
+  if (a.enviado_por !== u.email) {
+    return c.json({ erro: 'só quem iniciou o upload pode confirmar' }, 403);
+  }
   const r = await c.env.DB.prepare(
     "UPDATE arquivos_obra SET drive_id = ?, status = 'pronto' WHERE id = ? AND status = 'pendente_upload' AND excluido_em IS NULL",
   )
-    .bind(driveId, c.req.param('id'))
+    .bind(driveId, a.id)
     .run();
   if (r.meta.changes === 0) return c.json({ erro: 'upload não encontrado ou já confirmado' }, 404);
+  const ficha = await carregarFicha(c.env, a.ficha_id);
+  await registrarEvento(c.env.DB, u, {
+    tipo: 'arquivo.enviado', entidade: 'ficha', entidadeId: a.ficha_id,
+    titulo: 'Arquivo enviado',
+    mensagem: `${u.nome} enviou ${a.nome} para a pasta ${a.pasta}${ficha?.codigo ? ` da obra ${ficha.codigo}` : ''}.`,
+    link: `/#obra/${a.ficha_id}/arquivos`,
+    destinatarios: ['diretor', 'engenheiro'],
+  });
   return c.json({ ok: true });
 });
 
@@ -274,6 +444,7 @@ arquivos.get('/arquivos/:id/baixar', exigirPermissao('arquivos.ver'), async (c) 
   const cabecalhos = {
     'Content-Type': a.mime,
     'Content-Disposition': `attachment; filename="${a.nome.replace(/"/g, '')}"`,
+    'X-Content-Type-Options': 'nosniff',
   };
   if (a.armazenamento === 'simulado') {
     if (!simulado(c.env) || !a.conteudo_simulado) return c.json({ erro: 'arquivo de teste indisponível aqui' }, 503);
@@ -288,17 +459,116 @@ arquivos.get('/arquivos/:id/baixar', exigirPermissao('arquivos.ver'), async (c) 
   }
 });
 
-/** Exclusão lógica: some do sistema; o arquivo no Drive continua. */
+/** Lixeira / Arquivo da obra (Fatia 2, Issue #20): arquivos excluídos e arquivados. */
+arquivos.get('/obras/:fichaId/arquivos/lixeira', exigirPermissao('arquivos.ver'), async (c) => {
+  const u = c.get('usuario');
+  const ficha = await carregarFicha(c.env, c.req.param('fichaId'));
+  if (!ficha) return c.json({ erro: 'obra não encontrada' }, 404);
+  const { results } = await c.env.DB.prepare(
+    `SELECT a.id, a.pasta, a.tipo_documento, a.nome, a.mime, a.tamanho, a.armazenamento,
+            a.enviado_por, a.criado_em, a.excluido_em, a.excluido_por, a.motivo_exclusao,
+            a.revisao_id, r.numero AS rev_numero, r.arquivada_em AS rev_arquivada_em,
+            r.excluida_em AS rev_excluida_em
+       FROM arquivos_obra a
+       LEFT JOIN orcamento_revisoes r ON r.id = a.revisao_id
+      WHERE a.ficha_id = ? AND a.excluido_em IS NOT NULL
+      ORDER BY a.excluido_em DESC LIMIT 200`,
+  )
+    .bind(ficha.id)
+    .all<ArquivoLinha & { rev_numero: number | null; rev_arquivada_em: string | null; rev_excluida_em: string | null }>();
+
+  const podeGerir = ['diretor', 'engenheiro', 'desenvolvedor'].includes(u.perfil);
+  const visiveis = results
+    .filter((a) => podeAcessarArquivo(u, a.pasta, a.tipo_documento))
+    .map((a) => {
+      const ehRegistro = !!a.rev_arquivada_em || a.motivo_exclusao === 'revisão arquivada';
+      const pacoteExcluido = !!a.rev_excluida_em && !ehRegistro;
+      return {
+        id: a.id,
+        pasta: a.pasta,
+        tipo_documento: a.tipo_documento,
+        nome: a.nome,
+        tamanho: a.tamanho,
+        excluido_em: a.excluido_em,
+        excluido_por: a.excluido_por,
+        motivo_exclusao: a.motivo_exclusao || 'excluído',
+        revisao_id: a.revisao_id,
+        revisao_rotulo: a.rev_numero != null ? `Rev. ${String(a.rev_numero).padStart(2, '0')}` : null,
+        eh_registro: ehRegistro,
+        pacote_excluido: pacoteExcluido,
+        restauravel: podeGerir && !ehRegistro && !pacoteExcluido,
+      };
+    });
+  return c.json({ arquivos: visiveis });
+});
+
+/** Restaura arquivo avulso ou anteprojeto excluído da revisão ativa e devolve no Drive. */
+arquivos.post('/arquivos/:id/restaurar', exigirPermissao('arquivos.enviar'), async (c) => {
+  const u = c.get('usuario');
+  if (!['diretor', 'engenheiro', 'desenvolvedor'].includes(u.perfil)) {
+    return c.json({ erro: 'apenas diretor e engenheiro podem restaurar arquivos' }, 403);
+  }
+  const a = await c.env.DB.prepare('SELECT * FROM arquivos_obra WHERE id = ? AND excluido_em IS NOT NULL')
+    .bind(c.req.param('id'))
+    .first<ArquivoLinha>();
+  if (!a) return c.json({ erro: 'arquivo não encontrado na lixeira' }, 404);
+  if (!podeAcessarArquivo(u, a.pasta, a.tipo_documento)) {
+    return c.json({ erro: 'sem permissão neste arquivo' }, 403);
+  }
+  if (a.motivo_exclusao === 'revisão arquivada') {
+    return c.json({ erro: 'arquivo de revisão arquivada é registro histórico e não pode voltar para a pasta ativa' }, 409);
+  }
+  const ficha = await carregarFicha(c.env, a.ficha_id);
+  const agora = new Date().toISOString();
+  if (a.revisao_id) {
+    const rev = await c.env.DB.prepare(
+      'SELECT id, arquivada_em, excluida_em, anteprojeto_arquivo_id FROM orcamento_revisoes WHERE id = ?',
+    ).bind(a.revisao_id).first<{ id: string; arquivada_em: string | null; excluida_em: string | null; anteprojeto_arquivo_id: string | null }>();
+    if (rev?.arquivada_em) {
+      return c.json({ erro: 'arquivo de revisão arquivada é registro histórico e não pode voltar para a pasta ativa' }, 409);
+    }
+    if (rev?.excluida_em) {
+      return c.json({ erro: 'esta revisão foi excluída em pacote: restaure a revisão inteira' }, 409);
+    }
+    if (a.tipo_documento === 'anteprojeto' && rev) {
+      if (rev.anteprojeto_arquivo_id && rev.anteprojeto_arquivo_id !== a.id) {
+        await c.env.DB.prepare(
+          `UPDATE arquivos_obra SET excluido_em = ?, excluido_por = ?, motivo_exclusao = 'substituído'
+            WHERE id = ? AND excluido_em IS NULL`,
+        ).bind(agora, u.email, rev.anteprojeto_arquivo_id).run();
+        await moverArquivosParaPastaArquivo(c.env, ficha, [rev.anteprojeto_arquivo_id]);
+      }
+      await c.env.DB.prepare(
+        'UPDATE orcamento_revisoes SET anteprojeto_arquivo_id = ?, atualizado_em = ? WHERE id = ?',
+      ).bind(a.id, agora, rev.id).run();
+    }
+  }
+  await c.env.DB.prepare(
+    'UPDATE arquivos_obra SET excluido_em = NULL, excluido_por = NULL, motivo_exclusao = NULL WHERE id = ?',
+  ).bind(a.id).run();
+  const avisoDrive = await restaurarArquivosNoDrive(c.env, ficha, [a.id]);
+  await registrarAuditoria(c.env.DB, u, 'arquivo.restaurado', 'arquivo_obra', a.id, { nome: a.nome, pasta: a.pasta });
+  return c.json({ ok: true, id: a.id, nome: a.nome, ...(avisoDrive ? { aviso_drive: avisoDrive } : {}) });
+});
+
+/** Exclusão lógica + movimentação para a pasta Arquivo no Drive. */
 arquivos.delete('/arquivos/:id', exigirPermissao('arquivos.enviar'), async (c) => {
   const u = c.get('usuario');
+  if (!['diretor', 'engenheiro', 'desenvolvedor'].includes(u.perfil)) {
+    return c.json({ erro: 'apenas diretor e engenheiro podem excluir arquivos' }, 403);
+  }
   const a = await c.env.DB.prepare('SELECT * FROM arquivos_obra WHERE id = ? AND excluido_em IS NULL')
     .bind(c.req.param('id'))
     .first<ArquivoLinha>();
   if (!a) return c.json({ erro: 'arquivo não encontrado' }, 404);
   if (!podeAcessarArquivo(u, a.pasta, a.tipo_documento)) return c.json({ erro: 'sem permissão neste arquivo' }, 403);
-  await c.env.DB.prepare('UPDATE arquivos_obra SET excluido_em = ?, excluido_por = ? WHERE id = ?')
+  await c.env.DB.prepare(
+    `UPDATE arquivos_obra SET excluido_em = ?, excluido_por = ?, motivo_exclusao = 'excluído' WHERE id = ?`,
+  )
     .bind(new Date().toISOString(), u.email, a.id)
     .run();
+  const ficha = await carregarFicha(c.env, a.ficha_id);
+  const avisoDrive = await moverArquivosParaPastaArquivo(c.env, ficha, [a.id]);
   await registrarAuditoria(c.env.DB, u, 'arquivo.excluido', 'arquivo_obra', a.id, { nome: a.nome, pasta: a.pasta });
-  return c.json({ ok: true });
+  return c.json({ ok: true, ...(avisoDrive ? { aviso_drive: avisoDrive } : {}) });
 });

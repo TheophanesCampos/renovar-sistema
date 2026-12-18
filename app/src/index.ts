@@ -27,6 +27,7 @@ const servirIndex = async (c: { env: Env; req: { url: string } }) => {
   const asset = await c.env.ASSETS.fetch(new Request(new URL('/', c.req.url)));
   const headers = new Headers(asset.headers);
   headers.set('Content-Type', 'text/html; charset=utf-8');
+  headers.set('Cache-Control', 'no-cache');
   headers.delete('Content-Length');
   return new Response(asset.body, { status: asset.status, headers });
 };

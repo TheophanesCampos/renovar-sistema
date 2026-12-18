@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import type { Env, Usuario } from "./types";
 import { carregarFicha, dadosDaFicha, solicitacaoDaFicha } from "./obra-base";
 import { gerarResumoPdf } from "./resumo-pdf";
+import { ehTipoPessoa } from "./cliente-dados";
 import { baldrameFrenteFundo, espessuraPiso, normalizarNaves } from "../public/previa/desenho.js";
 
 export const VERSAO_CONTRATO = "2.0";
@@ -156,13 +157,16 @@ export function montarExportacao(
         ? { ...varianteRevisao.revisao, rotulo: `Rev. ${String(varianteRevisao.revisao.numero).padStart(2, "0")}` }
         : null,
     },
-    // E-mail e tipo de pessoa NÃO vão para o plugin. O documento (CPF/CNPJ) vai
-    // desde 17/12/2026 (decisão do dono): é campo do carimbo da prancha.
+    // Decisão A8 de Theophanes (17/12/2026): incluir tipoPessoa, documento
+    // (CPF/CNPJ) e e-mail no JSON do plugin Revit para preenchimento
+    // automático do carimbo e informações do projeto.
     cliente: {
       nome: txt(cliente.nome) ?? "",
-      telefone: txt(cliente.telefone),
-      contato: txt(cliente.contato),
+      tipoPessoa: ehTipoPessoa(cliente.tipoPessoa) ? cliente.tipoPessoa : null,
       documento: txt(cliente.documento),
+      telefone: txt(cliente.telefone),
+      email: txt(cliente.email),
+      contato: txt(cliente.contato),
     },
     // Responsável técnico para o carimbo: cadastro fixo da empresa (variáveis do
     // Worker RESPONSAVEL_TECNICO_*) + ART por obra (ficha: tecnico.art).

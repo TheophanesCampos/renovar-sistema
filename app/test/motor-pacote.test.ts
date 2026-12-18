@@ -8,6 +8,7 @@ import {
 } from '../src/motor-calculo';
 import { nomeArquivoPlanilha, sanitizarNomeArquivo } from '../src/motor-planilha';
 import type { Env } from '../src/types';
+import { criarBancoDeTeste } from './helpers/d1-mock';
 
 // Pacote orçamento (16/12/2026): tabela oficial Eunápolis 2025,
 // conversões interno->cliente, peso obrigatório, catálogo de itens
@@ -229,48 +230,18 @@ describe('nome do arquivo cliente-projeto-revisão-obra-cidade', () => {
 });
 
 // ---------- Integração: rotas novas + fronteira + bloqueios ----------
-class Preparado {
-  constructor(private db: DatabaseSync, private sql: string, private params: unknown[] = []) {}
-  bind(...params: unknown[]): Preparado { return new Preparado(this.db, this.sql, params); }
-  async first<T>(): Promise<T | null> {
-    return (this.db.prepare(this.sql).get(...(this.params as never[])) as T) ?? null;
-  }
-  async all<T>(): Promise<{ results: T[] }> {
-    return { results: this.db.prepare(this.sql).all(...(this.params as never[])) as T[] };
-  }
-  async run(): Promise<{ meta: { changes: number; last_row_id: number } }> {
-    const r = this.db.prepare(this.sql).run(...(this.params as never[]));
-    return { meta: { changes: Number(r.changes), last_row_id: 0 } };
-  }
-}
-
 function bancoDeTeste(): Env {
-  const db = new DatabaseSync(':memory:');
-  for (const arquivo of readdirSync('migrations').sort()) {
-    db.exec(readFileSync(`migrations/${arquivo}`, 'utf8'));
-  }
-  db.exec(`
-    INSERT INTO usuarios (email, nome, perfil, ativo, telefone, administrador, eh_teste) VALUES
-      ('dev@exemplo.com', 'Dev (teste)', 'desenvolvedor', 1, NULL, 1, 1),
-      ('diretor@exemplo.com', 'Diretor (teste)', 'diretor', 1, NULL, 1, 1),
-      ('engenheiro@exemplo.com', 'Engenheiro (teste)', 'engenheiro', 1, NULL, 0, 1),
-      ('encarregado@exemplo.com', 'Encarregado (teste)', 'encarregado', 1, NULL, 0, 1);
-    INSERT INTO fichas (id, codigo, status, cliente, cidade, dados, versao, criado_por, criado_em, atualizado_em, origem)
-    VALUES ('obra-pacote', '2026-010', 'enviada', 'Cliente Exemplo LTDA', 'Porto Seguro',
-      '{"cliente":{"nome":"Cliente Exemplo LTDA"},"obra":{"cidade":"Porto Seguro","uf":"BA","distanciaKm":62},"galpao":{"largura":20,"comprimento":40,"peDireito":6,"telhado":{"aguas":2,"inclinacaoPct":20}},"adicionais":{"piso":{"tem":true}},"lados":{"frente":{"calha":true,"portoes":[{"qtd":1,"largura":5,"altura":6}]}}}',
-      2, 'diretor@exemplo.com', '2026-12-16T12:00:00.000Z', '2026-12-16T12:00:00.000Z', 'solicitacao');
-    INSERT INTO solicitacoes_orcamento (id, ficha_id, cliente, cidade, descricao, status, origem, solicitado_por, criado_em, atualizado_em)
-    VALUES ('sol-pacote', 'obra-pacote', 'Cliente Exemplo LTDA', 'Porto Seguro', 'Galpão 20x40', 'em_elaboracao', 'solicitacao', 'diretor@exemplo.com', '2026-12-16T12:00:00.000Z', '2026-12-16T12:00:00.000Z');
-  `);
-  db.exec(readFileSync('scripts/seed-tabela-oficial-eunapolis-2025.sql', 'utf8'));
-  return {
-    DB: { prepare: (sql: string) => new Preparado(db, sql) },
-    ASSETS: { fetch: async () => new Response('asset') },
-    ACCESS_TEAM_DOMAIN: 'teste.cloudflareaccess.com', ACCESS_AUD: 'teste',
-    GOOGLE_CLIENT_ID: 'teste', GOOGLE_REDIRECT_URI: 'http://localhost/api/drive/callback',
-    GOOGLE_CLIENT_SECRET: 'teste', ENC_KEY: btoa('01234567890123456789012345678901'),
-    DEV_EMAIL: 'dev@exemplo.com', AMBIENTE_TESTE: '1', ARQUIVOS_SIMULADOS: '1',
-  } as unknown as Env;
+  return criarBancoDeTeste({
+    seedSql: `
+      INSERT INTO fichas (id, codigo, status, cliente, cidade, dados, versao, criado_por, criado_em, atualizado_em, origem)
+      VALUES ('obra-pacote', '2026-010', 'enviada', 'Cliente Exemplo LTDA', 'Porto Seguro',
+        '{"cliente":{"nome":"Cliente Exemplo LTDA"},"obra":{"cidade":"Porto Seguro","uf":"BA","distanciaKm":62},"galpao":{"largura":20,"comprimento":40,"peDireito":6,"telhado":{"aguas":2,"inclinacaoPct":20}},"adicionais":{"piso":{"tem":true}},"lados":{"frente":{"calha":true,"portoes":[{"qtd":1,"largura":5,"altura":6}]}}}',
+        2, 'diretor@exemplo.com', '2026-12-16T12:00:00.000Z', '2026-12-16T12:00:00.000Z', 'solicitacao');
+      INSERT INTO solicitacoes_orcamento (id, ficha_id, cliente, cidade, descricao, status, origem, solicitado_por, criado_em, atualizado_em)
+      VALUES ('sol-pacote', 'obra-pacote', 'Cliente Exemplo LTDA', 'Porto Seguro', 'Galpão 20x40', 'em_elaboracao', 'solicitacao', 'diretor@exemplo.com', '2026-12-16T12:00:00.000Z', '2026-12-16T12:00:00.000Z');
+    `,
+    arquivosSeed: ['scripts/seed-tabela-oficial-eunapolis-2025.sql'],
+  }).env;
 }
 
 describe('pacote de ponta a ponta + 403 do diretor', () => {

@@ -272,4 +272,53 @@ describe('contrato solicitação ↔ plugin Revit', () => {
       expect(Math.max(...vaos)).toBeLessThanOrEqual(7.21);
     }
   });
+
+  it('exporta tipoPessoa, documento e email do cliente (e null quando ausentes ou inválidos)', () => {
+    const comDados = montarExportacao(
+      {
+        id: 'f6', codigo: '2026-025',
+        dados: {
+          cliente: {
+            nome: 'Construtora Exemplo LTDA',
+            tipoPessoa: 'juridica',
+            documento: '12.345.678/0001-95',
+            telefone: '(73) 99999-0000',
+            email: 'engenharia@exemplo.com.br',
+            contato: 'Maria',
+          },
+          galpao: { largura: 15, comprimento: 30, peDireito: 6 },
+        },
+      },
+      null, { variante: null, revisao: null },
+    );
+    expect(errosDe(comDados)).toEqual([]);
+    expect(comDados.cliente).toEqual({
+      nome: 'Construtora Exemplo LTDA',
+      tipoPessoa: 'juridica',
+      documento: '12.345.678/0001-95',
+      telefone: '(73) 99999-0000',
+      email: 'engenharia@exemplo.com.br',
+      contato: 'Maria',
+    });
+
+    const semDados = montarExportacao(
+      {
+        id: 'f7', codigo: '2026-026',
+        dados: {
+          cliente: { nome: 'Sem Dados', tipoPessoa: 'invalido', documento: '   ', email: '' },
+          galpao: { largura: 15, comprimento: 30, peDireito: 6 },
+        },
+      },
+      null, { variante: null, revisao: null },
+    );
+    expect(errosDe(semDados)).toEqual([]);
+    expect(semDados.cliente).toEqual({
+      nome: 'Sem Dados',
+      tipoPessoa: null,
+      documento: null,
+      telefone: null,
+      email: null,
+      contato: null,
+    });
+  });
 });

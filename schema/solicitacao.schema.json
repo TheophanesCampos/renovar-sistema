@@ -100,6 +100,23 @@
         "nome": {
           "type": "string"
         },
+        "tipoPessoa": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "fisica",
+            "juridica",
+            null
+          ]
+        },
+        "documento": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "telefone": {
           "type": [
             "string",
@@ -117,13 +134,6 @@
             "string",
             "null"
           ]
-        },
-        "documento": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "CPF/CNPJ do contratante, só para o carimbo da prancha (preenchido quando a ficha tem)."
         }
       }
     },

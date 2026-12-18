@@ -64,7 +64,8 @@ obras.get('/obras/:fichaId/historico', async (c) => {
   if (!podeVerObra(u)) return c.json({ erro: 'sem permissão' }, 403);
   const ficha = await carregarFicha(c.env, c.req.param('fichaId'));
   if (!ficha) return c.json({ erro: 'obra não encontrada' }, 404);
-  const solicitacao = await solicitacaoDaFicha(c.env, ficha.id);
+  const completa = u.permissoes.includes('ficha.ver');
+  const solicitacao = completa ? await solicitacaoDaFicha(c.env, ficha.id) : null;
   const ids = [ficha.id, solicitacao?.id].filter(Boolean) as string[];
   const marcas = ids.map(() => '?').join(',');
   const { results: eventos } = await c.env.DB.prepare(
@@ -72,7 +73,7 @@ obras.get('/obras/:fichaId/historico', async (c) => {
   )
     .bind(...ids)
     .all<{ tipo: string; payload: string; ator: string; criado_em: string }>();
-  const { results: edicoes } = u.permissoes.includes('ficha.ver')
+  const { results: edicoes } = completa
     ? await c.env.DB.prepare(
         'SELECT usuario, quando, mudou FROM historico WHERE ficha_id = ? ORDER BY quando DESC LIMIT 100',
       )
@@ -80,7 +81,7 @@ obras.get('/obras/:fichaId/historico', async (c) => {
         .all<{ usuario: string; quando: string; mudou: string }>()
     : { results: [] as { usuario: string; quando: string; mudou: string }[] };
   const linha = [
-    ...eventos.map((e) => {
+    ...eventos.flatMap((e) => {
       let titulo = e.tipo;
       let mensagem = '';
       try {
@@ -88,7 +89,20 @@ obras.get('/obras/:fichaId/historico', async (c) => {
         titulo = p.titulo ?? titulo;
         mensagem = p.mensagem ?? '';
       } catch { /* payload antigo */ }
-      return { quando: e.criado_em, titulo, mensagem, ator: e.ator };
+      if (!completa) {
+        if (
+          e.tipo.startsWith('orcamento.') ||
+          e.tipo.startsWith('cliente.') ||
+          e.tipo.startsWith('ficha.') ||
+          e.tipo.startsWith('permissao.')
+        ) {
+          return [];
+        }
+        if (e.tipo === 'arquivo.enviado' && !mensagem.includes('Tecnico/')) {
+          return [];
+        }
+      }
+      return [{ quando: e.criado_em, titulo, mensagem, ator: e.ator }];
     }),
     ...edicoes.map((e) => ({ quando: e.quando, titulo: e.mudou, mensagem: '', ator: e.usuario })),
   ].sort((a, b) => b.quando.localeCompare(a.quando));

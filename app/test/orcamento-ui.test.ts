@@ -76,7 +76,7 @@ describe('aba Orçamento igual ao mockup aprovado', () => {
 
   it('faixa única: tabela, distância, peso, prazo, Excel e PDF', () => {
     for (const trecho of ['id="motor-tabela"', 'Distância (km)', 'id="dist-km"',
-      'Peso (t)', 'id="dist-peso"', 'Prazo (dias)', 'id="motor-prazo"',
+      'Peso transportável (t)', 'id="dist-peso"', 'Prazo de entrega (dias)', 'id="motor-prazo"',
       'data-tipo="xlsx">Excel', 'data-tipo="pdf">PDF', 'recalcularMotor']) {
       expect(html).toContain(trecho);
     }
@@ -337,12 +337,13 @@ describe('planilha do diretor/engenheiro (mockup aprovado 17/12/2026)', () => {
   });
 
   it('mobile sem rolagem lateral, seções recolhíveis e resumo acessível', () => {
+    const css = readFileSync('public/css/app.css', 'utf8');
     for (const trecho of ['.pd{box-sizing:border-box;max-width:100%;overflow:hidden',
       '@media (max-width:700px)', '.pd-tab-cab{display:none}',
       '.pd-item{grid-template-columns:minmax(0,1fr) auto',
       '.pd-item .meta-mob{display:block}', '.pd-ind-grid{grid-template-columns:1fr 1fr}',
-      '.pd-resumo{position:sticky;bottom:8px']) expect(html).toContain(trecho);
-    const cssPd = html.slice(html.indexOf('.pd{box-sizing'), html.indexOf('/* Ficha: mapa'));
+      '.pd-resumo{position:sticky;bottom:8px']) expect(css).toContain(trecho);
+    const cssPd = css.slice(css.indexOf('.pd{box-sizing'), css.indexOf('/* Ficha: mapa'));
     expect(cssPd).not.toContain('min-width:980px');
     expect(cssPd).not.toContain('overflow-x:auto');
   });
@@ -359,8 +360,109 @@ describe('grade da planilha do diretor sem sobreposição (17/12/2026)', () => {
     expect(componente).toContain('class="pd-num pd-total"');
     expect(componente).not.toContain('class="num un"');
     expect(componente).not.toContain('class="num qtd"');
-    expect(html).toContain(
+    const css = readFileSync('public/css/app.css', 'utf8');
+    expect(css).toContain(
       '.pd-tab-cab,.pd-item{display:grid;grid-template-columns:minmax(0,1fr) 78px 46px 118px 128px');
-    expect(html).toContain('.pd-item .pd-qtd,.pd-item .pd-unidade,.pd-item .pd-unitario{display:none}');
+    expect(css).toContain('.pd-item .pd-qtd,.pd-item .pd-unidade,.pd-item .pd-unitario{display:none}');
   });
 });
+
+describe('publicar sem campo faltante escondido (Ivan 17/12/2026)', () => {
+  it('pendências nomeiam o campo, onde fica e têm botão direto', () => {
+    for (const trecho of ['Falta completar para publicar', 'prazo de entrega (dias)',
+      'campo Prazo (dias) na faixa acima da tabela', 'data-act="motor-completar"',
+      'Completar agora', 'orc-pendencias', 'falta para publicar',
+      'Ainda não dá para publicar']) {
+      expect(html).toContain(trecho);
+    }
+    expect(html).not.toContain('complete preços, área e prazo');
+  });
+});
+
+describe('orçamento não recarrega durante a edição (Ivan 17/12/2026)', () => {
+  it('atualiza só a aba preservando campos, foco e rolagem', () => {
+    for (const trecho of ['atualizarAbaObraPreservando', 'capturarEdicaoObra',
+      'restaurarEdicaoObra', 'agendarRecalculoMotor', 'ORC_RECALCULANDO',
+      'await Promise.all([']) {
+      expect(html).toContain(trecho);
+    }
+    expect(html).not.toContain('setInterval');
+  });
+});
+
+describe('Onda 1 — regressões de UI (F-01, F-09, F-10, F-24)', () => {
+  it('[F-01] atualizarAbaObraPreservando usa preservarInputs=false por padrão', () => {
+    const fn = html.slice(
+      html.indexOf('async function atualizarAbaObraPreservando'),
+      html.indexOf('const ABAS_OBRA='),
+    );
+    expect(fn).toContain('const {preservarInputs=false}=opcoes||{}');
+    expect(fn).toContain('capturarEdicaoObra({preservarInputs})');
+  });
+
+  it('[F-09] motor-publicar-confirmar aguarda salvamento pendente antes de publicar', () => {
+    const trecho = html.slice(
+      html.indexOf("else if(act==='motor-publicar-confirmar')"),
+      html.indexOf("else if(act==='motor-publicar-confirmar')") + 1600,
+    );
+    expect(trecho).toContain('await aguardarSalvarOrc();');
+    expect(trecho.indexOf('await aguardarSalvarOrc();'))
+      .toBeLessThan(trecho.indexOf("'/api/v1/motor/orcamentos/'+a.dataset.id+'/aplicar-revisao'"));
+  });
+
+  it('[F-10] revisão de sugestões: Recusar à esquerda, Aceitar à direita', () => {
+    const idxRecusar = html.indexOf('data-decisao="recusar">Recusar</button>');
+    const idxAceitar = html.indexOf('data-decisao="aceitar">Aceitar</button>');
+    expect(idxRecusar).toBeGreaterThan(0);
+    expect(idxAceitar).toBeGreaterThan(0);
+    expect(idxRecusar).toBeLessThan(idxAceitar);
+  });
+
+  it('[F-24] motorCardHTML não passa diretor=true hardcoded em revisaoAcoesHTML', () => {
+    expect(html).not.toContain('revisaoAcoesHTML(varianteSel,true,true)');
+    expect(html).toContain("revisaoAcoesHTML(varianteSel,true,USER.perfil==='diretor'||USER.perfil==='desenvolvedor')");
+  });
+
+  it('[F-24] abaOrcamento não contém o bloco legado Nova variante (opcional)', () => {
+    const aba = html.slice(html.indexOf('async function abaOrcamento()'));
+    expect(aba).not.toContain('Nova variante (opcional)');
+  });
+});
+
+describe('Onda 3 — regressões de UI', () => {
+  it('não contém mais o texto de protótipo sobre arquivos não enviados', () => {
+    expect(html).not.toContain('Neste protótipo os arquivos não são enviados');
+  });
+
+  it('handler de upload da ficha (s4) usa subirArquivo(', () => {
+    const trecho = html.slice(
+      html.indexOf('else if(t.dataset.file){'),
+      html.indexOf('else if(t.dataset.file){') + 600,
+    );
+    expect(trecho).toContain('subirArquivo(');
+  });
+
+  it('atualizarNavAtiva presente e pagehide protegido com !GRAVANDO', () => {
+    expect(html).toContain('function atualizarNavAtiva()');
+    const trechoPagehide = html.slice(
+      html.indexOf("window.addEventListener('pagehide'"),
+      html.indexOf("window.addEventListener('pagehide'") + 300,
+    );
+    expect(trechoPagehide).toContain('!GRAVANDO');
+  });
+
+  it('mostrarOrcamentos carrega dados em paralelo com Promise.all', () => {
+    const trecho = html.slice(
+      html.indexOf('async function mostrarOrcamentos()'),
+      html.indexOf('async function mostrarOrcamentos()') + 1200,
+    );
+    expect(trecho).toContain('Promise.all(');
+  });
+
+  it('não contém mais o handler morto motor-textos-restaurar nem .ie-catalogo', () => {
+    expect(html).not.toContain('motor-textos-restaurar');
+    expect(html).not.toContain('.ie-catalogo');
+  });
+});
+
+

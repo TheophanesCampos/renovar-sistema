@@ -1,8 +1,8 @@
 import { Hono, type MiddlewareHandler } from 'hono';
-import { atuarComo } from './autenticacao';
+import { atuarComo, carregarUsuario } from './autenticacao';
 import { registrarAuditoria } from './auditoria';
 import { linkWhatsApp, normalizarTelefone, registrarEvento } from './avisos';
-import { ehFuncao, ehPermissao, FUNCOES, PACOTES, PERMISSOES, type Permissao } from './permissoes';
+import { ehFuncao, ehPermissao, exigeConfirmacaoHumana, FUNCOES, PACOTES, PERMISSOES, type Permissao } from './permissoes';
 import type { Env, Usuario } from './types';
 
 type Ctx = { Bindings: Env; Variables: { usuario: Usuario } };
@@ -10,8 +10,12 @@ type Ctx = { Bindings: Env; Variables: { usuario: Usuario } };
 export const exigirPermissao =
   (permissao: Permissao): MiddlewareHandler<Ctx> =>
   async (c, next) => {
-    if (!c.get('usuario').permissoes.includes(permissao)) {
+    const u = c.get('usuario');
+    if (!u.permissoes.includes(permissao)) {
       return c.json({ erro: 'sem permissão', permissao }, 403);
+    }
+    if (u.ator_tipo === 'agente' && exigeConfirmacaoHumana(permissao)) {
+      return c.json({ erro: 'confirmação humana necessária para esta ação', permissao }, 403);
     }
     await next();
   };
@@ -80,7 +84,15 @@ v1.post('/desenvolvedor/atuar', async (c) => {
   const u = c.get('usuario');
   const corpo = await c.req.json<{ funcao?: unknown }>().catch(() => null);
   if (!corpo || !ehFuncao(corpo.funcao)) return c.json({ erro: 'função inválida' }, 400);
-  const efetivo = atuarComo({ ...u, perfil: u.perfil_real, atuando_como: null }, corpo.funcao);
+  let base: Usuario | null = u;
+  if (u.atuando_como) {
+    if (u.ator_tipo !== 'usuario') {
+      return c.json({ erro: 'só o desenvolvedor atua como outra função' }, 403);
+    }
+    base = await carregarUsuario(c.env, u.email);
+    if (!base) return c.json({ erro: 'só o desenvolvedor atua como outra função' }, 403);
+  }
+  const efetivo = atuarComo(base, corpo.funcao);
   if (!efetivo) return c.json({ erro: 'só o desenvolvedor atua como outra função' }, 403);
   await registrarAuditoria(c.env.DB, efetivo, 'desenvolvedor.atuar', 'usuario', u.email, {
     funcao: corpo.funcao,
@@ -177,11 +189,20 @@ v1.get('/avisos', exigirPermissao('avisos.ver'), async (c) => {
 });
 
 v1.post('/avisos/:id/lido', exigirPermissao('avisos.ver'), async (c) => {
-  const r = await c.env.DB.prepare(
-    "UPDATE avisos SET status = 'lido', lido_em = ? WHERE id = ? AND destinatario_email = ?",
-  )
-    .bind(new Date().toISOString(), c.req.param('id'), c.get('usuario').email)
-    .run();
+  const u = c.get('usuario');
+  const agora = new Date().toISOString();
+  const r = u.atuando_como
+    ? await c.env.DB.prepare(
+        `UPDATE avisos SET status = 'lido', lido_em = ?
+         WHERE id = ? AND destinatario_email IN (SELECT email FROM usuarios WHERE perfil = ?)`,
+      )
+        .bind(agora, c.req.param('id'), u.atuando_como)
+        .run()
+    : await c.env.DB.prepare(
+        "UPDATE avisos SET status = 'lido', lido_em = ? WHERE id = ? AND destinatario_email = ?",
+      )
+        .bind(agora, c.req.param('id'), u.email)
+        .run();
   if (r.meta.changes === 0) return c.json({ erro: 'aviso não encontrado' }, 404);
   return c.json({ ok: true });
 });
