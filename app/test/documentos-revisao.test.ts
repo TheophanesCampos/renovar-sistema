@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { cifrar } from '../src/drive';
 import app from '../src/index';
 import type { Env } from '../src/types';
 import { criarBancoDeTeste } from './helpers/d1-mock';
@@ -246,7 +247,173 @@ describe('Fatia 1 (Issue #21) — Documentos da revisão', () => {
     expect(html).toContain('data-act="rev-ante-anexar"');
     expect(html).toContain('data-act="rev-ante-excluir"');
     expect(html).toContain('Anteprojeto ainda não anexado.');
+    expect(html).toContain('Lixeira / Arquivo da obra');
+    expect(html).toContain('Sim, excluir tudo');
+    expect(html).toContain('Sim, arquivar');
+    expect(html).toContain('data-act="arquivar-revisao"');
+    expect(html).toContain('data-act="restaurar-revisao"');
+    expect(html).toContain('data-act="restaurar-arquivo"');
     expect(css).toContain('.docs-rev');
     expect(css).toContain('.doc-badge.ante');
+    expect(css).toContain('.lixeira-sec');
+  });
+});
+
+describe('Fatia 2 (Issue #20) — Lixeira, Arquivamento e Drive físico', () => {
+  it('migration 0015 cria colunas e índice esperados', () => {
+    const { db } = criarBancoDeTeste();
+    const colsArq = (db.prepare('PRAGMA table_info(arquivos_obra)').all() as Array<{ name: string }>).map((c) => c.name);
+    const colsRev = (db.prepare('PRAGMA table_info(orcamento_revisoes)').all() as Array<{ name: string }>).map((c) => c.name);
+    const indices = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as Array<{ name: string }>).map((i) => i.name);
+
+    expect(colsArq).toContain('pasta_drive_ativa_id');
+    expect(colsRev).toContain('arquivada_em');
+    expect(colsRev).toContain('arquivada_por');
+    expect(colsRev).toContain('excluida_em');
+    expect(colsRev).toContain('excluida_por');
+    expect(indices).toContain('idx_revisoes_variante_excluida');
+  });
+
+  it('excluir pacote sem visualização do diretor + lixeira filtrada + restaurar tudo', async () => {
+    const { env } = criarEnv(true);
+    const { fichaId, revisaoId } = await prepararRevisaoAplicada(env);
+    const pub = await req(env, 'POST', `/api/v1/orcamento/revisoes/${revisaoId}/publicar`, {});
+    expect(pub.status).toBe(200);
+
+    const fd = new FormData();
+    fd.append('arquivo', new File(['%PDF-1.4\nante'], 'ante.pdf', { type: 'application/pdf' }));
+    const ante = await req(env, 'POST', `/api/v1/orcamento/revisoes/${revisaoId}/anteprojeto`, fd);
+    expect(ante.status).toBe(201);
+
+    // Excluir publicação em pacote (diretor ainda não viu)
+    const del = await req(env, 'DELETE', `/api/v1/orcamento/revisoes/${revisaoId}/publicacao`);
+    expect(del.status).toBe(200);
+    expect(del.corpo.arquivos_movidos).toBe(3);
+
+    // Sumiu das revisões ativas, mas aparece em revisoes_excluidas para o engenheiro
+    const orcEng = await req(env, 'GET', `/api/v1/obras/${fichaId}/orcamento`);
+    expect(orcEng.corpo.variantes[0].revisoes).toHaveLength(0);
+    expect(orcEng.corpo.variantes[0].revisoes_excluidas).toHaveLength(1);
+
+    // Lixeira mostra 3 itens para engenheiro e 0 itens de Comercial para encarregado
+    const lixEng = await req(env, 'GET', `/api/v1/obras/${fichaId}/arquivos/lixeira`);
+    expect(lixEng.status).toBe(200);
+    expect(lixEng.corpo.arquivos).toHaveLength(3);
+    expect(lixEng.corpo.arquivos.every((a: any) => a.motivo_exclusao === 'orçamento excluído')).toBe(true);
+
+    const lixEnc = await req(env, 'GET', `/api/v1/obras/${fichaId}/arquivos/lixeira`, undefined, { atuarComo: 'encarregado' });
+    expect(lixEnc.status).toBe(200);
+    expect(lixEnc.corpo.arquivos.some((a: any) => a.pasta === 'Comercial')).toBe(false);
+
+    // Restaurar revisão inteira devolve os 3 arquivos
+    const rest = await req(env, 'POST', `/api/v1/orcamento/revisoes/${revisaoId}/restaurar`, {});
+    expect(rest.status).toBe(200);
+    expect(rest.corpo.arquivos_restaurados).toBe(3);
+
+    const orcDepois = await req(env, 'GET', `/api/v1/obras/${fichaId}/orcamento`);
+    expect(orcDepois.corpo.variantes[0].revisoes).toHaveLength(1);
+    expect(orcDepois.corpo.variantes[0].revisoes[0].pdf_arquivo?.id).toBe(pub.corpo.pdf_arquivo_id);
+    expect(orcDepois.corpo.variantes[0].revisoes[0].anteprojeto_arquivo?.id).toBe(ante.corpo.id);
+  });
+
+  it('arquivar após visualização do diretor cria Rev. 01 em rascunho e bloqueia restauração como ativa', async () => {
+    const { env } = criarEnv(true);
+    const { fichaId, revisaoId } = await prepararRevisaoAplicada(env);
+    const pub = await req(env, 'POST', `/api/v1/orcamento/revisoes/${revisaoId}/publicar`, {});
+    expect(pub.status).toBe(200);
+
+    // Diretor visualiza a planilha -> trava exclusão e habilita arquivamento
+    const vis = await req(env, 'GET', `/api/v1/orcamento/revisoes/${revisaoId}/planilha-diretor`, undefined, { atuarComo: 'diretor' });
+    expect(vis.status).toBe(200);
+    expect((await req(env, 'DELETE', `/api/v1/orcamento/revisoes/${revisaoId}/publicacao`)).status).toBe(409);
+
+    // Arquivar cria Rev. 01 em rascunho e move PDF+Excel como registro
+    const arq = await req(env, 'POST', `/api/v1/orcamento/revisoes/${revisaoId}/arquivar`, {});
+    expect(arq.status).toBe(200);
+    expect(arq.corpo.arquivada).toBe('Rev. 00');
+    expect(arq.corpo.nova_revisao?.rotulo).toBe('Rev. 01');
+    expect(arq.corpo.arquivos_movidos).toBe(2);
+
+    // Lixeira marca como registro não restaurável
+    const lix = await req(env, 'GET', `/api/v1/obras/${fichaId}/arquivos/lixeira`);
+    expect(lix.corpo.arquivos).toHaveLength(2);
+    expect(lix.corpo.arquivos.every((a: any) => a.eh_registro === true && a.restauravel === false)).toBe(true);
+
+    // Bloqueia restauração da revisão arquivada e de seus arquivos (409)
+    expect((await req(env, 'POST', `/api/v1/orcamento/revisoes/${revisaoId}/restaurar`, {})).status).toBe(409);
+    expect((await req(env, 'POST', `/api/v1/arquivos/${pub.corpo.pdf_arquivo_id}/restaurar`, {})).status).toBe(409);
+  });
+
+  it('restaurar anteprojeto excluído da revisão ativa re-vincula à revisão', async () => {
+    const { env } = criarEnv(true);
+    const { fichaId, revisaoId } = await prepararRevisaoAplicada(env);
+    await req(env, 'POST', `/api/v1/orcamento/revisoes/${revisaoId}/publicar`, {});
+
+    const fd = new FormData();
+    fd.append('arquivo', new File(['%PDF-1.4\nante'], 'ante-rest.pdf', { type: 'application/pdf' }));
+    const ante = await req(env, 'POST', `/api/v1/orcamento/revisoes/${revisaoId}/anteprojeto`, fd);
+    const anteId = ante.corpo.id as string;
+
+    expect((await req(env, 'DELETE', `/api/v1/orcamento/revisoes/${revisaoId}/anteprojeto`)).status).toBe(200);
+    expect((await req(env, 'POST', `/api/v1/arquivos/${anteId}/restaurar`, {})).status).toBe(200);
+
+    const orc = await req(env, 'GET', `/api/v1/obras/${fichaId}/orcamento`);
+    expect(orc.corpo.variantes[0].revisoes[0].anteprojeto_arquivo?.id).toBe(anteId);
+  });
+
+  it('movimentação física no Google Drive faz PATCH para Arquivo ao excluir e devolve para pasta ativa ao restaurar', async () => {
+    const { env, db } = criarEnv(false);
+    const encKey = btoa('12345678901234567890123456789012');
+    const envDrive: Env = {
+      ...env,
+      ENC_KEY: encKey,
+      GOOGLE_CLIENT_ID: 'cid',
+      GOOGLE_CLIENT_SECRET: 'csec',
+      GOOGLE_REDIRECT_URI: 'http://localhost/cb',
+    };
+    const refreshCifrado = await cifrar('refresh-fake', encKey);
+    db.prepare(
+      "INSERT INTO drive_config (id, refresh_token, conta, atualizado_em) VALUES (1, ?, 'eng@renovar.test', '2026-12-17T00:00:00Z')",
+    ).run(refreshCifrado);
+    db.prepare("UPDATE fichas SET drive_pasta = 'pasta-obra-1' WHERE id = 'obra-docs'").run();
+    db.prepare(
+      `INSERT INTO arquivos_obra
+        (id, ficha_id, pasta, tipo_documento, nome, mime, tamanho, armazenamento, drive_id, drive_pasta_id, status, enviado_por, criado_em)
+       VALUES ('arq-drive-1', 'obra-docs', 'Arquitetonico', 'anteprojeto', 'ante.pdf', 'application/pdf', 123, 'drive', 'drive-file-1', 'pasta-arq-ativa', 'pronto', 'dev@renovar.test', '2026-12-17T00:00:00Z')`,
+    ).run();
+
+    const chamadasPatch: string[] = [];
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes('oauth2.googleapis.com/token')) {
+        return new Response(JSON.stringify({ access_token: 'tok-fake', expires_in: 3600 }), { status: 200 });
+      }
+      if (url.includes('/drive/v3/files?') && (!init?.method || init.method === 'GET')) {
+        return new Response(JSON.stringify({ files: [{ id: 'pasta-arquivo-1', webViewLink: 'https://drive/arquivo' }] }), { status: 200 });
+      }
+      if (init?.method === 'PATCH' && url.includes('/drive/v3/files/drive-file-1')) {
+        chamadasPatch.push(url);
+        return new Response(JSON.stringify({ id: 'drive-file-1', parents: ['ok'] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    try {
+      // Excluir move de pasta-arq-ativa -> pasta-arquivo-1
+      const del = await req(envDrive, 'DELETE', '/api/v1/arquivos/arq-drive-1');
+      expect(del.status).toBe(200);
+      expect(del.corpo.aviso_drive).toBeUndefined();
+      expect(chamadasPatch[0]).toContain('addParents=pasta-arquivo-1');
+      expect(chamadasPatch[0]).toContain('removeParents=pasta-arq-ativa');
+
+      // Restaurar devolve de pasta-arquivo-1 -> pasta-arq-ativa
+      const rest = await req(envDrive, 'POST', '/api/v1/arquivos/arq-drive-1/restaurar', {});
+      expect(rest.status).toBe(200);
+      expect(rest.corpo.aviso_drive).toBeUndefined();
+      expect(chamadasPatch[1]).toContain('addParents=pasta-arq-ativa');
+      expect(chamadasPatch[1]).toContain('removeParents=pasta-arquivo-1');
+    } finally {
+      fetchMock.mockRestore();
+    }
   });
 });

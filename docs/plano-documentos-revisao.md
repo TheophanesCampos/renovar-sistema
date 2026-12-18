@@ -45,24 +45,24 @@ Regras preservadas ([AGENTS.md](../AGENTS.md)):
 **Objetivo:** exclusão sincronizada do pacote (revisão + PDF + Excel + anteprojeto), arquivamento obrigatório quando o diretor já visualizou (abrindo `Rev. N+1` em rascunho), Lixeira/Arquivo com restauração e movimentação física dos arquivos para a subpasta `Arquivo` no Google Drive.
 
 ### Etapas
-- [ ] **2.1 Migration `app/migrations/0015_lixeira_arquivamento.sql`**:
+- [x] **2.1 Migration `app/migrations/0015_lixeira_arquivamento.sql`**:
   - `arquivos_obra`: adicionar `pasta_drive_ativa_id TEXT` (ID da pasta original no Drive para devolver ao restaurar).
   - `orcamento_revisoes`: adicionar `arquivada_em TEXT`, `arquivada_por TEXT`, `excluida_em TEXT`, `excluida_por TEXT`.
-- [ ] **2.2 Movimentação física no Google Drive (`app/src/drive.ts`)**:
+- [x] **2.2 Movimentação física no Google Drive (`app/src/drive.ts`)**:
   - Garantir subpasta `Arquivo` sob a pasta da obra (`Renovar-Sistema/AAAA-NNN Cliente - Cidade/Arquivo`).
   - Implementar `moverArquivoDrive(env, driveId, pastaDestinoId)` via `PATCH /drive/v3/files/:id?addParents=...&removeParents=...`, com fallback resiliente caso o Drive esteja desconectado ou falhe.
-- [ ] **2.3 Exclusão sincronizada e Arquivamento (`app/src/orcamento.ts`)**:
+- [x] **2.3 Exclusão sincronizada e Arquivamento (`app/src/orcamento.ts`)**:
   - Evoluir `DELETE /api/v1/orcamento/revisoes/:id/publicacao` (quando `!visualizada_diretor_em`): marca `revisao.excluida_em` e exclui em conjunto PDF, XLSX e anteprojeto (`motivo_exclusao = 'orçamento excluído'`), movendo fisicamente para `Arquivo` no Drive.
   - Criar `POST /api/v1/orcamento/revisoes/:id/arquivar` (quando `visualizada_diretor_em != null`): marca `revisao.arquivada_em`, move os arquivos para `Arquivo` (`motivo_exclusao = 'revisão arquivada'`), cria automaticamente a `Rev. N+1` em rascunho e registra no histórico.
   - Integrar `moverArquivoDrive` também na substituição/exclusão de anteprojeto da Fatia 1.
-- [ ] **2.4 Lixeira / Arquivo da obra e Restauração (`app/src/arquivos.ts` + `app/src/orcamento.ts`)**:
+- [x] **2.4 Lixeira / Arquivo da obra e Restauração (`app/src/arquivos.ts` + `app/src/orcamento.ts`)**:
   - `GET /api/v1/obras/:fichaId/arquivos/lixeira`: lista arquivos excluídos/arquivados (filtrando `Comercial` para encarregado).
   - `POST /api/v1/arquivos/:id/restaurar`: restaura anteprojeto excluído da revisão ativa e devolve fisicamente no Drive para `pasta_drive_ativa_id`.
   - `POST /api/v1/orcamento/revisoes/:id/restaurar`: restaura o pacote inteiro da revisão excluída antes de o diretor ver e devolve os arquivos fisicamente no Drive.
-- [ ] **2.5 Interface (`app/public/index.html`)**:
+- [x] **2.5 Interface (`app/public/index.html`)**:
   - Modal de exclusão muda automaticamente conforme `visualizada_diretor_em` (`Sim, excluir tudo` vs `Sim, arquivar`), sempre com `Não` à esquerda.
   - Bloco recolhível **Lixeira / Arquivo da obra** na aba Arquivos (e atalho quando houver revisão excluída na aba Orçamento), com botão `↺ Restaurar` para itens restauráveis e rótulo `registro` para revisões arquivadas.
-- [ ] **2.6 Testes (`app/test/documentos-revisao.test.ts`)**:
+- [x] **2.6 Testes (`app/test/documentos-revisao.test.ts`)**:
   - Excluir pacote sem visualização do diretor + restaurar tudo.
   - Arquivar com visualização do diretor + criação automática de `Rev. N+1` + bloqueio de restauração como ativa.
   - Mock de `fetch` validando `PATCH` de movimentação para `Arquivo` e devolução para a pasta ativa no Drive.

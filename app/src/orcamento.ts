@@ -3,6 +3,8 @@ import {
   ehArmazenamentoSimulado,
   LIMITE_SIMULADO_BYTES,
   LIMITE_WORKER_BYTES,
+  moverArquivosParaPastaArquivo,
+  restaurarArquivosNoDrive,
   salvarArquivoObra,
 } from './arquivos';
 import { registrarAuditoria } from './auditoria';
@@ -128,6 +130,10 @@ interface RevisaoLinha {
   anteprojeto_arquivo_id: string | null;
   pdf_arquivo_id?: string | null;
   xlsx_arquivo_id?: string | null;
+  arquivada_em?: string | null;
+  arquivada_por?: string | null;
+  excluida_em?: string | null;
+  excluida_por?: string | null;
   [k: string]: unknown;
 }
 
@@ -232,8 +238,8 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
   }
 
   const revisoesVisiveisTodas = veRascunho
-    ? todasRevisoes
-    : todasRevisoes.filter((r) => r.status !== 'rascunho');
+    ? todasRevisoes.filter((r) => !r.excluida_em)
+    : todasRevisoes.filter((r) => r.status !== 'rascunho' && !r.excluida_em);
 
   const descontosPorRevisao = new Map<string, Record<string, unknown>[]>();
   const motorAplicadoPorRevisao = new Map<string, { itens: string; total_centavos: number; area_m2: number | null }>();
@@ -294,7 +300,20 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
 
   for (const v of variantes) {
     const revisoesTodas = revisoesPorVariante.get(v.id) ?? [];
-    const revisoes = veRascunho ? revisoesTodas : revisoesTodas.filter((r) => r.status !== 'rascunho');
+    const revisoesAtivas = revisoesTodas.filter((r) => !r.excluida_em);
+    const revisoes = veRascunho ? revisoesAtivas : revisoesAtivas.filter((r) => r.status !== 'rascunho');
+    const revisoesExcluidas = veRascunho
+      ? revisoesTodas
+          .filter((r) => !!r.excluida_em && !r.arquivada_em)
+          .map((r) => ({
+            id: r.id,
+            numero: r.numero,
+            rotulo: rotuloRevisao(r.numero),
+            valor_centavos: r.valor_centavos,
+            excluida_em: r.excluida_em,
+            excluida_por: r.excluida_por,
+          }))
+      : [];
     const revisoesSaida = [];
     for (const r of revisoes) {
       const descontos = descontosPorRevisao.get(r.id) ?? [];
@@ -330,14 +349,17 @@ orcamento.get('/obras/:fichaId/orcamento', exigirPermissao('ficha.ver'), async (
         desconto_ativo: descontoAtivo,
         valor_final_centavos: valorFinalCentavos,
         pode_excluir_publicacao: ehEngenheiro(u) && r.status === 'publicada'
-          && !r.visualizada_diretor_em,
+          && !r.visualizada_diretor_em && !r.arquivada_em,
+        pode_arquivar: ehEngenheiro(u) && r.status === 'publicada'
+          && !!r.visualizada_diretor_em && !r.arquivada_em,
       });
     }
     saida.push({
       ...v, revisoes: revisoesSaida,
+      revisoes_excluidas: revisoesExcluidas,
       // Só a existência do rascunho atravessa (sem valor/resumo): a tela
       // do diretor mostra "aguardando publicação" em vez de valor velho.
-      tem_rascunho: revisoesTodas.some((r) => r.status === 'rascunho'),
+      tem_rascunho: revisoesAtivas.some((r) => r.status === 'rascunho'),
     });
   }
   return c.json({ solicitacao, variantes: saida });
@@ -381,7 +403,7 @@ orcamento.delete('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.
     .first<{ id: string; ficha_id: string; nome: string; status: string }>();
   if (!variante) return c.json({ erro: 'variante não encontrada' }, 404);
   const publicada = await c.env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM orcamento_revisoes WHERE variante_id = ? AND status != 'rascunho'",
+    "SELECT COUNT(*) AS n FROM orcamento_revisoes WHERE variante_id = ? AND status != 'rascunho' AND excluida_em IS NULL",
   ).bind(variante.id).first<{ n: number }>();
   if ((publicada?.n ?? 0) > 0 || variante.status === 'aprovada') {
     return c.json({ erro: 'variante com revisão publicada não pode ser excluída' }, 409);
@@ -678,6 +700,7 @@ orcamento.post('/orcamento/revisoes/:id/anteprojeto', exigirPermissao('orcamento
 
   const agora = new Date().toISOString();
   const anteriorId = revisao.anteprojeto_arquivo_id;
+  let avisoDrive: string | null = null;
   if (anteriorId && anteriorId !== salvo.id) {
     await c.env.DB.prepare(
       `UPDATE arquivos_obra SET excluido_em = ?, excluido_por = ?, motivo_exclusao = 'substituído'
@@ -685,6 +708,7 @@ orcamento.post('/orcamento/revisoes/:id/anteprojeto', exigirPermissao('orcamento
     )
       .bind(agora, u.email, anteriorId)
       .run();
+    avisoDrive = await moverArquivosParaPastaArquivo(c.env, ficha, [anteriorId]);
   }
   await c.env.DB.prepare(
     'UPDATE orcamento_revisoes SET anteprojeto_arquivo_id = ?, atualizado_em = ? WHERE id = ?',
@@ -716,10 +740,11 @@ orcamento.post('/orcamento/revisoes/:id/anteprojeto', exigirPermissao('orcamento
     armazenamento: salvo.armazenamento,
     criado_em: salvo.criado_em,
     substituido_id: anteriorId ?? null,
+    ...(avisoDrive ? { aviso_drive: avisoDrive } : {}),
   }, 201);
 });
 
-/** Excluir anteprojeto vinculado à revisão (marca excluido_em e limpa referência). */
+/** Excluir anteprojeto vinculado à revisão (marca excluido_em, limpa referência e move para Arquivo). */
 orcamento.delete('/orcamento/revisoes/:id/anteprojeto', exigirPermissao('orcamento.elaborar'), async (c) => {
   const u = c.get('usuario');
   if (!ehEngenheiro(u)) return c.json({ erro: 'só o engenheiro exclui o anteprojeto' }, 403);
@@ -740,6 +765,7 @@ orcamento.delete('/orcamento/revisoes/:id/anteprojeto', exigirPermissao('orcamen
       'UPDATE orcamento_revisoes SET anteprojeto_arquivo_id = NULL, atualizado_em = ? WHERE id = ?',
     ).bind(agora, revisao.id),
   ]);
+  const avisoDrive = await moverArquivosParaPastaArquivo(c.env, ficha, [arqId]);
   await registrarAuditoria(c.env.DB, u, 'orcamento.anteprojeto_excluido',
     'orcamento_revisao', revisao.id, { arquivo_id: arqId, ficha_id: ficha?.id ?? null });
   if (ficha) {
@@ -753,61 +779,89 @@ orcamento.delete('/orcamento/revisoes/:id/anteprojeto', exigirPermissao('orcamen
       destinatarios: ['diretor'],
     });
   }
-  return c.json({ ok: true, arquivo_id: arqId });
+  return c.json({ ok: true, arquivo_id: arqId, ...(avisoDrive ? { aviso_drive: avisoDrive } : {}) });
 });
 
-/** Excluir publicação: só o engenheiro, só revisão publicada que o
- * diretor ainda NÃO visualizou. Se já visualizou (ou já pediu revisão/
- * aprovou/aceitou), bloqueia com orientação de publicar revisão nova. */
+/** Lista IDs de arquivos ativos vinculados a uma revisão (PDF, Excel, anteprojeto). */
+async function arquivosAtivosDaRevisao(env: Env, revisao: RevisaoLinha): Promise<string[]> {
+  const { results } = await env.DB.prepare(
+    'SELECT id FROM arquivos_obra WHERE revisao_id = ? AND excluido_em IS NULL',
+  ).bind(revisao.id).all<{ id: string }>();
+  const set = new Set<string>(results.map((r) => r.id));
+  for (const id of [revisao.pdf_arquivo_id, revisao.xlsx_arquivo_id, revisao.anteprojeto_arquivo_id]) {
+    if (id) set.add(id);
+  }
+  return [...set];
+}
+
+/** Excluir publicação em pacote (Fatia 2, Issue #20): só o engenheiro, só revisão
+ * publicada que o diretor ainda NÃO visualizou. Marca excluida_em na revisão,
+ * exclui PDF + Excel + anteprojeto juntos e move fisicamente para Arquivo no Drive. */
 orcamento.delete('/orcamento/revisoes/:id/publicacao', exigirPermissao('orcamento.elaborar'), async (c) => {
   const u = c.get('usuario');
   if (!ehEngenheiro(u)) return c.json({ erro: 'só o engenheiro exclui a publicação' }, 403);
   const revisao = await carregarRevisao(c.env, c.req.param('id'));
-  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  if (!revisao || revisao.excluida_em) return c.json({ erro: 'revisão não encontrada' }, 404);
   if (revisao.status === 'rascunho') {
     return c.json({ erro: 'esta revisão ainda não foi publicada: não há publicação para excluir' }, 409);
   }
+  if (revisao.arquivada_em) {
+    return c.json({ erro: `a ${rotuloRevisao(revisao.numero)} já está arquivada como registro histórico` }, 409);
+  }
   if (revisao.status !== 'publicada' || revisao.visualizada_diretor_em) {
     return c.json({
-      erro: `o diretor já visualizou a ${rotuloRevisao(revisao.numero)}: a publicação não pode ser excluída. Publique uma revisão nova com a correção.`,
+      erro: `o diretor já visualizou a ${rotuloRevisao(revisao.numero)}: a publicação não pode ser excluída. Arquive esta revisão para abrir uma revisão nova.`,
       visualizada_diretor_em: revisao.visualizada_diretor_em ?? null,
     }, 409);
   }
   const { variante, ficha } = await contextoRevisao(c.env, revisao);
-  // Cálculo aplicado volta a rascunho editável, sem revisão; a revisão
-  // publicada some e a solicitação volta para elaboração se não restar
-  // nenhuma outra revisão publicada na obra.
-  await c.env.DB.batch([
+  const agora = new Date().toISOString();
+  const arqIds = await arquivosAtivosDaRevisao(c.env, revisao);
+
+  const stmts = [
     c.env.DB.prepare(
       `UPDATE motor_orcamentos SET revisao_id = NULL, status = 'rascunho', aplicado_em = NULL
         WHERE revisao_id = ?`,
     ).bind(revisao.id),
     c.env.DB.prepare('UPDATE motor_quantitativos SET revisao_id = NULL WHERE revisao_id = ?').bind(revisao.id),
-    c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id = ?').bind(revisao.id),
     c.env.DB.prepare(
-      `DELETE FROM orcamento_revisoes
-        WHERE id = ? AND status = 'publicada' AND visualizada_diretor_em IS NULL`,
-    ).bind(revisao.id),
-  ]).catch(async () => {
-    // motor_orcamentos/motor_quantitativos podem não existir em banco antigo: tenta sem eles.
-    await c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id = ?')
-      .bind(revisao.id).run().catch(() => null);
+      `UPDATE orcamento_revisoes SET excluida_em = ?, excluida_por = ?, atualizado_em = ?
+        WHERE id = ? AND status = 'publicada' AND visualizada_diretor_em IS NULL AND excluida_em IS NULL`,
+    ).bind(agora, u.email, agora, revisao.id),
+    ...(arqIds.length
+      ? [c.env.DB.prepare(
+          `UPDATE arquivos_obra SET excluido_em = ?, excluido_por = ?, motivo_exclusao = 'orçamento excluído'
+            WHERE id IN (${arqIds.map(() => '?').join(', ')}) AND excluido_em IS NULL`,
+        ).bind(agora, u.email, ...arqIds)]
+      : []),
+  ];
+  await c.env.DB.batch(stmts).catch(async () => {
     await c.env.DB.prepare(
-      `DELETE FROM orcamento_revisoes
-        WHERE id = ? AND status = 'publicada' AND visualizada_diretor_em IS NULL`,
-    ).bind(revisao.id).run();
+      `UPDATE orcamento_revisoes SET excluida_em = ?, excluida_por = ?, atualizado_em = ?
+        WHERE id = ? AND status = 'publicada' AND visualizada_diretor_em IS NULL AND excluida_em IS NULL`,
+    ).bind(agora, u.email, agora, revisao.id).run();
+    if (arqIds.length) {
+      await c.env.DB.prepare(
+        `UPDATE arquivos_obra SET excluido_em = ?, excluido_por = ?, motivo_exclusao = 'orçamento excluído'
+          WHERE id IN (${arqIds.map(() => '?').join(', ')}) AND excluido_em IS NULL`,
+      ).bind(agora, u.email, ...arqIds).run();
+    }
   });
-  const restante = await carregarRevisao(c.env, revisao.id);
-  if (restante) {
+
+  const apos = await carregarRevisao(c.env, revisao.id);
+  if (!apos?.excluida_em) {
     return c.json({
-      erro: `o diretor já visualizou a ${rotuloRevisao(revisao.numero)}: a publicação não pode ser excluída. Publique uma revisão nova com a correção.`,
+      erro: `o diretor já visualizou a ${rotuloRevisao(revisao.numero)}: a publicação não pode ser excluída. Arquive esta revisão para abrir uma revisão nova.`,
     }, 409);
   }
+
+  const avisoDrive = await moverArquivosParaPastaArquivo(c.env, ficha, arqIds);
+
   if (variante) {
     const outra = await c.env.DB.prepare(
       `SELECT COUNT(*) AS n FROM orcamento_revisoes r
          JOIN orcamento_variantes v ON v.id = r.variante_id
-        WHERE v.solicitacao_id = ? AND r.status <> 'rascunho'`,
+        WHERE v.solicitacao_id = ? AND r.status <> 'rascunho' AND r.excluida_em IS NULL AND r.arquivada_em IS NULL`,
     ).bind(variante.solicitacao_id).first<{ n: number }>().catch(() => null);
     if (!outra || outra.n === 0) {
       await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'em_elaboracao');
@@ -817,9 +871,157 @@ orcamento.delete('/orcamento/revisoes/:id/publicacao', exigirPermissao('orcament
     'orcamento_revisao', revisao.id, {
       rotulo: rotuloRevisao(revisao.numero), variante: variante?.nome ?? null,
       ficha_id: ficha?.id ?? null, valor_centavos: revisao.valor_centavos,
-      publicada_em: revisao.publicada_em ?? null,
+      publicada_em: revisao.publicada_em ?? null, arquivos_movidos: arqIds.length,
     });
-  return c.json({ ok: true, excluida: rotuloRevisao(revisao.numero) });
+  return c.json({
+    ok: true,
+    excluida: rotuloRevisao(revisao.numero),
+    revisao_id: revisao.id,
+    arquivos_movidos: arqIds.length,
+    ...(avisoDrive ? { aviso_drive: avisoDrive } : {}),
+  });
+});
+
+/** Arquivar revisão após visualização do diretor (Fatia 2, Issue #20):
+ * marca arquivada_em (registro permanente, não restaurável como ativa),
+ * move os arquivos para Arquivo no Drive e cria automaticamente Rev. N+1 em rascunho. */
+orcamento.post('/orcamento/revisoes/:id/arquivar', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  if (!ehEngenheiro(u)) return c.json({ erro: 'só o engenheiro arquiva uma revisão' }, 403);
+  const revisao = await carregarRevisao(c.env, c.req.param('id'));
+  if (!revisao || revisao.excluida_em) return c.json({ erro: 'revisão não encontrada' }, 404);
+  if (revisao.status === 'rascunho') {
+    return c.json({ erro: 'revisão em rascunho não precisa ser arquivada' }, 409);
+  }
+  if (revisao.arquivada_em) {
+    return c.json({ erro: `${rotuloRevisao(revisao.numero)} já está arquivada` }, 409);
+  }
+  if (!revisao.visualizada_diretor_em && revisao.status === 'publicada') {
+    return c.json({ erro: 'o diretor ainda não visualizou esta revisão: você pode excluir a publicação diretamente' }, 409);
+  }
+  const { variante, ficha } = await contextoRevisao(c.env, revisao);
+  if (!variante) return c.json({ erro: 'variante não encontrada' }, 404);
+
+  const agora = new Date().toISOString();
+  const arqIds = await arquivosAtivosDaRevisao(c.env, revisao);
+
+  const rascunhoExistente = await c.env.DB.prepare(
+    "SELECT id, numero FROM orcamento_revisoes WHERE variante_id = ? AND status = 'rascunho' AND excluida_em IS NULL LIMIT 1",
+  ).bind(variante.id).first<{ id: string; numero: number }>();
+
+  let novaRevisao: { id: string; numero: number; rotulo: string } | null = null;
+  const stmts = [
+    c.env.DB.prepare(
+      `UPDATE orcamento_revisoes SET arquivada_em = ?, arquivada_por = ?, atualizado_em = ?
+        WHERE id = ? AND arquivada_em IS NULL`,
+    ).bind(agora, u.email, agora, revisao.id),
+    ...(arqIds.length
+      ? [c.env.DB.prepare(
+          `UPDATE arquivos_obra SET excluido_em = ?, excluido_por = ?, motivo_exclusao = 'revisão arquivada'
+            WHERE id IN (${arqIds.map(() => '?').join(', ')}) AND excluido_em IS NULL`,
+        ).bind(agora, u.email, ...arqIds)]
+      : []),
+  ];
+
+  if (!rascunhoExistente) {
+    const maxRow = await c.env.DB.prepare(
+      'SELECT MAX(numero) AS max_num FROM orcamento_revisoes WHERE variante_id = ?',
+    ).bind(variante.id).first<{ max_num: number | null }>();
+    const novoNum = (maxRow?.max_num ?? revisao.numero) + 1;
+    const novoId = crypto.randomUUID();
+    novaRevisao = { id: novoId, numero: novoNum, rotulo: rotuloRevisao(novoNum) };
+    stmts.push(
+      c.env.DB.prepare(
+        `INSERT INTO orcamento_revisoes (id, variante_id, numero, status, valor_centavos, area_m2, prazo_dias,
+           condicoes, resumo, mudanca_item, criado_por, criado_em, atualizado_em)
+         VALUES (?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        novoId, variante.id, novoNum, revisao.valor_centavos, revisao.area_m2, revisao.prazo_dias,
+        revisao.condicoes, revisao.resumo, `Revisão aberta após arquivamento da ${rotuloRevisao(revisao.numero)}`,
+        u.email, agora, agora,
+      ),
+    );
+  }
+  await c.env.DB.batch(stmts);
+  await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'em_elaboracao');
+  const avisoDrive = await moverArquivosParaPastaArquivo(c.env, ficha, arqIds);
+
+  await registrarAuditoria(c.env.DB, u, 'orcamento.revisao_arquivada', 'orcamento_revisao', revisao.id, {
+    rotulo: rotuloRevisao(revisao.numero),
+    nova_revisao: novaRevisao?.rotulo ?? null,
+    arquivos_movidos: arqIds.length,
+    ficha_id: ficha?.id ?? null,
+  });
+  if (ficha) {
+    await registrarEvento(c.env.DB, u, {
+      tipo: 'orcamento.revisao_arquivada',
+      entidade: 'ficha',
+      entidadeId: ficha.id,
+      titulo: `${rotuloRevisao(revisao.numero)} arquivada`,
+      mensagem: `${u.nome} arquivou a ${rotuloRevisao(revisao.numero)} (${variante.nome})${novaRevisao ? ` e abriu a ${novaRevisao.rotulo} em elaboração` : ''}.`,
+      link: `/#obra/${ficha.id}/orcamento`,
+      destinatarios: ['diretor'],
+    });
+  }
+  return c.json({
+    ok: true,
+    arquivada: rotuloRevisao(revisao.numero),
+    nova_revisao: novaRevisao,
+    arquivos_movidos: arqIds.length,
+    ...(avisoDrive ? { aviso_drive: avisoDrive } : {}),
+  });
+});
+
+/** Restaurar revisão excluída antes de o diretor ver (pacote inteiro + devolução no Drive). */
+orcamento.post('/orcamento/revisoes/:id/restaurar', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  if (!ehEngenheiro(u)) return c.json({ erro: 'só o engenheiro restaura uma revisão excluída' }, 403);
+  const revisao = await carregarRevisao(c.env, c.req.param('id'));
+  if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
+  if (revisao.arquivada_em) {
+    return c.json({
+      erro: `${rotuloRevisao(revisao.numero)} foi arquivada após visualização do diretor: é registro histórico e não pode voltar como ativa`,
+    }, 409);
+  }
+  if (!revisao.excluida_em) {
+    return c.json({ erro: `${rotuloRevisao(revisao.numero)} não está excluída` }, 409);
+  }
+  const { variante, ficha } = await contextoRevisao(c.env, revisao);
+  const agora = new Date().toISOString();
+
+  const { results: arqsPacote } = await c.env.DB.prepare(
+    `SELECT id FROM arquivos_obra
+      WHERE revisao_id = ? AND excluido_em IS NOT NULL AND motivo_exclusao = 'orçamento excluído'`,
+  ).bind(revisao.id).all<{ id: string }>();
+  const arqIds = arqsPacote.map((a) => a.id);
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'UPDATE orcamento_revisoes SET excluida_em = NULL, excluida_por = NULL, atualizado_em = ? WHERE id = ?',
+    ).bind(agora, revisao.id),
+    ...(arqIds.length
+      ? [c.env.DB.prepare(
+          `UPDATE arquivos_obra SET excluido_em = NULL, excluido_por = NULL, motivo_exclusao = NULL
+            WHERE id IN (${arqIds.map(() => '?').join(', ')})`,
+        ).bind(...arqIds)]
+      : []),
+  ]);
+
+  const avisoDrive = await restaurarArquivosNoDrive(c.env, ficha, arqIds);
+  if (variante && revisao.status === 'publicada') {
+    await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'aguardando_aprovacao');
+  }
+  await registrarAuditoria(c.env.DB, u, 'orcamento.revisao_restaurada', 'orcamento_revisao', revisao.id, {
+    rotulo: rotuloRevisao(revisao.numero),
+    arquivos_restaurados: arqIds.length,
+    ficha_id: ficha?.id ?? null,
+  });
+  return c.json({
+    ok: true,
+    restaurada: rotuloRevisao(revisao.numero),
+    arquivos_restaurados: arqIds.length,
+    ...(avisoDrive ? { aviso_drive: avisoDrive } : {}),
+  });
 });
 
 /** Diretor pede revisão com motivo; a publicada continua congelada. */
