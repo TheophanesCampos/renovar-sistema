@@ -1739,7 +1739,6 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
     <span><b>Falta completar para publicar:</b> ${pendPublicar.map(p=>esc(p.rotulo)+' — '+esc(p.onde)).join('; ')}.</span>
     <button type="button" class="btn sm pri" data-act="motor-completar" data-alvo="${esc(pendPublicar[0].campo)}">Completar agora</button>
   </div>`:'';
-  const planilhaPublicadaHTML=revPublicada?await planilhaDiretorHTML(revPublicada.id):'';
 
   return `<div class="orc-mock">
   <section class="orc-sec resultado-orcamento" aria-label="Edição do orçamento" data-orcamento="${esc(o?o.id:'')}">
@@ -1863,7 +1862,6 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
     </div>
   </div>
 
-  ${planilhaPublicadaHTML}
 
   <div class="orc-linha">
     <span class="nome">Memorial de cálculo</span>
@@ -1975,6 +1973,12 @@ function atualizarIndicadoresAoVivo(){
     const sub=hdr.querySelector('.sec-sub');
     if(sub)sub.innerHTML=(area?brl(Math.round(st/area))+'/m²':'')+'<b>'+brl(st)+'</b>';
   });
+  const m2Rodape=caixa.querySelector('.orc-total-geral .m2');
+  if(m2Rodape&&area)m2Rodape.textContent='· '+brl(Math.round(totalGeral/area))+'/m²';
+  const totRodape=caixa.querySelector('.res-total-geral');
+  if(totRodape)totRodape.textContent=brl(totalGeral);
+  const totVarAtiva=document.querySelector('.orc-linha.ativa .total');
+  if(totVarAtiva)totVarAtiva.textContent=brl(totalGeral);
 }
 async function salvarItensOrc(){
   const caixa=document.querySelector('.resultado-orcamento');

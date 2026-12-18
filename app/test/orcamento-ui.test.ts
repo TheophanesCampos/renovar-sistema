@@ -300,9 +300,7 @@ describe('planilha do diretor/engenheiro (mockup aprovado 17/12/2026)', () => {
     for (const trecho of ['async function planilhaDiretorHTML(revisaoId)',
       "'/api/v1/orcamento/revisoes/'+revisaoId+'/planilha-diretor'",
       'Planilha orçamentária —', 'Somente leitura · valores publicados congelados',
-      'await planilhaDiretorHTML(ultima.id)',
-      'const planilhaPublicadaHTML=revPublicada?await planilhaDiretorHTML(revPublicada.id)',
-      '${planilhaPublicadaHTML}']) expect(html).toContain(trecho);
+      'await planilhaDiretorHTML(ultima.id)']) expect(html).toContain(trecho);
     const componente = html.slice(html.indexOf('async function planilhaDiretorHTML'),
       html.indexOf('// Cartões de revisão'));
     expect(componente).not.toContain('<input type="text" class="res-');
