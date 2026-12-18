@@ -624,3 +624,33 @@ details.fold-hist>summary{cursor:pointer;font-weight:700;font-size:13.5px;color:
 details.fold-hist>summary::-webkit-details-marker{display:none}
 @media (max-width:920px){.docs-grid{grid-template-columns:1fr}}
 @media (max-width:720px){.rev-req-row{grid-template-columns:1fr}}
+/* Orçamento v2 — Fatia B (R$/m² ao vivo, seções, notas editáveis, prazo A combinar, engrenagem) */
+.ind-grid-ed{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.ind-card-ed{background:#f7f9fb;border:1px solid #e5e9f0;border-radius:12px;padding:11px 13px}
+.ind-card-ed.total{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ind-card-ed span{display:block;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)}
+.ind-card-ed.total span{color:#aeb6c4}
+.ind-card-ed b{display:block;font-size:18px;margin:3px 0 2px;font-variant-numeric:tabular-nums}
+.ind-card-ed small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ind-card-ed.total small{color:#cfd5df}
+.orc-sec-hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;background:#f3f6fa;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--ink)}
+.orc-sec-hdr .sec-sub{font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted);text-transform:none;letter-spacing:0}
+.orc-sec-hdr .sec-sub b{color:var(--ink);margin-left:8px}
+.res-nota{display:block;width:100%;margin-top:4px;border:1px dashed #d5dce6;border-radius:7px;padding:4px 8px;font:inherit;font-size:12px;color:#4f5866;background:#fafbfc;resize:vertical;min-height:30px}
+.res-nota:focus{border-style:solid;border-color:var(--ink);background:#fff;color:var(--ink);outline:none}
+.prazo-wrap-ed{display:flex;gap:6px;align-items:center}
+.prazo-wrap-ed select{min-width:110px}
+.prazo-wrap-ed input{width:76px}
+.cfg-ov{position:fixed;inset:0;background:rgba(18,21,27,.55);display:none;place-items:center;padding:18px;z-index:80}
+.cfg-ov.open{display:grid}
+.cfg-modal{background:#fff;border-radius:16px;max-width:720px;width:100%;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.3);max-height:90vh;overflow:auto}
+.cfg-modal h3{margin:0 0 6px;font-size:18px}
+.clause-group{margin-top:14px;border-top:1px solid #eef1f5;padding-top:12px}
+.clause-group h4{margin:0 0 8px;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.clause-item{display:flex;gap:9px;align-items:flex-start;margin-bottom:8px}
+.clause-item input[type=checkbox]{width:18px;height:18px;margin-top:6px;accent-color:var(--accent);flex:0 0 auto}
+.clause-item textarea{flex:1;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;font-size:13.5px;min-height:40px;resize:vertical}
+.cfg-foot{display:flex;gap:10px;margin-top:18px}
+.cfg-foot .btn{flex:1;min-height:44px}
+@media (max-width:920px){.ind-grid-ed{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.ind-grid-ed{grid-template-columns:1fr}}

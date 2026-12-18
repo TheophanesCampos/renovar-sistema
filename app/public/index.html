@@ -1309,7 +1309,7 @@ async function planilhaDiretorHTML(revisaoId){
     ['Cobertura',cobertura],
     ['Revisão',cab.revisao_rotulo+' · '+(ROT_REV[cab.status]||cab.status)
       +(cab.publicada_em?' · publicada em '+dataBR(cab.publicada_em):'')],
-    ['Prazo',cab.prazo_dias?cab.prazo_dias+' dias':''],
+    ['Prazo',cab.prazo_a_combinar?'A combinar':(cab.prazo_dias?cab.prazo_dias+' dias':'')],
   ].filter(([,valor])=>valor);
   const indicadores=(p.secoes||[]).map(s=>`<div class="pd-ind-card">
       <span>${esc(s.numero)}. ${esc(s.nome)}</span>
@@ -1325,7 +1325,7 @@ async function planilhaDiretorHTML(revisaoId){
       <span class="pd-total" data-pd-valor="${esc(s.total_centavos)}">${brl(s.total_centavos)}</span></summary>
     <div class="pd-tab-cab"><span>Item</span><span>Qtd</span><span>Un</span><span>Preço un.</span><span>Total</span></div>
     ${(s.itens||[]).map(i=>`<div class="pd-item">
-      <span class="desc">${esc(i.descricao)}<span class="meta-mob">${n2(i.quantidade)} ${esc(UN[i.unidade]||i.unidade)} × ${brl(i.preco_unit_centavos)}</span></span>
+      <span class="desc">${esc(i.descricao)}${i.nota?`<div class="hint" style="margin:2px 0 0;font-weight:400">${esc(i.nota)}</div>`:''}<span class="meta-mob">${n2(i.quantidade)} ${esc(UN[i.unidade]||i.unidade)} × ${brl(i.preco_unit_centavos)}</span></span>
       <span class="pd-num pd-qtd">${n2(i.quantidade)}</span>
       <span class="pd-num pd-unidade">${esc(UN[i.unidade]||i.unidade)}</span>
       <span class="pd-num pd-unitario" data-pd-valor="${esc(i.preco_unit_centavos)}">${brl(i.preco_unit_centavos)}</span>
@@ -1458,7 +1458,7 @@ function revisaoAcoesHTML(v,engenheiro,diretor,opts){
       ${rev.mudanca_item?`<div class="hint">Mudança de item: ${esc(rev.mudanca_item)}</div>`:''}
       <div class="kv"><span>Valor</span><span>${brl(rev.valor_centavos)}</span></div>
       <div class="kv"><span>Área</span><span>${rev.area_m2?esc(String(rev.area_m2).replace('.',','))+' m²':'—'}</span></div>
-      <div class="kv"><span>Prazo</span><span>${rev.prazo_dias?esc(rev.prazo_dias)+' dias':'—'}</span></div>
+      <div class="kv"><span>Prazo</span><span>${rev.prazo_a_combinar?'A combinar':(rev.prazo_dias?esc(rev.prazo_dias)+' dias':'—')}</span></div>
       ${rev.condicoes?`<div class="kv"><span>Condições</span><span>${esc(rev.condicoes)}</span></div>`:''}
       ${rev.resumo?`<p style="margin:8px 0">${esc(rev.resumo)}</p>`:''}
       ${ocultarDocs?'':documentosRevisaoHTML(rev,engenheiro)}
@@ -1590,7 +1590,9 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   if(tabelaSelId){try{precosPadrao=(await api('GET','/api/v1/motor/tabelas/'+tabelaSelId)).precos||[]}catch(e){}}
   const areaM2=(o&&o.area_m2)||(galpao.largura&&galpao.comprimento?galpao.largura*galpao.comprimento:null);
   const prazoDias=(o&&o.prazo_dias)||null;
+  const prazoACombinar=!!(o&&o.prazo_a_combinar);
   const totalCent=o?o.total_centavos:null;
+  window._ORC_ATUAL_CFG={id:o?o.id:'',editavel,clausulas_custom:(o&&o.clausulas_custom)||null,textos:txt,prazo_a_combinar:prazoACombinar,prazo_dias:prazoDias,area_m2:areaM2};
 
   let identQuant='';
   if(quant){
@@ -1604,23 +1606,54 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
     : 'nenhum arquivo ainda';
 
   const UN_ROT={m2:'m²',m3:'m³',m:'m',un:'un',vb:'vb'};
-  const linhas=o?(o.itens||[]).map(i=>{
-    const precoBase=i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos;
-    const unitT=i.acrescimo_transporte_unit_centavos||0;
-    const unitM=i.acrescimo_montagem_unit_centavos||0;
-    const dis=editavel?'':' disabled';
-    const unidades=[...new Set(['m2','m3','m','un','vb',i.unidade])];
-    return `<div class="orc-grade orc-item resultado-item" data-codigo="${esc(i.codigo||'')}" data-secao="${esc(i.secao||'')}" data-ajuste="${i.ajuste_manual?'1':''}">
-      <div class="orc-cel nome-cel" data-rotulo="Item"><input type="text" class="res-descricao nome-item" value="${esc(i.descricao)}" aria-label="Item"${dis}></div>
-      <div class="orc-cel" data-rotulo="Qtd"><input type="text" inputmode="decimal" class="res-qtd" value="${num2(i.quantidade)}" aria-label="Qtd"${dis}></div>
-      <div class="orc-cel" data-rotulo="Un"><select class="res-unidade" aria-label="Unidade"${dis}>${unidades.map(u=>`<option value="${esc(u)}"${u===i.unidade?' selected':''}>${esc(UN_ROT[u]||u)}</option>`).join('')}</select></div>
-      <div class="orc-cel" data-rotulo="Preço base R$"><input type="text" inputmode="decimal" class="res-preco" value="${reais(precoBase)}" aria-label="Preço base R$"${dis}></div>
-      <div class="orc-cel" data-rotulo="Transporte un. R$"><input type="text" inputmode="decimal" class="res-transporte" value="${reais(unitT)}" aria-label="Transporte un. R$"${dis}></div>
-      <div class="orc-cel" data-rotulo="Montagem un. R$"><input type="text" inputmode="decimal" class="res-montagem" value="${reais(unitM)}" aria-label="Montagem un. R$"${dis}></div>
-      <div class="orc-cel valor final res-final" data-rotulo="Preço final un. R$">${num2((precoBase+unitT+unitM)/100)}</div>
-      <div class="orc-cel valor total-item res-total" data-rotulo="Total R$">${num2((i.total_centavos||0)/100)}</div>
-      <div class="orc-cel remover-cel">${editavel?'<button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button>':''}</div>
-    </div>`}).join('')
+  const NOTA_PADRAO={
+    fundacao_m2:'Sapatas e cálices dos pilares já incluídos. Fundação em terreno com resistência igual ou superior a 2,0 kgf/cm², sem água ou rocha; o preço pode sofrer alteração após a sondagem.',
+    estrutura_m2:'Pilares laterais das extremidades, tesouras e vigas tesoura já incluídos.',
+    cobertura_m2:'Telhas e terças já incluídas.',
+    baldrame_m3:'Sustentam a alvenaria/placas do fechamento.',
+    banheiro_un:'Execução conforme a solicitação.'};
+  const notaDeItem=i=>{
+    if(i.nota!==undefined&&i.nota!==null)return i.nota;
+    const cod=String(i.codigo||'').replace(/^padrao:/,'');
+    return NOTA_PADRAO[cod]||'';
+  };
+  // Agrupa itens por seção na ordem de aparição para exibir a planilha soberana organizada + R$/m² ao vivo.
+  const secOrdem=[];const secMapa=new Map();
+  if(o){for(const it of (o.itens||[])){
+    const sn=it.secao||'SERVIÇOS ADICIONAIS/OBRAS CIVIS';
+    if(!secMapa.has(sn)){secMapa.set(sn,[]);secOrdem.push(sn)}
+    secMapa.get(sn).push(it);
+  }}
+  const indGridHTML=o&&secOrdem.length?`<div class="ind-grid-ed" data-ind-area="${esc(areaM2||'')}">
+    ${secOrdem.map((sn,idx)=>{
+      const st=secMapa.get(sn).reduce((s,x)=>s+(x.total_centavos||0),0);
+      return `<div class="ind-card-ed" data-ind-secao="${esc(sn)}"><span>${idx+1}. ${esc(sn)}</span><b>${areaM2?brl(Math.round(st/areaM2))+'/m²':'—'}</b><small>${brl(st)}</small></div>`;
+    }).join('')}
+    <div class="ind-card-ed total" data-ind-total><span>Total do orçamento (ao vivo)</span><b>${areaM2&&totalCent!=null?brl(Math.round(totalCent/areaM2))+'/m²':'—'}</b><small>${totalCent!=null?brl(totalCent):'R$ 0,00'} · Prazo: ${prazoACombinar?'A combinar':(prazoDias?prazoDias+' dias':'—')}</small></div>
+  </div>`:'';
+  const linhas=o&&secOrdem.length?secOrdem.map((sn,idx)=>{
+    const its=secMapa.get(sn);
+    const st=its.reduce((s,x)=>s+(x.total_centavos||0),0);
+    const hdr=`<div class="orc-sec-hdr" data-sec-hdr="${esc(sn)}"><span>${idx+1}. ${esc(sn)}</span><span class="sec-sub">${areaM2?brl(Math.round(st/areaM2))+'/m²':''}<b>${brl(st)}</b></span></div>`;
+    const rows=its.map(i=>{
+      const precoBase=i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos;
+      const unitT=i.acrescimo_transporte_unit_centavos||0;
+      const unitM=i.acrescimo_montagem_unit_centavos||0;
+      const dis=editavel?'':' disabled';
+      const unidades=[...new Set(['m2','m3','m','un','vb',i.unidade])];
+      return `<div class="orc-grade orc-item resultado-item" data-codigo="${esc(i.codigo||'')}" data-secao="${esc(sn)}" data-ajuste="${i.ajuste_manual?'1':''}">
+        <div class="orc-cel nome-cel" data-rotulo="Item"><input type="text" class="res-descricao nome-item" value="${esc(i.descricao)}" aria-label="Item"${dis}><textarea class="res-nota" placeholder="Nota/comentário que aparece no PDF (opcional)…" aria-label="Nota do item no PDF"${dis}>${esc(notaDeItem(i))}</textarea></div>
+        <div class="orc-cel" data-rotulo="Qtd"><input type="text" inputmode="decimal" class="res-qtd" value="${num2(i.quantidade)}" aria-label="Qtd"${dis}></div>
+        <div class="orc-cel" data-rotulo="Un"><select class="res-unidade" aria-label="Unidade"${dis}>${unidades.map(u=>`<option value="${esc(u)}"${u===i.unidade?' selected':''}>${esc(UN_ROT[u]||u)}</option>`).join('')}</select></div>
+        <div class="orc-cel" data-rotulo="Preço base R$"><input type="text" inputmode="decimal" class="res-preco" value="${reais(precoBase)}" aria-label="Preço base R$"${dis}></div>
+        <div class="orc-cel" data-rotulo="Transporte un. R$"><input type="text" inputmode="decimal" class="res-transporte" value="${reais(unitT)}" aria-label="Transporte un. R$"${dis}></div>
+        <div class="orc-cel" data-rotulo="Montagem un. R$"><input type="text" inputmode="decimal" class="res-montagem" value="${reais(unitM)}" aria-label="Montagem un. R$"${dis}></div>
+        <div class="orc-cel valor final res-final" data-rotulo="Preço final un. R$">${num2((precoBase+unitT+unitM)/100)}</div>
+        <div class="orc-cel valor total-item res-total" data-rotulo="Total R$">${num2((i.total_centavos||0)/100)}</div>
+        <div class="orc-cel remover-cel">${editavel?'<button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button>':''}</div>
+      </div>`}).join('');
+    return hdr+rows;
+  }).join('')
     :'<div class="orc-vazio" style="padding:14px">Escolha o arquivo JSON de quantitativos para montar a planilha.</div>';
 
   const ajustesHTML=`<details class="orc-ajustes"><summary>Ajustes do cálculo</summary>
@@ -1683,7 +1716,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   const itensSemPreco=o?(o.itens||[]).filter(i=>!((i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos)>0)):[] ;
   const pendPublicar=[];
   if(o&&editavel){
-    if(!prazoDias)pendPublicar.push({campo:'motor-prazo',rotulo:'prazo de entrega (dias)',onde:'campo Prazo (dias) na faixa acima da tabela'});
+    if(!prazoDias&&!prazoACombinar)pendPublicar.push({campo:'motor-prazo',rotulo:'prazo de entrega (dias ou A combinar)',onde:'campo Prazo na faixa acima da tabela'});
     if(!areaM2)pendPublicar.push({campo:'motor-quant-arquivo',rotulo:'área do galpão (m²)',onde:'importe os quantitativos ou confira as medidas na ficha'});
     if(!(totalCent>0))pendPublicar.push({campo:'precos',rotulo:'preços dos itens (total zerado)',onde:'coluna Preço base da tabela'});
     else if(itensSemPreco.length)pendPublicar.push({campo:'precos',rotulo:itensSemPreco.length+' item(ns) sem preço ('+itensSemPreco.map(i=>i.descricao).slice(0,3).join(', ')+')',onde:'coluna Preço base da tabela'});
@@ -1717,9 +1750,16 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         <input type="text" inputmode="decimal" id="dist-km" value="${numBR(entrada.distanciaKm??dadosObra.distanciaKm??'')}" placeholder="62"></label>
       <label class="orc-campo">Peso (t)
         <input type="text" inputmode="decimal" id="dist-peso" value="${numBR(entrada.pesoPecasT??pesoQuant??'')}" placeholder="103,9"></label>
-      <label class="orc-campo${o&&editavel&&!prazoDias?' falta':''}">Prazo de entrega (dias)${o&&editavel&&!prazoDias?' — falta para publicar':''}
-        <input type="text" inputmode="numeric" id="motor-prazo" value="${prazoDias?esc(prazoDias):''}" placeholder="Ex.: 90"></label>
+      <label class="orc-campo${o&&editavel&&!prazoDias&&!prazoACombinar?' falta':''}">Prazo de entrega${o&&editavel&&!prazoDias&&!prazoACombinar?' — falta para publicar':''}
+        <span class="prazo-wrap-ed">
+          <select id="motor-prazo-modo" aria-label="Modo do prazo"${editavel?'':' disabled'}>
+            <option value="dias"${prazoACombinar?'':' selected'}>Em dias</option>
+            <option value="combinar"${prazoACombinar?' selected':''}>A combinar</option>
+          </select>
+          <input type="text" inputmode="numeric" id="motor-prazo" value="${prazoDias?esc(prazoDias):''}" placeholder="Ex.: 90"${prazoACombinar?' hidden':''}${editavel?'':' disabled'}>
+        </span></label>
       <span class="direita">
+        ${o&&editavel?'<button type="button" class="btn sm" data-act="motor-cfg-clausulas" title="Configurar textos e cláusulas desta proposta">⚙️ Textos e cláusulas</button>':''}
         <button type="button" class="btn sm" data-act="orc-alternar" data-alvo="orc-painel-montagem" aria-expanded="false">Custos de montagem${distRes&&(distRes.equipeCentavos||distRes.segurancaCentavos)?' · '+brl((distRes.equipeCentavos||0)+(distRes.segurancaCentavos||0)):''}</button>
         <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o?o.id:'')}" data-tipo="xlsx">Excel</button>
         <button type="button" class="btn sm" data-act="motor-baixar" data-id="${esc(o?o.id:'')}" data-tipo="pdf">PDF</button>
@@ -1727,6 +1767,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
       </span>
     </div>
     ${pendPublicarHTML}
+    ${indGridHTML}
     <div class="orc-planilha">
       <div class="orc-grade cab">
         <div>Item</div><div>Qtd</div><div>Un</div><div>Preço base R$</div>
@@ -1872,7 +1913,9 @@ function itensDaPlanilhaDOM(){
     const descricao=linha.querySelector('.res-descricao').value.trim();
     const quantidade=parseNum(linha.querySelector('.res-qtd').value);
     if(!descricao||!quantidade)continue;
+    const notaEl=linha.querySelector('.res-nota');
     itens.push({codigo:linha.dataset.codigo||'',secao:linha.dataset.secao||'',descricao,quantidade,
+      ...(notaEl?{nota:notaEl.value.trim()}:{}),
       unidade:linha.querySelector('.res-unidade').value,
       preco_base_unit_centavos:reaisParaCentavos(linha.querySelector('.res-preco').value),
       acrescimo_transporte_unit_centavos:reaisParaCentavos(linha.querySelector('.res-transporte').value),
@@ -1881,6 +1924,45 @@ function itensDaPlanilhaDOM(){
       acrescimo_editado:linha.dataset.acrescimoEditado==='1',
       adicionar_ao_catalogo:!!(linha.querySelector('.res-cadastrar')||{}).checked});}
   return itens.length?itens:null}
+function atualizarIndicadoresAoVivo(){
+  const caixa=document.querySelector('.resultado-orcamento');
+  if(!caixa)return;
+  const grid=caixa.querySelector('.ind-grid-ed');
+  const area=Number((grid&&grid.dataset.indArea)||0);
+  const totaisSec=new Map();
+  let totalGeral=0;
+  for(const linha of caixa.querySelectorAll('.resultado-item')){
+    const q=parseNum(linha.querySelector('.res-qtd').value)||0;
+    const u=reaisParaCentavos(linha.querySelector('.res-preco').value)
+      +reaisParaCentavos(linha.querySelector('.res-transporte').value)
+      +reaisParaCentavos(linha.querySelector('.res-montagem').value);
+    const t=Math.round(q*u);
+    const sn=linha.dataset.secao||'SERVIÇOS ADICIONAIS/OBRAS CIVIS';
+    totaisSec.set(sn,(totaisSec.get(sn)||0)+t);
+    totalGeral+=t;
+  }
+  if(grid){
+    grid.querySelectorAll('[data-ind-secao]').forEach(card=>{
+      const st=totaisSec.get(card.dataset.indSecao)||0;
+      const b=card.querySelector('b'),sm=card.querySelector('small');
+      if(b)b.textContent=area?brl(Math.round(st/area))+'/m²':'—';
+      if(sm)sm.textContent=brl(st);
+    });
+    const totCard=grid.querySelector('[data-ind-total]');
+    if(totCard){
+      const modoPrazo=(document.getElementById('motor-prazo-modo')||{}).value||'dias';
+      const pTxt=modoPrazo==='combinar'?'A combinar':(valCampo('motor-prazo')?valCampo('motor-prazo')+' dias':'—');
+      const b=totCard.querySelector('b'),sm=totCard.querySelector('small');
+      if(b)b.textContent=area?brl(Math.round(totalGeral/area))+'/m²':'—';
+      if(sm)sm.textContent=brl(totalGeral)+' · Prazo: '+pTxt;
+    }
+  }
+  caixa.querySelectorAll('[data-sec-hdr]').forEach(hdr=>{
+    const st=totaisSec.get(hdr.dataset.secHdr)||0;
+    const sub=hdr.querySelector('.sec-sub');
+    if(sub)sub.innerHTML=(area?brl(Math.round(st/area))+'/m²':'')+'<b>'+brl(st)+'</b>';
+  });
+}
 async function salvarItensOrc(){
   const caixa=document.querySelector('.resultado-orcamento');
   const id=caixa&&caixa.dataset.orcamento;
@@ -1888,9 +1970,12 @@ async function salvarItensOrc(){
   if(ORC_SALVANDO){agendarSalvarOrc();return}
   const itens=itensDaPlanilhaDOM();
   if(!itens)return;
+  const prazoACombinar=(document.getElementById('motor-prazo-modo')||{}).value==='combinar';
+  const prazoDias=prazoACombinar?null:parseNum(valCampo('motor-prazo'));
   ORC_SALVANDO=true;
   try{
-    await api('PUT','/api/v1/motor/orcamentos/'+id+'/itens',{itens});
+    await api('PUT','/api/v1/motor/orcamentos/'+id+'/itens',{itens,prazo_a_combinar:prazoACombinar,prazo_dias:prazoDias});
+    atualizarIndicadoresAoVivo();
     marcarSalvoOrc();
   }catch(e){toast(e.message)}
   ORC_SALVANDO=false}
@@ -1907,7 +1992,7 @@ function linhaItemOrcHTML({codigo,secao,descricao,quantidade,unidade,precoCent,t
   const fmt=c=>(c/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const finalCent=(precoCent||0)+(transpCent||0)+(montCent||0);
   return `<div class="orc-grade orc-item resultado-item" data-codigo="${esc(codigo)}" data-secao="${esc(secao||'SERVIÇOS ADICIONAIS/OBRAS CIVIS')}" data-ajuste="1" data-editado="1">
-    <div class="orc-cel nome-cel" data-rotulo="Item"><input type="text" class="res-descricao nome-item" value="${esc(descricao||'')}" placeholder="Descrição do item" aria-label="Item">${cadastrar?'<label class="hint" style="display:flex;gap:4px;align-items:center;padding:0 10px 8px"><input type="checkbox" class="res-cadastrar" style="width:auto;min-height:auto"> adicionar ao cadastro</label>':''}</div>
+    <div class="orc-cel nome-cel" data-rotulo="Item"><input type="text" class="res-descricao nome-item" value="${esc(descricao||'')}" placeholder="Descrição do item" aria-label="Item"><textarea class="res-nota" placeholder="Nota/comentário que aparece no PDF (opcional)…" aria-label="Nota do item no PDF"></textarea>${cadastrar?'<label class="hint" style="display:flex;gap:4px;align-items:center;padding:0 10px 8px"><input type="checkbox" class="res-cadastrar" style="width:auto;min-height:auto"> adicionar ao cadastro</label>':''}</div>
     <div class="orc-cel" data-rotulo="Qtd"><input type="text" inputmode="decimal" class="res-qtd" value="${fmt((quantidade||1)*100)}" aria-label="Qtd"></div>
     <div class="orc-cel" data-rotulo="Un"><select class="res-unidade" aria-label="Unidade">${['m2','m3','m','un','vb'].map(u=>`<option value="${u}"${u===unidade?' selected':''}>${UN_ROT[u]}</option>`).join('')}</select></div>
     <div class="orc-cel" data-rotulo="Preço base R$"><input type="text" inputmode="decimal" class="res-preco" value="${precoCent?fmt(precoCent):''}" aria-label="Preço base R$"></div>
@@ -1954,7 +2039,9 @@ async function recalcularMotorInterno(){
   const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/calcular',{
     variante_id:ORC_VARIANTE_ID||undefined,
     tabela_id:tabelaId,quantitativo_id:quant.id,
-    prazo_dias:parseNum(valCampo('motor-prazo')),pagamento:valCampo('motor-pagamento'),
+    prazo_dias:((document.getElementById('motor-prazo-modo')||{}).value==='combinar')?null:parseNum(valCampo('motor-prazo')),
+    prazo_a_combinar:((document.getElementById('motor-prazo-modo')||{}).value==='combinar'),
+    pagamento:valCampo('motor-pagamento'),
     validade_dias:parseNum(valCampo('motor-validade'))||15,itens_manuais:manuais,
     distancia:{distanciaKm:parseNum(valCampo('dist-km')),pesoPecasT:parseNum(valCampo('dist-peso')),
       jaInclusoCentavos:reaisParaCentavos(valCampo('dist-ja-incluso')),pessoasEquipe:parseNum(valCampo('dist-pessoas')),
@@ -2183,6 +2270,7 @@ app.addEventListener('click',async e=>{
       if(mudou){const r=await api('PUT','/api/v1/motor/insumos',{insumos:novos});
         toast('Valores padrão salvos na versão '+r.versao+' dos insumos.')}
       await recalcularMotor()}
+    else if(act==='motor-cfg-clausulas'){abrirModalClausulas()}
     else if(act==='motor-calcular'){await recalcularMotor()}
     else if(act==='motor-resultado-adicionar'){
       const caixa=a.closest('.resultado-orcamento');
@@ -2223,7 +2311,8 @@ app.addEventListener('click',async e=>{
       agendarSalvarOrc()}
     else if(act==='motor-publicar-confirmar'){
       if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}
-      if(!parseNum(valCampo('motor-prazo'))){
+      const prazoCombinar=(document.getElementById('motor-prazo-modo')||{}).value==='combinar';
+      if(!prazoCombinar&&!parseNum(valCampo('motor-prazo'))){
         const ov=document.getElementById('orc-previa');if(ov)ov.classList.remove('aberto');
         const campo=document.getElementById('motor-prazo');
         if(campo){campo.scrollIntoView({behavior:'smooth',block:'center'});
@@ -2721,7 +2810,20 @@ document.addEventListener('click',e=>{
     if(navBtn){
       if(navBtn.dataset.act==='lista'){if(location.hash==='#lista')rota();else location.hash='#lista'}
       else if(navBtn.dataset.act==='orcamentos-pagina')location.hash='#orcamentos'}}});
+document.addEventListener('input',e=>{
+  if(!e.target||!e.target.closest)return;
+  if(e.target.closest('.res-nota'))agendarSalvarOrc();
+  if(e.target.closest('.resultado-item')||e.target.id==='motor-prazo')atualizarIndicadoresAoVivo();
+});
 document.addEventListener('change',async e=>{
+  if(e.target&&e.target.id==='motor-prazo-modo'){
+    const comb=e.target.value==='combinar';
+    const inpPrazo=document.getElementById('motor-prazo');
+    if(inpPrazo)inpPrazo.hidden=comb;
+    atualizarIndicadoresAoVivo();
+    agendarSalvarOrc();
+    return;
+  }
   const inp=e.target.closest('input[data-rev-ante-up]');
   if(!inp||!inp.files||!inp.files[0])return;
   const revId=inp.dataset.revAnteUp;
@@ -2737,6 +2839,50 @@ document.addEventListener('change',async e=>{
     recarregarObra();
   }catch(err){toast(err.message||'Falha ao enviar anteprojeto.');}
 });
+
+function abrirModalClausulas(){
+  const cfg=window._ORC_ATUAL_CFG;
+  if(!cfg||!cfg.id){toast('Calcule o orçamento antes de configurar as cláusulas.');return}
+  let ov=document.getElementById('cfg-clausulas-ov');
+  if(!ov){
+    ov=document.createElement('div');
+    ov.id='cfg-clausulas-ov';ov.className='cfg-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');
+    ov.innerHTML='<div class="cfg-modal"><h3>⚙️ Configurar textos e cláusulas desta proposta</h3><p class="hint" style="margin:0 0 8px">Marque o que entra no PDF/Excel, edite os textos ou adicione novas cláusulas.</p><div id="cfg-clausulas-corpo"></div><div class="cfg-foot"><button type="button" class="btn" id="cfg-cl-cancel">Cancelar</button><button type="button" class="btn pri" id="cfg-cl-save">Salvar configuração</button></div></div>';
+    document.body.appendChild(ov);
+    ov.addEventListener('click',ev=>{if(ev.target===ov)ov.classList.remove('open')});
+    document.getElementById('cfg-cl-cancel').addEventListener('click',()=>ov.classList.remove('open'));
+  }
+  const txt=cfg.textos||{};
+  const base=cfg.clausulas_custom||{
+    condicoes:[txt.condicaoPrazo,txt.condicaoPagamento,txt.condicaoValidade,txt.garantia].filter(Boolean).map(t=>({on:true,txt:t})),
+    contratante:(txt.obrigacoesContratante||[]).map(t=>({on:true,txt:t})),
+    contratado:(txt.obrigacoesContratado||[]).map(t=>({on:true,txt:t})),
+    consideracoes:(txt.consideracoes||[]).map(t=>({on:true,txt:t})),
+  };
+  const dados=JSON.parse(JSON.stringify(base));
+  const grupos=[['condicoes','Condições comerciais'],['contratante','Obrigações do contratante'],['contratado','Obrigações do contratado'],['consideracoes','Considerações gerais']];
+  const renderCfg=()=>{
+    const corpo=document.getElementById('cfg-clausulas-corpo');
+    corpo.innerHTML=grupos.map(([k,tit])=>`<div class="clause-group">
+      <h4><span>${esc(tit)}</span><button type="button" class="btn sm" data-add-cl="${k}">＋ Adicionar</button></h4>
+      ${(dados[k]||[]).map((c,i)=>`<div class="clause-item"><input type="checkbox"${c.on?' checked':''} data-cl-k="${k}" data-cl-i="${i}"><textarea data-cl-txt="${k}" data-cl-i="${i}">${esc(c.txt||'')}</textarea></div>`).join('')}
+    </div>`).join('');
+    corpo.querySelectorAll('[data-cl-k]').forEach(ch=>ch.onchange=()=>{dados[ch.dataset.clK][ch.dataset.clI].on=ch.checked});
+    corpo.querySelectorAll('[data-cl-txt]').forEach(ta=>ta.oninput=()=>{dados[ta.dataset.clTxt][ta.dataset.clI].txt=ta.value});
+    corpo.querySelectorAll('[data-add-cl]').forEach(b=>b.onclick=()=>{dados[b.dataset.addCl]=dados[b.dataset.addCl]||[];dados[b.dataset.addCl].push({on:true,txt:''});renderCfg()});
+  };
+  renderCfg();
+  const btnSave=document.getElementById('cfg-cl-save');
+  btnSave.onclick=async()=>{
+    try{
+      const r=await api('PUT','/api/v1/motor/orcamentos/'+cfg.id+'/clausulas',{clausulas:dados});
+      cfg.clausulas_custom=r.clausulas_custom;
+      ov.classList.remove('open');
+      toast('Textos e cláusulas salvos para esta proposta ✓');
+    }catch(err){toast(err.message||'Falha ao salvar cláusulas.')}
+  };
+  ov.classList.add('open');
+}
 
 (async()=>{aplicarView();
   try{USER=await api('GET','/api/me')}

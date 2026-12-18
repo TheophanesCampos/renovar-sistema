@@ -505,6 +505,7 @@ export interface ItemCalculado {
   secao: string;
   codigo: string;
   descricao: string;
+  nota?: string; // comentário/nota pública exibida abaixo do item no PDF/Excel/tela
   unidade: Unidade;
   quantidade: number;
   preco_unit_centavos: number;

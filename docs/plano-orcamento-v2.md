@@ -25,20 +25,20 @@ Dividido em **3 fatias curtas e independentes**, preservando a obra `2026-002` e
 ## Fatia B — Planilha soberana + R$/m² ao vivo + Notas por item + Prazo "A combinar" + Engrenagem `⚙️`
 **Branch:** `feat-orcamento-v2-fatia-b`
 
-- [ ] **B.1 Migration `app/migrations/0016_orcamento_soberano.sql`** (somente `ALTER TABLE`):
+- [x] **B.1 Migration `app/migrations/0016_orcamento_soberano.sql`** (somente `ALTER TABLE`):
   - `prazo_a_combinar INTEGER NOT NULL DEFAULT 0` em `motor_orcamentos` e `orcamento_revisoes`.
   - `clausulas_custom TEXT` em `motor_orcamentos`.
   - Campo opcional `nota` por item no JSON `itens` de `motor_orcamentos`.
-- [ ] **B.2 Backend (`motor.ts`, `orcamento.ts`, `planilha-*.ts`)**:
+- [x] **B.2 Backend (`motor.ts`, `orcamento.ts`, `planilha-*.ts`)**:
   - `PUT /api/v1/motor/orcamentos/:id/itens` soberano (editar, adicionar, excluir qualquer item mesmo vindo do Revit + editar `nota` exibida no PDF/Excel/Prévia, incluindo item `1.4`).
   - Suporte a **Prazo `"A combinar"`** no cálculo, publicação, tela, PDF e Excel.
   - `PUT /api/v1/motor/orcamentos/:id/clausulas` para salvar cláusulas marcadas/editadas/adicionadas por proposta.
-- [ ] **B.3 Frontend na aba `✏️ Editar orçamento`**:
+- [x] **B.3 Frontend na aba `✏️ Editar orçamento`**:
   - 4 cards de R$/m² ao vivo recalculando antes de publicar.
   - Planilha organizada por seções (`1. Estrutura Geral`, `2. Adicionais`, `3. Mezanino`) com edição inline de descrição, nota do PDF, qtd, un, preço, `🗑` excluir e `＋ Adicionar item`.
   - Seletor de prazo `Em dias` | `A combinar`.
   - Modal da engrenagem `⚙️ Textos e cláusulas` (caixinhas + edição + `＋ Adicionar` em *Condições*, *Obrigações do contratante*, *Obrigações do contratado* e *Considerações*).
-- [ ] **B.4 Testes, merge na `main` + migration `0016` e deploy.**
+- [x] **B.4 Testes, merge na `main` + migration `0016` e deploy.**
 
 ---
 

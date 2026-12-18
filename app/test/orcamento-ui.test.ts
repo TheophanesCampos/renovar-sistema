@@ -76,7 +76,7 @@ describe('aba Orçamento igual ao mockup aprovado', () => {
 
   it('faixa única: tabela, distância, peso, prazo, Excel e PDF', () => {
     for (const trecho of ['id="motor-tabela"', 'Distância (km)', 'id="dist-km"',
-      'Peso transportável (t)', 'id="dist-peso"', 'Prazo de entrega (dias)', 'id="motor-prazo"',
+      'Peso transportável (t)', 'id="dist-peso"', 'Prazo de entrega', 'id="motor-prazo"',
       'data-tipo="xlsx">Excel', 'data-tipo="pdf">PDF', 'recalcularMotor']) {
       expect(html).toContain(trecho);
     }
@@ -369,8 +369,8 @@ describe('grade da planilha do diretor sem sobreposição (17/12/2026)', () => {
 
 describe('publicar sem campo faltante escondido (Ivan 17/12/2026)', () => {
   it('pendências nomeiam o campo, onde fica e têm botão direto', () => {
-    for (const trecho of ['Falta completar para publicar', 'prazo de entrega (dias)',
-      'campo Prazo (dias) na faixa acima da tabela', 'data-act="motor-completar"',
+    for (const trecho of ['Falta completar para publicar', 'prazo de entrega (dias ou A combinar)',
+      'campo Prazo na faixa acima da tabela', 'data-act="motor-completar"',
       'Completar agora', 'orc-pendencias', 'falta para publicar',
       'Ainda não dá para publicar']) {
       expect(html).toContain(trecho);

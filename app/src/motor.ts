@@ -10,6 +10,7 @@ import {
 import { TEXTOS_V1, validarInterruptores, validarTextos, type TextosBiblioteca } from './motor-textos';
 import { rotuloDocumento } from './cliente-dados';
 import { gerarPlanilhaImpressaHtml, gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx, nomeArquivoPlanilha, type CabecalhoPlanilha } from './motor-planilha';
+import { descricaoItem, type ClausulasCustom } from './planilha-comum';
 import { carregarFicha, dadosDaFicha } from './obra-base';
 import { registrarVisualizacaoDiretor, rotuloRevisao, semMensagemFreteEmbutido } from './orcamento';
 import type { Env, Usuario } from './types';
@@ -514,6 +515,7 @@ interface MotorOrcamentoLinha {
   id: string; ficha_id: string; variante_id: string | null; revisao_id: string | null;
   tabela_id: string | null; quantitativo_id: string | null; itens: string; avisos: string;
   total_centavos: number; area_m2: number | null; prazo_dias: number | null;
+  prazo_a_combinar?: number | null; clausulas_custom?: string | null;
   pagamento: string; validade_dias: number; condicoes: string; status: string;
   distancia?: string; interruptores?: string; nao_inclui?: string;
   textos_versao?: number; insumos_snapshot?: string;
@@ -650,20 +652,22 @@ motor.post('/obras/:fichaId/motor/calcular', async (c) => {
     : naoIncluiDoEscopo(fichaMotor, base.itens,
         typeof dadosFicha.captacaoAgua === 'boolean' ? dadosFicha.captacaoAgua : null);
   const textosInfo = await textosAtuais(c.env);
+  const prazoACombinar = corpo.prazo_a_combinar === true || corpo.prazo_a_combinar === 1 ? 1 : 0;
   const prazo = Number(corpo.prazo_dias);
   const validade = Number(corpo.validade_dias ?? 15);
   const id = crypto.randomUUID();
   const agora = new Date().toISOString();
   await c.env.DB.prepare(
     `INSERT INTO motor_orcamentos (id, ficha_id, variante_id, revisao_id, tabela_id, quantitativo_id,
-       itens, avisos, total_centavos, area_m2, prazo_dias, pagamento, validade_dias, condicoes,
+       itens, avisos, total_centavos, area_m2, prazo_dias, prazo_a_combinar, pagamento, validade_dias, condicoes,
        status, criado_por, criado_em, atualizado_em,
        distancia, interruptores, nao_inclui, textos_versao, insumos_snapshot)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(id, ficha.id, varianteId, revisaoId, tabelaId, quantitativoId,
     JSON.stringify(resultado.itens), JSON.stringify(resultado.avisos),
     resultado.total_centavos, resultado.area_m2,
-    Number.isInteger(prazo) && prazo > 0 ? prazo : null,
+    !prazoACombinar && Number.isInteger(prazo) && prazo > 0 ? prazo : null,
+    prazoACombinar,
     String(corpo.pagamento ?? '').trim().slice(0, 500),
     Number.isInteger(validade) && validade > 0 && validade <= 365 ? validade : 15,
     String(corpo.condicoes ?? '').trim().slice(0, 2000),
@@ -697,6 +701,8 @@ motor.get('/obras/:fichaId/motor/orcamentos', async (c) => {
       interruptores: parseJsonSeguro(r.interruptores, {}),
       nao_inclui: parseJsonSeguro(r.nao_inclui, []),
       insumos_snapshot: parseJsonSeguro(r.insumos_snapshot, {}),
+      prazo_a_combinar: !!r.prazo_a_combinar,
+      clausulas_custom: parseJsonSeguro(r.clausulas_custom, null),
     })),
   });
 });
@@ -739,6 +745,7 @@ async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<Cabe
     naoInclui: parseJsonSeguro<string[]>(orc.nao_inclui, []),
     interruptores: validarInterruptores(parseJsonSeguro(orc.interruptores, {})),
     textos: textosLinha ? validarTextos(parseJsonSeguro(textosLinha.textos, {})) : TEXTOS_V1,
+    clausulasCustom: parseJsonSeguro<ClausulasCustom | null>(orc.clausulas_custom ?? null, null),
     responsavelTecnico: insumosSnapshot.responsavelTecnico,
     creaResponsavel: insumosSnapshot.creaResponsavel,
     codigoObra: ficha.codigo,
@@ -754,6 +761,7 @@ async function cabecalhoDaObra(env: Env, orc: MotorOrcamentoLinha): Promise<Cabe
     navesQuantidade: motorFicha.naves.quantidade,
     areaM2: orc.area_m2,
     prazoDias: orc.prazo_dias,
+    prazoACombinar: !!orc.prazo_a_combinar,
     pagamento: orc.pagamento,
     condicoes: semMensagemFreteEmbutido(orc.condicoes),
   };
@@ -773,7 +781,11 @@ motor.put('/motor/orcamentos/:id/itens', async (c) => {
   if (orc.status !== 'rascunho') {
     return c.json({ erro: 'cálculo já aplicado: recalcule para gerar um rascunho editável, sem alterar a revisão publicada' }, 409);
   }
-  const corpo = (await c.req.json().catch(() => null)) as { itens?: unknown } | null;
+  const corpo = (await c.req.json().catch(() => null)) as {
+    itens?: unknown;
+    prazo_a_combinar?: unknown;
+    prazo_dias?: unknown;
+  } | null;
   const brutos = Array.isArray(corpo?.itens) ? corpo.itens.slice(0, 300) : [];
   if (!brutos.length) return c.json({ erro: 'informe ao menos um item do orçamento' }, 400);
   const existentes = parseJsonSeguro<ItemCalculado[]>(orc.itens, []);
@@ -786,7 +798,9 @@ motor.put('/motor/orcamentos/:id/itens', async (c) => {
     const quantidade = Number(b.quantidade);
     const qtd = Number.isFinite(quantidade) ? Math.round(quantidade * 100) / 100 : NaN;
     const unidade = String(b.unidade ?? 'vb') as Unidade;
-    const precoBase = Number(b.preco_base_unit_centavos);
+    const precoBase = b.preco_base_unit_centavos != null
+      ? Number(b.preco_base_unit_centavos)
+      : Number(b.preco_unit_centavos);
     const unitTransporte = Number(b.acrescimo_transporte_unit_centavos ?? 0);
     const unitMontagem = Number(b.acrescimo_montagem_unit_centavos ?? 0);
     const acrescimoLegado = Number(b.acrescimo_entrega_montagem_centavos ?? 0);
@@ -803,11 +817,15 @@ motor.put('/motor/orcamentos/:id/itens', async (c) => {
     const codigo = String(b.codigo ?? '').trim().slice(0, 120)
       || `manual-${itens.length + 1}`;
     const anterior = porChave.get(`${codigo}::${descricao}`) ?? porCodigo.get(codigo);
+    const nota = typeof b.nota === 'string'
+      ? b.nota.trim().slice(0, 600)
+      : anterior?.nota;
     const total = Math.round(qtd * precoBase) + acrescimo;
     itens.push({
       secao: String(b.secao ?? '').trim().slice(0, 120) || anterior?.secao || 'SERVIÇOS ADICIONAIS/OBRAS CIVIS',
       codigo,
       descricao,
+      ...(nota !== undefined ? { nota } : {}),
       unidade,
       quantidade: qtd,
       preco_base_unit_centavos: precoBase,
@@ -850,12 +868,67 @@ motor.put('/motor/orcamentos/:id/itens', async (c) => {
   const itensNormalizados = normalizarComposicao(itens);
   const totalCentavos = itensNormalizados.reduce((soma, i) => soma + i.total_centavos, 0);
   const agora = new Date().toISOString();
+  const temPrazoFlag = corpo?.prazo_a_combinar !== undefined;
+  const prazoACombinar = temPrazoFlag ? (corpo?.prazo_a_combinar === true || corpo?.prazo_a_combinar === 1 ? 1 : 0) : (orc.prazo_a_combinar ? 1 : 0);
+  const prazoDiasNum = corpo?.prazo_dias !== undefined ? Number(corpo.prazo_dias) : orc.prazo_dias;
+  const prazoDias = prazoACombinar ? null : (prazoDiasNum && Number.isInteger(prazoDiasNum) && prazoDiasNum > 0 ? prazoDiasNum : orc.prazo_dias);
   await c.env.DB.prepare(
-    'UPDATE motor_orcamentos SET itens = ?, total_centavos = ?, atualizado_em = ? WHERE id = ? AND status = ?',
-  ).bind(JSON.stringify(itensNormalizados), totalCentavos, agora, orc.id, 'rascunho').run();
+    'UPDATE motor_orcamentos SET itens = ?, total_centavos = ?, prazo_dias = ?, prazo_a_combinar = ?, atualizado_em = ? WHERE id = ? AND status = ?',
+  ).bind(JSON.stringify(itensNormalizados), totalCentavos, prazoDias, prazoACombinar, agora, orc.id, 'rascunho').run();
   await registrarAuditoria(c.env.DB, u, 'motor.itens_editados', 'ficha', orc.ficha_id,
     { motor_orcamento_id: orc.id, total_centavos: totalCentavos, itens: itensNormalizados.length });
-  return c.json({ ok: true, id: orc.id, itens: itensNormalizados, total_centavos: totalCentavos });
+  return c.json({ ok: true, id: orc.id, itens: itensNormalizados, total_centavos: totalCentavos, prazo_dias: prazoDias, prazo_a_combinar: !!prazoACombinar });
+});
+
+/** Salva cláusulas customizadas (engrenagem ⚙️) e/ou prazo "A combinar" da proposta em rascunho. */
+motor.put('/motor/orcamentos/:id/clausulas', async (c) => {
+  const u = c.get('usuario');
+  const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
+  if (orc.status !== 'rascunho') {
+    return c.json({ erro: 'cálculo já aplicado: recalcule ou abra nova revisão para editar cláusulas' }, 409);
+  }
+  const corpo = (await c.req.json().catch(() => null)) as {
+    clausulas?: unknown;
+    prazo_a_combinar?: unknown;
+    prazo_dias?: unknown;
+  } | null;
+  if (!corpo) return c.json({ erro: 'corpo inválido' }, 400);
+  const limparGrupo = (arr: unknown): { on: boolean; txt: string }[] =>
+    Array.isArray(arr)
+      ? arr.slice(0, 40)
+          .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+          .map((x) => ({ on: x.on !== false, txt: String(x.txt ?? '').trim().slice(0, 1000) }))
+          .filter((x) => x.txt.length > 0)
+      : [];
+  let clausulasJson = orc.clausulas_custom ?? null;
+  if (corpo.clausulas && typeof corpo.clausulas === 'object') {
+    const cl = corpo.clausulas as Record<string, unknown>;
+    const validado: ClausulasCustom = {
+      condicoes: limparGrupo(cl.condicoes),
+      contratante: limparGrupo(cl.contratante),
+      contratado: limparGrupo(cl.contratado),
+      consideracoes: limparGrupo(cl.consideracoes),
+    };
+    clausulasJson = JSON.stringify(validado);
+  }
+  const prazoACombinar = corpo.prazo_a_combinar !== undefined
+    ? (corpo.prazo_a_combinar === true || corpo.prazo_a_combinar === 1 ? 1 : 0)
+    : (orc.prazo_a_combinar ? 1 : 0);
+  const prazoNum = corpo.prazo_dias !== undefined ? Number(corpo.prazo_dias) : orc.prazo_dias;
+  const prazoDias = prazoACombinar ? null : (prazoNum && Number.isInteger(prazoNum) && prazoNum > 0 ? prazoNum : orc.prazo_dias);
+  const agora = new Date().toISOString();
+  await c.env.DB.prepare(
+    'UPDATE motor_orcamentos SET clausulas_custom = ?, prazo_a_combinar = ?, prazo_dias = ?, atualizado_em = ? WHERE id = ? AND status = ?',
+  ).bind(clausulasJson, prazoACombinar, prazoDias, agora, orc.id, 'rascunho').run();
+  await registrarAuditoria(c.env.DB, u, 'motor.clausulas_editadas', 'ficha', orc.ficha_id,
+    { motor_orcamento_id: orc.id, prazo_a_combinar: !!prazoACombinar });
+  return c.json({
+    ok: true,
+    clausulas_custom: parseJsonSeguro(clausulasJson, null),
+    prazo_a_combinar: !!prazoACombinar,
+    prazo_dias: prazoDias,
+  });
 });
 
 /** Aplica o cálculo numa revisão em rascunho: só o resumo público atravessa
@@ -878,7 +951,7 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
   const faltantes: { campo: string; rotulo: string; onde: string }[] = [];
   if (orc.total_centavos <= 0) faltantes.push({ campo: 'precos', rotulo: 'preços dos itens (total zerado)', onde: 'coluna Preço base da tabela do orçamento' });
   if (!orc.area_m2) faltantes.push({ campo: 'area', rotulo: 'área do galpão (m²)', onde: 'quantitativos/ficha do galpão' });
-  if (!orc.prazo_dias) faltantes.push({ campo: 'prazo', rotulo: 'prazo de entrega (dias)', onde: 'campo Prazo (dias) na faixa acima da tabela' });
+  if (!orc.prazo_dias && !orc.prazo_a_combinar) faltantes.push({ campo: 'prazo', rotulo: 'prazo de entrega (dias ou A combinar)', onde: 'campo Prazo na faixa acima da tabela' });
   if (faltantes.length) {
     return c.json({
       erro: 'Falta completar para publicar: ' + faltantes.map((f) => `${f.rotulo} — ${f.onde}`).join('; ') + '.',
@@ -916,9 +989,9 @@ motor.post('/motor/orcamentos/:id/aplicar-revisao', async (c) => {
   const agora = new Date().toISOString();
   const [resRevisao] = await executarLote(c.env, [
     c.env.DB.prepare(
-      `UPDATE orcamento_revisoes SET valor_centavos = ?, area_m2 = ?, prazo_dias = ?,
+      `UPDATE orcamento_revisoes SET valor_centavos = ?, area_m2 = ?, prazo_dias = ?, prazo_a_combinar = ?,
          condicoes = ?, resumo = ?, atualizado_em = ? WHERE id = ? AND status = 'rascunho'`,
-    ).bind(orc.total_centavos, orc.area_m2, orc.prazo_dias, condicoes, resumo, agora, revisao.id),
+    ).bind(orc.total_centavos, orc.area_m2, orc.prazo_a_combinar ? null : orc.prazo_dias, orc.prazo_a_combinar ? 1 : 0, condicoes, resumo, agora, revisao.id),
     c.env.DB.prepare(
       `UPDATE motor_orcamentos SET status = 'aplicado', revisao_id = ?, aplicado_em = ?, atualizado_em = ?
         WHERE id = ? AND EXISTS (SELECT 1 FROM orcamento_revisoes WHERE id = ? AND status = 'rascunho' AND atualizado_em = ?)`,
@@ -1182,14 +1255,14 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-diretor', async (c) => {
     return c.json({ erro: 'sem permissão' }, 403);
   }
   const revisao = await c.env.DB.prepare(
-    `SELECT r.id, r.numero, r.status, r.valor_centavos, r.area_m2, r.prazo_dias,
+    `SELECT r.id, r.numero, r.status, r.valor_centavos, r.area_m2, r.prazo_dias, r.prazo_a_combinar,
             r.condicoes, r.publicada_em, v.nome AS variante_nome
        FROM orcamento_revisoes r
        JOIN orcamento_variantes v ON v.id = r.variante_id
       WHERE r.id = ?`,
   ).bind(c.req.param('id')).first<{
     id: string; numero: number; status: string; valor_centavos: number | null;
-    area_m2: number | null; prazo_dias: number | null; condicoes: string;
+    area_m2: number | null; prazo_dias: number | null; prazo_a_combinar?: number | null; condicoes: string;
     publicada_em: string | null; variante_nome: string;
   }>();
   if (!revisao) return c.json({ erro: 'revisão não encontrada' }, 404);
@@ -1236,6 +1309,7 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-diretor', async (c) => {
       laje_m2: lajeM2 || null,
       itens: daSecao.map((i) => ({
         descricao: i.descricao,
+        nota: descricaoItem(i).detalhe || null,
         quantidade: i.quantidade,
         unidade: i.unidade,
         preco_unit_centavos: i.preco_unit_centavos,
@@ -1267,7 +1341,8 @@ planilhaValor.get('/orcamento/revisoes/:id/planilha-diretor', async (c) => {
       inclinacao_pct: cab.inclinacaoPct ?? null,
       naves: cab.navesQuantidade ?? null,
       area_m2: areaM2,
-      prazo_dias: revisao.prazo_dias ?? cab.prazoDias,
+      prazo_dias: revisao.prazo_a_combinar || cab.prazoACombinar ? null : (revisao.prazo_dias ?? cab.prazoDias),
+      prazo_a_combinar: !!(revisao.prazo_a_combinar || cab.prazoACombinar),
       condicoes: semMensagemFreteEmbutido(revisao.condicoes),
     },
     total_centavos: totalCentavos,
