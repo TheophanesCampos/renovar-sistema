@@ -211,6 +211,12 @@ continua valendo na 2.0.
 - Texto vazio `""` só em `observacoes`; demais textos não informados vêm
   `null`. Telefone do cliente pode vir `null` (não é obrigatório).
 
+**Carimbo da prancha (17/12/2026).** `cliente.documento` (CPF/CNPJ do contratante,
+`null` se a ficha não tem) e `responsavelTecnico {nome, titulo, crea, art}` são
+opcionais e só alimentam o carimbo. Responsável = cadastro fixo da empresa
+(variáveis do Worker `RESPONSAVEL_TECNICO_NOME/TITULO/CREA`); `art` vem da ficha
+(`tecnico.art`), por obra. Campo ausente ou `null` = o plugin deixa em branco.
+
 ## Enums fechados
 
 Valores fora destas listas são erro de contrato (o teste de fixtures falha):

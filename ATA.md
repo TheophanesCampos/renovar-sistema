@@ -96,3 +96,29 @@ Ver `docs/proximos-passos.md`.
 - Família `FOLHA A1-RENOVAR`: 7 parâmetros compartilhados do grupo "Carimbo" (CPF/CNPJ do cliente, responsável técnico, CREA, ART, fase, código da obra, revisão), no mesmo arquivo de parâmetros compartilhados do PC_* (que ficaram intactos). Legendas criadas na família pelo dono.
 - As legendas leem de **Informações do Projeto** (ligar também a Folhas deixou a legenda vazia). Etapa "Carimbo" do botão principal liga os parâmetros e grava código da obra, fase ANTEPROJETO, revisão 00, cliente, local e data (`Carimbo.cs`, `963e964` + commit seguinte). CPF/CNPJ, responsável técnico, CREA e ART o dono digita em Informações do Projeto.
 - Pendente: instalar a DLL com a etapa Carimbo (Revit aberto) e testar; plugin com Exportar quantitativos, Telhado e Escada instalado, ainda não rodado.
+
+### 2026-12-17 (tarde/noite): níveis por altura, escada nativa, cálice no peso, tabela de peças, botão Pranchas, carimbo pelo JSON
+**Decisões do dono**
+- Níveis numerados pela altura (menor cota = 00): 00-FUNDAÇÃO, 01-PAV TERREO, 02-MEZANINO, 03-COBERTURA, 04-PLATIBANDA; as plantas com número na frente acompanham o nível.
+- Cabeça entra como pilar (sem mudar família). Cálice é pré-moldado (entra no peso, no contrato e na fundação do orçamento); cálice moldado no local usa o material "Concreto, Moldado in loco", assim a tabela separa o que sai da fábrica do que é feito na obra.
+- Escada: segue o padrão do projeto da Waneska (escada nativa do Revit, "Escada moldada no local" / "Escada monolítica"), apoiada na viga do mezanino, removendo só 1 peça de laje.
+- Tabela RESUMO DE PEÇAS: material takeoff com o modelo de vista "Volume Concreto", filtro material C35 e categoria diferente de "Escadas: Lances" (a escada e o lance contavam em dobro). O dono quer ajustar o template ao fluxo dele.
+- Anotações do plugin rodam na preparação das pranchas, com UMA confirmação; 2 folhas A1 bastam. Responsável técnico = cadastro fixo (engenheiro) + ART por obra; CPF do carimbo = o do cliente.
+
+**Mudanças** (`Revit-Claude`, branch `anteprojeto`; `renovar-sistema`, sem commit ainda)
+- Plugin: níveis renumerados (`niveis.cs`, `mezanino_vigas.cs`); `escada.cs` nativa (+ `PreprocessadorEscada` em `Infra.cs`; chamada direta fora de `Etapa.Rodar`); `quantitativos.cs` com cálice no peso; `tabela_pecas.cs`; `pranchas.cs`; botão "Pranchas do anteprojeto" (`PranchasAnteprojeto.cs`, `App.cs`) com tabela, folhas AP-01/AP-02, anotações em plantas e cortes, tempo por passo no relatório (`%TEMP%\PreMoldados\pranchas-do-anteprojeto-*.txt`); etapa "Tabela de peças" no botão principal; `Carimbo.cs` grava CPF do cliente, responsável, CREA e ART.
+- Correções vindas do teste: locação corta a +300 mm do nível da fundação (antes não enxergava pilares e sapatas) com intervalo de vista livre do modelo; recorte da cobertura ignora a tesoura delta (caixa de 51 m); nomeação/etiqueta reconhecem famílias "TESOURA…".
+- Sistema: `cliente.documento` e `responsavelTecnico {nome, titulo, crea, art}` no contrato 2.0 (`contrato.ts`, schema, `types.ts`, teste, `docs/contrato-solicitacao-plugin.md`); nome e CREA do engenheiro em `app/wrangler.jsonc` (título em `RESPONSAVEL_TECNICO_TITULO`, ainda não definido); ART vem de `tecnico.art` da ficha.
+
+**Testes**
+- MCP no modelo do Ivan: tabela 441 peças / 211,11 m³ / 527,8 t; escada nativa no eixo C com 1 laje removida; locação enxerga 30 pilares e 60 sapatas depois do ajuste; cortes simulados pela ferramenta de corte de forma.
+- Botão Pranchas instalado e rodado pelo dono no modelo do Ivan: "parece tudo certo" (locação, cortes, cobertura). 140 testes do app passam; 2 falham desde antes (comparação da logo em `e1.test` e `motor.test`).
+
+**Pendências (começar daqui no próximo anteprojeto)**
+1. Deploy do Worker (nome e CREA do engenheiro só passam a sair no JSON depois dele; pedir confirmação) e commit de `renovar-sistema` e `Revit-Claude` (arquivos da Prancha do dono ficam fora; `gerar_rotinas.py` é misto).
+2. Definir o título do engenheiro e criar a tela de cadastro do engenheiro e de ART por obra (hoje só `tecnico.art` da ficha).
+3. Medir o tempo do botão de pranchas pelo relatório e otimizar a etapa mais lenta; etiquetas de pilar das plantas de forma saem "sem posição livre" (P1–P12); relatório dos cortes diz "0 vigas de cobertura".
+4. Famílias/template (lado do dono): material C35 + Modelo/Nota-chave na TERÇA GENÉRICA, "Concreto, Moldado in loco" na SAPATA RETA, parâmetro "Modelo" ligado à categoria Escadas; ajustes do modelo de vista "Volume Concreto".
+5. Rodar "Exportar quantitativos" de novo (peso ≈ 525 t com cálice) e importar no sistema; testar o botão principal numa cópia nova do template (etapa Tabela de peças, níveis, carimbo com JSON novo).
+6. Antigas: sapata da divisa para duas naves, naves desiguais, aviso "laje sem mezanino marcado", 2 portões sem orçamento, carimbo A1 com CPF antigo fixo na família.
+- Para reexecutar as pranchas num modelo: apagar AP-01/AP-02 e as vistas " - ANTEPROJETO". Sem agy (cota esgotada): chamar o MCP por `claude -p` dentro de `C:\Projetos\Revit-Claude` (ver memória `reference-mcp-revit-sem-agy`).

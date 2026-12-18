@@ -25,6 +25,9 @@
     "ACCESS_AUD": "f452054a2afc13b7ac7b181dcc557fdc9b203d2950ce1a64395d7c0e231032d3",
     // Google OAuth (o segredo GOOGLE_CLIENT_SECRET e a chave ENC_KEY entram por `wrangler secret put`).
     "GOOGLE_CLIENT_ID": "1048800186032-1p6h4p40akl0qdffqt3oqmfj1ogarn48.apps.googleusercontent.com",
-    "GOOGLE_REDIRECT_URI": "https://renovar.camposeng.com.br/api/drive/callback"
+    "GOOGLE_REDIRECT_URI": "https://renovar.camposeng.com.br/api/drive/callback",
+    // Responsável técnico do carimbo das pranchas (cadastro fixo; a ART vem por obra na ficha).
+    "RESPONSAVEL_TECNICO_NOME": "Theophanes Campos dos Santos",
+    "RESPONSAVEL_TECNICO_CREA": "051.892.199-9"
   }
 }

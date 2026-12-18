@@ -36,6 +36,7 @@ export function montarExportacao(
   solicitacao: { id: string; status: string } | null,
   varianteRevisao: { variante: { id: string; nome: string } | null; revisao: { id: string; numero: number } | null },
   agora: Date = new Date(),
+  responsavel: { nome?: string | null; titulo?: string | null; crea?: string | null } = {},
 ): Obj {
   const d = ficha.dados;
   const cliente = (d.cliente ?? {}) as Obj;
@@ -155,12 +156,21 @@ export function montarExportacao(
         ? { ...varianteRevisao.revisao, rotulo: `Rev. ${String(varianteRevisao.revisao.numero).padStart(2, "0")}` }
         : null,
     },
-    // Documento (CPF/CNPJ), e-mail e tipo de pessoa NÃO vão para o plugin:
-    // o anteprojeto não precisa de dado sensível do contratante.
+    // E-mail e tipo de pessoa NÃO vão para o plugin. O documento (CPF/CNPJ) vai
+    // desde 17/12/2026 (decisão do dono): é campo do carimbo da prancha.
     cliente: {
       nome: txt(cliente.nome) ?? "",
       telefone: txt(cliente.telefone),
       contato: txt(cliente.contato),
+      documento: txt(cliente.documento),
+    },
+    // Responsável técnico para o carimbo: cadastro fixo da empresa (variáveis do
+    // Worker RESPONSAVEL_TECNICO_*) + ART por obra (ficha: tecnico.art).
+    responsavelTecnico: {
+      nome: txt(responsavel.nome),
+      titulo: txt(responsavel.titulo),
+      crea: txt(responsavel.crea),
+      art: txt(tecnicoFicha.art),
     },
     obra: {
       cidade: txt(obra.cidade),
@@ -342,6 +352,8 @@ contrato.get("/obras/:fichaId/exportar-json", async (c) => {
     { id: ficha.id, codigo: ficha.codigo ?? ficha.id, dados: dadosDaFicha(ficha) },
     solicitacao,
     { variante, revisao },
+    new Date(),
+    { nome: c.env.RESPONSAVEL_TECNICO_NOME, titulo: c.env.RESPONSAVEL_TECNICO_TITULO, crea: c.env.RESPONSAVEL_TECNICO_CREA },
   );
   return new Response(JSON.stringify(corpo, null, 2), {
     headers: {

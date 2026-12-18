@@ -73,6 +73,27 @@ describe('contrato solicitação ↔ plugin Revit', () => {
     }
   });
 
+  it('carimbo: documento do cliente, responsável técnico (cadastro) e ART da ficha', () => {
+    const saida = montarExportacao(
+      {
+        id: 'ficha-2', codigo: '2026-021',
+        dados: {
+          cliente: { nome: 'Cliente Teste', telefone: null, documento: '123.456.789-00' },
+          obra: { cidade: 'Eunápolis', lat: -16.373, lng: -39.582, terrenoLargura: 30, terrenoComprimento: 60 },
+          galpao: { uso: 'deposito', largura: 20, comprimento: 40, peDireito: 6, telhado: { aguas: 2, telha: 'galvanizada' } },
+          adicionais: {}, lados: {}, tecnico: { art: '1420260000001' },
+        },
+      },
+      { id: 'sol-2', status: 'em_elaboracao' },
+      { variante: null, revisao: null },
+      new Date('2026-12-17T12:00:00Z'),
+      { nome: 'Eng. Fulano', titulo: 'Engenheiro Civil', crea: 'CREA-BA 000000' },
+    );
+    expect(errosDe(saida)).toEqual([]);
+    expect((saida.cliente as Record<string, unknown>).documento).toBe('123.456.789-00');
+    expect(saida.responsavelTecnico).toEqual({ nome: 'Eng. Fulano', titulo: 'Engenheiro Civil', crea: 'CREA-BA 000000', art: '1420260000001' });
+  });
+
   it('exportação de ficha completa valida e preserva adicionais', () => {
     const saida = montarExportacao(
       {
