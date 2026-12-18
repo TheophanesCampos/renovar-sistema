@@ -407,10 +407,10 @@ orcamento.delete('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.
     .first<{ id: string; ficha_id: string; nome: string; status: string }>();
   if (!variante) return c.json({ erro: 'variante não encontrada' }, 404);
   const publicada = await c.env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM orcamento_revisoes WHERE variante_id = ? AND status != 'rascunho' AND excluida_em IS NULL",
+    "SELECT COUNT(*) AS n FROM orcamento_revisoes WHERE variante_id = ? AND status != 'rascunho' AND excluida_em IS NULL AND arquivada_em IS NULL",
   ).bind(variante.id).first<{ n: number }>();
   if ((publicada?.n ?? 0) > 0 || variante.status === 'aprovada') {
-    return c.json({ erro: 'variante com revisão publicada não pode ser excluída' }, 409);
+    return c.json({ erro: 'variante com revisão publicada ativa ou aprovada não pode ser excluída' }, 409);
   }
   // Cálculo legado sem variante da mesma obra: se esta é a última
   // variante, ele é órfão dela e some junto — senão ressuscita na
@@ -420,6 +420,7 @@ orcamento.delete('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.
   ).bind(variante.ficha_id, variante.id).first<{ n: number }>();
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
+    c.env.DB.prepare('UPDATE arquivos_obra SET revisao_id = NULL WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
     c.env.DB.prepare('UPDATE motor_quantitativos SET revisao_id = NULL WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
     c.env.DB.prepare('DELETE FROM orcamento_revisoes WHERE variante_id = ?').bind(variante.id),
     c.env.DB.prepare('DELETE FROM motor_orcamentos WHERE variante_id = ?').bind(variante.id),
@@ -945,6 +946,28 @@ orcamento.post('/orcamento/revisoes/:id/arquivar', exigirPermissao('orcamento.el
         u.email, agora, agora,
       ),
     );
+    // Clona o cálculo aplicado da revisão arquivada como rascunho editável para a nova revisão.
+    const motorAnt = await c.env.DB.prepare(
+      "SELECT * FROM motor_orcamentos WHERE revisao_id = ? AND status = 'aplicado' ORDER BY aplicado_em DESC LIMIT 1",
+    ).bind(revisao.id).first<Record<string, unknown>>().catch(() => null);
+    if (motorAnt) {
+      stmts.push(
+        c.env.DB.prepare(
+          `INSERT INTO motor_orcamentos (id, ficha_id, variante_id, revisao_id, tabela_id, quantitativo_id,
+             itens, avisos, total_centavos, area_m2, prazo_dias, prazo_a_combinar, pagamento, validade_dias, condicoes,
+             status, criado_por, criado_em, atualizado_em,
+             distancia, interruptores, nao_inclui, textos_versao, insumos_snapshot, clausulas_custom)
+           VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(
+          crypto.randomUUID(), motorAnt.ficha_id, motorAnt.variante_id, motorAnt.tabela_id, motorAnt.quantitativo_id,
+          motorAnt.itens, motorAnt.avisos, motorAnt.total_centavos, motorAnt.area_m2,
+          motorAnt.prazo_dias, motorAnt.prazo_a_combinar ?? 0, motorAnt.pagamento, motorAnt.validade_dias, motorAnt.condicoes,
+          u.email, agora, agora,
+          motorAnt.distancia ?? '{}', motorAnt.interruptores ?? '{}', motorAnt.nao_inclui ?? '[]',
+          motorAnt.textos_versao ?? 1, motorAnt.insumos_snapshot ?? '{}', motorAnt.clausulas_custom ?? null,
+        ),
+      );
+    }
   }
   await c.env.DB.batch(stmts);
   await sincronizarSolicitacao(c.env, variante.solicitacao_id, 'em_elaboracao');

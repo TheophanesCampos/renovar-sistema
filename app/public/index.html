@@ -1571,14 +1571,25 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   const calculoAtual=orcsVariante[0]||null;
   const historicoCalculos=orcsVariante.filter(o=>!calculoAtual||o.id!==calculoAtual.id);
   const o=calculoAtual;
+  let rascunho=null;
+  if(varianteSel)for(const rev of varianteSel.revisoes||[])if(rev.status==='rascunho')rascunho={id:rev.id,rotulo:rev.rotulo,numero:rev.numero};
+  // Se há revisão em rascunho mas o cálculo mais novo ainda está 'aplicado' (ex.: arquivamento anterior),
+  // cria automaticamente a cópia em rascunho editável para liberar ✎, ⚙️ e edição na hora.
+  if(o&&o.status==='aplicado'&&rascunho){
+    const chaveDestrava='orc-destrava-'+o.id+'-'+rascunho.id;
+    if(!sessionStorage.getItem(chaveDestrava)){
+      sessionStorage.setItem(chaveDestrava,'1');
+      setTimeout(async()=>{
+        try{await api('POST','/api/v1/motor/orcamentos/'+o.id+'/restaurar',{});recarregarObra()}catch(e){}
+      },30);
+    }
+  }
   const editavel=!!o&&o.status==='rascunho';
   const quant=quants.find(q=>!q.variante_id||!varianteSel||q.variante_id===varianteSel.id)||quants[0]||null;
   const pesoQuant=quant&&quant.itens?(quant.itens.peso_total_t??quant.itens.pesoTotalT):null;
   const entrada=(o&&o.distancia&&o.distancia.entrada)||{};
   const distRes=(o&&o.distancia&&o.distancia.resultado)||null;
   const interruptores=(o&&o.interruptores)||{};
-  let rascunho=null;
-  if(varianteSel)for(const rev of varianteSel.revisoes||[])if(rev.status==='rascunho')rascunho={id:rev.id,rotulo:rev.rotulo,numero:rev.numero};
   const ultimaRev=varianteSel&&varianteSel.revisoes.length?varianteSel.revisoes[varianteSel.revisoes.length-1]:null;
   const proximaRevNum=varianteSel&&varianteSel.revisoes.length?Math.max(...varianteSel.revisoes.map(r=>r.numero))+1:0;
   const rotuloPublicar=rascunho?rascunho.rotulo:'Rev. '+String(proximaRevNum).padStart(2,'0');
