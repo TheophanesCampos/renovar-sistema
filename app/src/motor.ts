@@ -11,6 +11,8 @@ import { TEXTOS_V1, validarInterruptores, validarTextos, type TextosBiblioteca }
 import { rotuloDocumento } from './cliente-dados';
 import { gerarPlanilhaImpressaHtml, gerarPlanilhaValorPdf, gerarPlanilhaValorXlsx, nomeArquivoPlanilha, type CabecalhoPlanilha } from './motor-planilha';
 import { descricaoItem, type ClausulasCustom } from './planilha-comum';
+import { gerarMemorialPdf, type DadosMemorialDoc } from './memorial-pdf';
+import { gerarMemorialXlsx } from './memorial-xlsx';
 import { carregarFicha, dadosDaFicha } from './obra-base';
 import { registrarVisualizacaoDiretor, rotuloRevisao, semMensagemFreteEmbutido } from './orcamento';
 import type { Env, Usuario } from './types';
@@ -1076,6 +1078,69 @@ motor.get('/motor/orcamentos/:id/memorial.txt', async (c) => {
   return new Response(res.memorial, {
     headers: { 'Content-Type': 'text/plain; charset=utf-8',
       'Content-Disposition': `attachment; filename="${nome}"` },
+  });
+});
+
+async function dadosMemorialDoc(env: Env, orc: MotorOrcamentoLinha): Promise<DadosMemorialDoc | null> {
+  const cab = await cabecalhoDaObra(env, orc);
+  if (!cab) return null;
+  const ficha = await carregarFicha(env, orc.ficha_id);
+  const dadosFicha = ficha ? dadosDaFicha(ficha) : {};
+  const tabela = orc.tabela_id
+    ? await env.DB.prepare('SELECT nome, versao FROM motor_tabelas_preco WHERE id = ?')
+        .bind(orc.tabela_id).first<{ nome: string; versao: number }>()
+    : null;
+  const quant = orc.quantitativo_id
+    ? await env.DB.prepare('SELECT origem, itens FROM motor_quantitativos WHERE id = ?')
+        .bind(orc.quantitativo_id).first<{ origem: string; itens: string }>()
+    : null;
+  const itensQuant = quant ? parseJsonSeguro<Record<string, any>>(quant.itens, {}) : {};
+  const insumos = validarInsumos(parseJsonSeguro(orc.insumos_snapshot, {}));
+  const dist = parseJsonSeguro<Record<string, any>>(orc.distancia, {});
+  return {
+    cab,
+    dadosFicha,
+    tabelaNome: tabela?.nome ?? null,
+    tabelaVersao: tabela?.versao ?? null,
+    quantitativoOrigem: quant ? (quant.origem === 'revit' ? 'JSON do plugin Revit' : 'preenchido à mão') : null,
+    itens: parseJsonSeguro<ItemCalculado[]>(orc.itens, []),
+    totalCentavos: orc.total_centavos,
+    areaM2: orc.area_m2,
+    distanciaEntrada: dist.entrada ?? null,
+    distancia: dist.resultado ?? null,
+    insumos,
+    coberturaM2: itensQuant?.areas?.cobertura_m2 ?? itensQuant?.areas?.projecao_m2 ?? null,
+    avisos: parseJsonSeguro<string[]>(orc.avisos, []),
+  };
+}
+
+/** Memorial de cálculo em PDF (Fatia C — exclusivo engenheiro/dev): logo, desenhos e memória. */
+motor.get('/motor/orcamentos/:id/memorial.pdf', async (c) => {
+  const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
+  const dados = await dadosMemorialDoc(c.env, orc);
+  if (!dados) return c.json({ erro: 'obra não encontrada' }, 404);
+  const nome = nomeArquivoPlanilha(dados.cab, 'pdf').replace(/\.pdf$/, '-memorial.pdf');
+  return new Response(gerarMemorialPdf(dados) as BodyInit, {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${nome}"`,
+    },
+  });
+});
+
+/** Memorial de cálculo em Excel (Fatia C — exclusivo engenheiro/dev): 3 abas com fórmulas reais. */
+motor.get('/motor/orcamentos/:id/memorial.xlsx', async (c) => {
+  const orc = await carregarMotorOrcamento(c.env, c.req.param('id'));
+  if (!orc) return c.json({ erro: 'cálculo não encontrado' }, 404);
+  const dados = await dadosMemorialDoc(c.env, orc);
+  if (!dados) return c.json({ erro: 'obra não encontrada' }, 404);
+  const nome = nomeArquivoPlanilha(dados.cab, 'xlsx').replace(/\.xlsx$/, '-memorial.xlsx');
+  return new Response(gerarMemorialXlsx(dados) as BodyInit, {
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="${nome}"`,
+    },
   });
 });
 

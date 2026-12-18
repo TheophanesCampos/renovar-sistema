@@ -45,7 +45,7 @@ Dividido em **3 fatias curtas e independentes**, preservando a obra `2026-002` e
 ## Fatia C — Memorial de cálculo em PDF e Excel
 **Branch:** `feat-orcamento-v2-fatia-c`
 
-- [ ] **C.1 `GET /api/v1/motor/orcamentos/:id/memorial.pdf`** (`app/src/memorial-pdf.ts`): logo oficial Renovar, desenhos de planta e corte do galpão, resumo de R$/m² e memória passo a passo.
-- [ ] **C.2 `GET /api/v1/motor/orcamentos/:id/memorial.xlsx`** (`app/src/memorial-xlsx.ts`): Excel com fórmulas reais (`=SUM(...)`, multiplicações, viagens/frete e R$/m²) em abas separadas.
-- [ ] **C.3 Ligar botões `📄 Memorial PDF` e `📊 Memorial Excel` na aba `✏️ Editar orçamento`.**
-- [ ] **C.4 Testes (incluindo 403 para diretor/encarregado), merge na `main` e deploy.**
+- [x] **C.1 `GET /api/v1/motor/orcamentos/:id/memorial.pdf`** (`app/src/memorial-pdf.ts`): logo oficial Renovar, desenhos de planta e corte do galpão, resumo de R$/m² e memória passo a passo.
+- [x] **C.2 `GET /api/v1/motor/orcamentos/:id/memorial.xlsx`** (`app/src/memorial-xlsx.ts`): Excel com fórmulas reais (`=SUM(...)`, multiplicações, viagens/frete e R$/m²) em abas separadas.
+- [x] **C.3 Ligar botões `📄 Memorial PDF` e `📊 Memorial Excel` na aba `✏️ Editar orçamento`.**
+- [x] **C.4 Testes (incluindo 403 para diretor/encarregado), merge na `main` e deploy.**

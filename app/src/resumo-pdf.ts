@@ -89,7 +89,7 @@ const desescapar = (s: string): string =>
   s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
 /** Desenha o SVG da prévia (planta/corte) na área dada do PDF, vetorial. */
-function desenharSvgNoPdf(
+export function desenharSvgNoPdf(
   ops: string[],
   svg: string,
   area: { x: number; y: number; w: number; h: number },
