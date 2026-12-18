@@ -31,12 +31,12 @@ input[type=date]{width:100%;min-height:54px;padding:10px 12px;border:2px solid v
 @media (min-width:900px){
   .acoes{grid-template-columns:2fr 1fr}
   .lista-grid{grid-template-columns:1fr 1fr;gap:0 14px}
-  .sol-row{grid-template-columns:220px 1fr;align-items:center}
+  .sol-row{grid-template-columns:1fr auto;align-items:center}
   .card{padding:18px 18px 6px}
 }
 body.view-desktop .acoes{grid-template-columns:2fr 1fr}
 body.view-desktop .lista-grid{grid-template-columns:1fr 1fr;gap:0 14px}
-body.view-desktop .sol-row{grid-template-columns:220px 1fr;align-items:center}
+body.view-desktop .sol-row{grid-template-columns:1fr auto;align-items:center}
 body.view-mobile .acoes,body.view-mobile .lista-grid,body.view-mobile .sol-row{grid-template-columns:1fr}
 @media (max-width:520px){
   .prow{grid-template-columns:1fr 1fr 48px}
