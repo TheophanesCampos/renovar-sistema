@@ -462,6 +462,92 @@ orcamento.put('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.ela
   return c.json({ ok: true, id: variante.id, nome, descricao });
 });
 
+/** Duplicar variante (pedido de Theophanes, 18/12/2026): cria cópia completa
+ * como nova variante em rascunho (itens, preços, notas, ordem, cláusulas,
+ * prazo, distância e quantitativo). */
+orcamento.post('/orcamento/variantes/:varianteId/duplicar', exigirPermissao('orcamento.elaborar'), async (c) => {
+  const u = c.get('usuario');
+  if (!ehEngenheiro(u)) return c.json({ erro: 'só o engenheiro duplica variante' }, 403);
+  const origem = await c.env.DB.prepare('SELECT * FROM orcamento_variantes WHERE id = ?')
+    .bind(c.req.param('varianteId'))
+    .first<{ id: string; solicitacao_id: string; ficha_id: string; nome: string; descricao: string }>();
+  if (!origem) return c.json({ erro: 'variante não encontrada' }, 404);
+  const corpo = (await c.req.json().catch(() => ({}))) as { nome?: unknown };
+  const nome = String(corpo?.nome ?? '').trim().slice(0, 120) || `${origem.nome} (cópia)`.slice(0, 120);
+  const novaVarId = crypto.randomUUID();
+  const novaRevId = crypto.randomUUID();
+  const agora = new Date().toISOString();
+
+  const ultRev = await c.env.DB.prepare(
+    'SELECT * FROM orcamento_revisoes WHERE variante_id = ? AND excluida_em IS NULL ORDER BY numero DESC LIMIT 1',
+  ).bind(origem.id).first<RevisaoLinha>();
+  const ultQuant = await c.env.DB.prepare(
+    'SELECT * FROM motor_quantitativos WHERE variante_id = ? ORDER BY criado_em DESC LIMIT 1',
+  ).bind(origem.id).first<Record<string, unknown>>().catch(() => null);
+  const ultOrc = await c.env.DB.prepare(
+    'SELECT * FROM motor_orcamentos WHERE variante_id = ? ORDER BY criado_em DESC LIMIT 1',
+  ).bind(origem.id).first<Record<string, unknown>>().catch(() => null);
+
+  const novoQuantId = ultQuant ? crypto.randomUUID() : null;
+  const novoOrcId = ultOrc ? crypto.randomUUID() : null;
+
+  const stmts = [
+    c.env.DB.prepare(
+      `INSERT INTO orcamento_variantes (id, solicitacao_id, ficha_id, nome, descricao, status, criado_por, criado_em, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, 'ativa', ?, ?, ?)`,
+    ).bind(novaVarId, origem.solicitacao_id, origem.ficha_id, nome, origem.descricao, u.email, agora, agora),
+    c.env.DB.prepare(
+      `INSERT INTO orcamento_revisoes (id, variante_id, numero, status, valor_centavos, area_m2, prazo_dias, prazo_a_combinar,
+         condicoes, resumo, criado_por, criado_em, atualizado_em)
+       VALUES (?, ?, 0, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      novaRevId, novaVarId,
+      ultRev?.valor_centavos ?? (ultOrc?.total_centavos as number | null) ?? null,
+      ultRev?.area_m2 ?? (ultOrc?.area_m2 as number | null) ?? null,
+      ultRev?.prazo_dias ?? (ultOrc?.prazo_dias as number | null) ?? null,
+      ultRev?.prazo_a_combinar ?? (ultOrc?.prazo_a_combinar as number | null) ?? 0,
+      ultRev?.condicoes ?? '', ultRev?.resumo ?? '',
+      u.email, agora, agora,
+    ),
+  ];
+
+  if (ultQuant && novoQuantId) {
+    stmts.push(
+      c.env.DB.prepare(
+        `INSERT INTO motor_quantitativos (id, ficha_id, variante_id, revisao_id, origem, identificacao, itens, avisos, criado_por, criado_em)
+         VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        novoQuantId, origem.ficha_id, novaVarId, ultQuant.origem, ultQuant.identificacao,
+        ultQuant.itens, ultQuant.avisos, u.email, agora,
+      ),
+    );
+  }
+  if (ultOrc && novoOrcId) {
+    stmts.push(
+      c.env.DB.prepare(
+        `INSERT INTO motor_orcamentos (id, ficha_id, variante_id, revisao_id, tabela_id, quantitativo_id,
+           itens, avisos, total_centavos, area_m2, prazo_dias, prazo_a_combinar, pagamento, validade_dias, condicoes,
+           status, criado_por, criado_em, atualizado_em,
+           distancia, interruptores, nao_inclui, textos_versao, insumos_snapshot, clausulas_custom)
+         VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        novoOrcId, origem.ficha_id, novaVarId, ultOrc.tabela_id, novoQuantId ?? ultOrc.quantitativo_id,
+        ultOrc.itens, ultOrc.avisos, ultOrc.total_centavos, ultOrc.area_m2,
+        ultOrc.prazo_dias, ultOrc.prazo_a_combinar ?? 0, ultOrc.pagamento, ultOrc.validade_dias, ultOrc.condicoes,
+        u.email, agora, agora,
+        ultOrc.distancia ?? '{}', ultOrc.interruptores ?? '{}', ultOrc.nao_inclui ?? '[]',
+        ultOrc.textos_versao ?? 1, ultOrc.insumos_snapshot ?? '{}', ultOrc.clausulas_custom ?? null,
+      ),
+    );
+  }
+
+  await c.env.DB.batch(stmts);
+  await registrarAuditoria(c.env.DB, u, 'variante.duplicar', 'orcamento_variantes', novaVarId, {
+    origem_id: origem.id, origem_nome: origem.nome, nome, ficha_id: origem.ficha_id,
+  });
+  return c.json({ ok: true, id: novaVarId, nome, revisao_id: novaRevId, orcamento_id: novoOrcId }, 201);
+});
+
 /** Nova revisão em rascunho (a primeira é a Rev. 00). */
 orcamento.post('/orcamento/variantes/:varianteId/revisoes', exigirPermissao('orcamento.elaborar'), async (c) => {
   const u = c.get('usuario');

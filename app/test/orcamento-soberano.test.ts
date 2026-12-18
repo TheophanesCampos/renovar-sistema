@@ -113,6 +113,13 @@ describe('Orçamento v2 — Fatia B (planilha soberana, notas, prazo A combinar 
     const pub = await req(env, 'POST', `/api/v1/orcamento/revisoes/${rev.corpo.id}/publicar`, {});
     expect(pub.status).toBe(200);
 
+    // Duplicar variante clona cálculo (itens, notas, cláusulas, prazo) em rascunho; diretor recebe 403
+    expect((await req(env, 'POST', `/api/v1/orcamento/variantes/${v.corpo.id}/duplicar`, { nome: 'Cópia' }, 'diretor')).status).toBe(403);
+    const dup = await req(env, 'POST', `/api/v1/orcamento/variantes/${v.corpo.id}/duplicar`, { nome: 'Padrão (cópia)' });
+    expect(dup.status).toBe(201);
+    expect(dup.corpo.nome).toBe('Padrão (cópia)');
+    expect(dup.corpo.orcamento_id).toBeTruthy();
+
     // Planilha do diretor mostra prazo_a_combinar e a nota editada no item
     const pd = await req(env, 'GET', `/api/v1/orcamento/revisoes/${rev.corpo.id}/planilha-diretor`, undefined, 'diretor');
     expect(pd.status).toBe(200);

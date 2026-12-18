@@ -1272,7 +1272,8 @@ async function abaEditarOrcamento(){
         <span class="meta">${ult?esc(ult.rotulo)+' · '+esc(ult.arquivada_em?'Arquivada':(ROT_REV[ult.status]||ult.status)):'sem revisão'}</span>
         <span class="total">${total!=null?brl(total):'—'}</span>
         <button type="button" class="btn sm${ativa?' grafite':''}" data-act="abrir-variante" data-id="${esc(v.id)}">${ativa?'▾ Aberta abaixo':'▸ Abrir'}</button>
-        ${engenheiro&&temPerm('orcamento.elaborar')?`<button type="button" class="btn sm" data-act="renomear-variante" data-id="${esc(v.id)}" data-nome="${esc(v.nome)}">Renomear</button>
+        ${engenheiro&&temPerm('orcamento.elaborar')?`<button type="button" class="btn sm" data-act="duplicar-variante" data-id="${esc(v.id)}" data-nome="${esc(v.nome)}">Copiar</button>
+        <button type="button" class="btn sm" data-act="renomear-variante" data-id="${esc(v.id)}" data-nome="${esc(v.nome)}">Renomear</button>
         <button type="button" class="btn sm orc-excluir" data-act="excluir-variante" data-id="${esc(v.id)}" data-nome="${esc(v.nome)}" data-tem-pub="${pub?'1':'0'}" data-rev-id="${esc(pub?pub.id:'')}" data-rev-rotulo="${esc(pub?pub.rotulo:'')}" data-pode-excluir-pub="${pub&&pub.pode_excluir_publicacao?'1':'0'}" data-pode-arquivar="${pub&&pub.pode_arquivar?'1':'0'}">${pub&&pub.pode_arquivar?'Arquivar':'Excluir'}</button>`:''}
       </div>`}).join('')
       :'<div class="orc-vazio">Nenhuma variante. Crie a primeira acima.</div>'}
@@ -2090,10 +2091,123 @@ async function importarQuantitativosOrc(input){
   if(!input||!input.files[0])return;
   let q=null;try{q=JSON.parse(await input.files[0].text())}
   catch(e){toast('Esse arquivo não é um JSON válido de quantitativos.');return}
+  input.value='';
+  const atuais=itensDaPlanilhaDOM()||[];
+  const cfgAtual=window._ORC_ATUAL_CFG||{};
+  if(!atuais.length){
+    const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',
+      {origem:'revit',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
+    toast('Quantitativos importados.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));
+    try{await recalcularMotor()}catch(e){toast(e.message);recarregarObra()}
+    return;
+  }
+  const modo=await escolherModoImportacaoRevit(q,atuais.length);
+  if(!modo)return;
   const r=await api('POST','/api/v1/obras/'+OBRA+'/motor/quantitativos',
     {origem:'revit',variante_id:ORC_VARIANTE_ID||undefined,quantitativos:q});
-  toast('Quantitativos importados.'+(r.avisos&&r.avisos.length?' Avisos: '+r.avisos.join(' '):''));
-  try{await recalcularMotor()}catch(e){toast(e.message);recarregarObra()}}
+  if(modo==='substituir'){
+    // Recalcula do zero a partir do JSON novo
+    const tabelaId=valCampo('motor-tabela');
+    const calc=await api('POST','/api/v1/obras/'+OBRA+'/motor/calcular',{
+      variante_id:ORC_VARIANTE_ID||undefined,tabela_id:tabelaId||undefined,quantitativo_id:r.id,
+      prazo_dias:((document.getElementById('motor-prazo-modo')||{}).value==='combinar')?null:parseNum(valCampo('motor-prazo')),
+      prazo_a_combinar:((document.getElementById('motor-prazo-modo')||{}).value==='combinar'),
+      pagamento:valCampo('motor-pagamento'),validade_dias:parseNum(valCampo('motor-validade'))||15,
+      distancia:{distanciaKm:parseNum(valCampo('dist-km')),pesoPecasT:q.peso_total_t??parseNum(valCampo('dist-peso'))},
+    });
+    if(cfgAtual.clausulas_custom){
+      await api('PUT','/api/v1/motor/orcamentos/'+calc.id+'/clausulas',{clausulas:cfgAtual.clausulas_custom}).catch(()=>null);
+    }
+    toast('Orçamento substituído pelo novo JSON do Revit.');
+    recarregarObra();
+    return;
+  }
+  // Modos 'atualizar' ou 'mesclar': gera cálculo base do JSON novo para obter os itens calculados e aplica a mesclagem soberana.
+  const tabelaId=valCampo('motor-tabela');
+  const calcNovo=await api('POST','/api/v1/obras/'+OBRA+'/motor/calcular',{
+    variante_id:ORC_VARIANTE_ID||undefined,tabela_id:tabelaId||undefined,quantitativo_id:r.id,
+    prazo_dias:((document.getElementById('motor-prazo-modo')||{}).value==='combinar')?null:parseNum(valCampo('motor-prazo')),
+    prazo_a_combinar:((document.getElementById('motor-prazo-modo')||{}).value==='combinar'),
+    pagamento:valCampo('motor-pagamento'),validade_dias:parseNum(valCampo('motor-validade'))||15,
+    distancia:{distanciaKm:parseNum(valCampo('dist-km')),pesoPecasT:q.peso_total_t??parseNum(valCampo('dist-peso'))},
+  });
+  const normKey=it=>{
+    const c=String(it.codigo||'').replace(/^padrao:/,'').toLowerCase();
+    const d=String(it.descricao||'').toLowerCase().replace(/\([^)]*\)/g,'').replace(/\s+/g,' ').trim();
+    return c&&c!=='peca_m3'&&!c.startsWith('manual')?'cod:'+c:'desc:'+d;
+  };
+  const novosLista=calcNovo.itens||[];
+  const mapaNovos=new Map(novosLista.map(i=>[normKey(i),i]));
+  const usados=new Set();
+  const resultado=[];
+  let atualizados=0,adicionados=0;
+  for(const cur of atuais){
+    const k=normKey(cur);
+    const match=mapaNovos.get(k);
+    if(match){
+      usados.add(k);
+      if(modo==='atualizar'){
+        resultado.push({...cur,quantidade:match.quantidade});
+        if(cur.quantidade!==match.quantidade)atualizados++;
+      }else{
+        resultado.push(cur);
+      }
+    }else{
+      resultado.push(cur);
+    }
+  }
+  for(const nv of novosLista){
+    const k=normKey(nv);
+    if(usados.has(k))continue;
+    resultado.push({
+      codigo:nv.codigo,secao:nv.secao,descricao:nv.descricao,unidade:nv.unidade,
+      quantidade:nv.quantidade,
+      preco_base_unit_centavos:nv.preco_base_unit_centavos!=null?nv.preco_base_unit_centavos:nv.preco_unit_centavos,
+      acrescimo_transporte_unit_centavos:nv.acrescimo_transporte_unit_centavos||0,
+      acrescimo_montagem_unit_centavos:nv.acrescimo_montagem_unit_centavos||0,
+    });
+    adicionados++;
+  }
+  await api('PUT','/api/v1/motor/orcamentos/'+calcNovo.id+'/itens',{
+    itens:resultado,
+    prazo_a_combinar:((document.getElementById('motor-prazo-modo')||{}).value==='combinar'),
+    prazo_dias:((document.getElementById('motor-prazo-modo')||{}).value==='combinar')?null:parseNum(valCampo('motor-prazo')),
+  });
+  if(cfgAtual.clausulas_custom){
+    await api('PUT','/api/v1/motor/orcamentos/'+calcNovo.id+'/clausulas',{clausulas:cfgAtual.clausulas_custom}).catch(()=>null);
+  }
+  toast(modo==='atualizar'
+    ?`JSON aplicado: ${atualizados} quantidade(s) atualizada(s) e ${adicionados} item(ns) novo(s) incluído(s).`
+    :`JSON mesclado: ${adicionados} item(ns) novo(s) incluído(s), mantendo os atuais.`);
+  recarregarObra();
+}
+function escolherModoImportacaoRevit(q,qtdAtuais){
+  return new Promise(resolve=>{
+    let ov=document.getElementById('revit-modo-ov');
+    if(!ov){
+      ov=document.createElement('div');
+      ov.id='revit-modo-ov';ov.className='cfg-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');
+      ov.innerHTML=`<div class="cfg-modal" style="max-width:540px">
+        <h3>Importar novo JSON do Revit</h3>
+        <p class="hint" id="revit-modo-sub" style="margin:0 0 12px"></p>
+        <div style="display:grid;gap:8px">
+          <button type="button" class="btn pri" data-rmodo="atualizar" style="justify-content:flex-start;text-align:left;padding:12px 14px;height:auto"><span><b>Atualizar quantidades + incluir novos (recomendado)</b><br><small style="font-weight:400;opacity:.9">Atualiza as quantidades em comum mantendo seus preços, notas, ordem e itens manuais.</small></span></button>
+          <button type="button" class="btn" data-rmodo="mesclar" style="justify-content:flex-start;text-align:left;padding:12px 14px;height:auto"><span><b>Mesclar (só adicionar itens novos)</b><br><small style="font-weight:400;color:var(--muted)">Mantém todos os itens e quantidades atuais e só inclui o que não existia.</small></span></button>
+          <button type="button" class="btn orc-excluir" data-rmodo="substituir" style="justify-content:flex-start;text-align:left;padding:12px 14px;height:auto"><span><b>Substituir todo o orçamento</b><br><small style="font-weight:400;opacity:.85">Recria a planilha inteira do zero a partir do novo JSON.</small></span></button>
+        </div>
+        <div class="cfg-foot" style="margin-top:14px"><button type="button" class="btn" id="revit-modo-cancel">Cancelar</button></div>
+      </div>`;
+      document.body.appendChild(ov);
+    }
+    const peso=q&&q.peso_total_t?String(q.peso_total_t).replace('.',',')+' t':'peso não informado';
+    document.getElementById('revit-modo-sub').textContent=`A planilha atual tem ${qtdAtuais} item(ns). O novo JSON traz ${peso}. Como deseja importar?`;
+    const fechar=val=>{ov.classList.remove('open');resolve(val)};
+    ov.onclick=ev=>{if(ev.target===ov)fechar(null)};
+    document.getElementById('revit-modo-cancel').onclick=()=>fechar(null);
+    ov.querySelectorAll('[data-rmodo]').forEach(b=>b.onclick=()=>fechar(b.dataset.rmodo));
+    ov.classList.add('open');
+  });
+}
 document.addEventListener('focusin',e=>{
   const t=e.target;
   if(t&&['motor-tabela','dist-km','dist-peso','motor-prazo'].includes(t.id))
@@ -2514,6 +2628,13 @@ app.addEventListener('click',async e=>{
       ask('Excluir o anteprojeto “'+(a.dataset.nome||'PDF')+'” desta revisão? O diretor deixará de vê-lo aqui.','Sim, excluir',async()=>{
         await api('DELETE','/api/v1/orcamento/revisoes/'+a.dataset.id+'/anteprojeto');
         toast('Anteprojeto excluído.');recarregarObra()})}
+    else if(act==='duplicar-variante'){
+      const nome=prompt('Nome da nova variante (cópia)',(a.dataset.nome||'Variante')+' (cópia)');
+      if(nome==null)return;
+      if(!nome.trim()){toast('Dê um nome à nova variante.');return}
+      const r=await api('POST','/api/v1/orcamento/variantes/'+a.dataset.id+'/duplicar',{nome:nome.trim()});
+      ORC_VARIANTE_ID=r.id||ORC_VARIANTE_ID;
+      toast('Variante “'+r.nome+'” criada como cópia.');recarregarObra()}
     else if(act==='renomear-variante'){
       const nome=prompt('Nome da variante',a.dataset.nome||'');
       if(nome==null)return;
