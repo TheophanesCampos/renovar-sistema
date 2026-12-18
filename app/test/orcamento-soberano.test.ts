@@ -159,6 +159,53 @@ describe('Orçamento v2 — Fatia B (planilha soberana, notas, prazo A combinar 
     expect(caliceItem.quantidade).toBeCloseTo(3.45, 2);
   });
 
+  it('Fatia C: Memorial de cálculo em PDF (com logo/desenhos) e Excel (com fórmulas reais), 403 para diretor/encarregado', async () => {
+    const { env } = criarEnv();
+    const tab = await req(env, 'POST', '/api/v1/motor/tabelas', { nome: 'Padrão', regiao: 'Eunápolis', ano: 2026 });
+    const precos = (tab.corpo.precos as any[]).map((p) => ({
+      codigo: p.codigo, preco_min_centavos: 10_000, preco_max_centavos: 90_000, preco_padrao_centavos: 50_000,
+    }));
+    const tabV2 = await req(env, 'PUT', `/api/v1/motor/tabelas/${tab.corpo.id}/precos`, { precos });
+    const quant = await req(env, 'POST', '/api/v1/obras/obra-sob/motor/quantitativos', {
+      origem: 'revit',
+      quantitativos: { areas: { projecao_m2: 800, cobertura_m2: 840 }, peso_total_t: 80 },
+    });
+    const calc = await req(env, 'POST', '/api/v1/obras/obra-sob/motor/calcular', {
+      tabela_id: tabV2.corpo.id, quantitativo_id: quant.corpo.id, prazo_dias: 90,
+      distancia: { distanciaKm: 120, pesoPecasT: 80, pessoasEquipe: 6, diasMontagem: 10 },
+    });
+    const orcId = calc.corpo.id as string;
+
+    // Fronteira dura: diretor e encarregado recebem 403
+    for (const perfil of ['diretor', 'encarregado']) {
+      expect((await req(env, 'GET', `/api/v1/motor/orcamentos/${orcId}/memorial.pdf`, undefined, perfil)).status).toBe(403);
+      expect((await req(env, 'GET', `/api/v1/motor/orcamentos/${orcId}/memorial.xlsx`, undefined, perfil)).status).toBe(403);
+    }
+
+    // Engenheiro baixa Memorial PDF (%PDF-) e Memorial Excel (PK com fórmulas reais)
+    const rPdf = await app.request(`http://localhost/api/v1/motor/orcamentos/${orcId}/memorial.pdf`,
+      { headers: { 'X-Atuar-Como': 'engenheiro' } }, env);
+    expect(rPdf.status).toBe(200);
+    expect(rPdf.headers.get('content-type')).toContain('application/pdf');
+    const pdfBytes = new Uint8Array(await rPdf.arrayBuffer());
+    expect(new TextDecoder().decode(pdfBytes.slice(0, 5))).toBe('%PDF-');
+    expect(pdfBytes.byteLength).toBeGreaterThan(2000);
+
+    const rXlsx = await app.request(`http://localhost/api/v1/motor/orcamentos/${orcId}/memorial.xlsx`,
+      { headers: { 'X-Atuar-Como': 'engenheiro' } }, env);
+    expect(rXlsx.status).toBe(200);
+    expect(rXlsx.headers.get('content-type')).toContain('spreadsheetml');
+    const xlsxBytes = new Uint8Array(await rXlsx.arrayBuffer());
+    expect(xlsxBytes[0]).toBe(0x50); // 'P'
+    expect(xlsxBytes[1]).toBe(0x4b); // 'K'
+    // ZIP stored permite inspecionar as fórmulas diretamente no conteúdo XML
+    const xlsxTxt = new TextDecoder().decode(xlsxBytes);
+    expect(xlsxTxt).toContain('SUMIF(');
+    expect(xlsxTxt).toContain('ROUND(D2*I2,2)');
+    expect(xlsxTxt).toContain('ROUNDUP(');
+    expect(xlsxTxt).toContain('MAX(0,B11-B12)');
+  });
+
   it('UI expõe R$/m² ao vivo, notas editáveis, seletor A combinar e engrenagem de cláusulas', () => {
     const html = readFileSync(resolve(__dirname, '../public/index.html'), 'utf8');
     const css = readFileSync(resolve(__dirname, '../public/css/app.css'), 'utf8');

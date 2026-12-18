@@ -37,7 +37,7 @@ function crc32(dados: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-function zipStored(arquivos: { nome: string; dados: Uint8Array }[]): Uint8Array {
+export function zipStored(arquivos: { nome: string; dados: Uint8Array }[]): Uint8Array {
   const enc = new TextEncoder();
   const partes: Uint8Array[] = [];
   const central: Uint8Array[] = [];
@@ -79,7 +79,7 @@ function zipStored(arquivos: { nome: string; dados: Uint8Array }[]): Uint8Array 
   return saida;
 }
 
-const escXml = (s: string): string =>
+export const escXml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const bytesDeB64 = (b64: string): Uint8Array =>
   Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));

@@ -1869,7 +1869,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
     <span class="nome">Memorial de cálculo</span>
     <span class="meta">só você vê</span>
     <span class="total res-total-geral">${totalCent!=null?brl(totalCent):'—'}</span>
-    ${o?`<button type="button" class="btn sm" data-act="motor-memorial-baixar" data-id="${esc(o.id)}">Exportar memorial</button>`:''}
+    ${o?`<button type="button" class="btn sm" data-act="motor-memorial-pdf" data-id="${esc(o.id)}">📄 Memorial PDF</button><button type="button" class="btn sm" data-act="motor-memorial-xlsx" data-id="${esc(o.id)}">📊 Memorial Excel</button><button type="button" class="btn sm" data-act="motor-memorial-baixar" data-id="${esc(o.id)}">Exportar memorial</button>`:''}
     <button type="button" class="btn sm" data-act="orc-alternar" data-alvo="orc-detalhe-memorial">Abrir</button>
     <div class="orc-expansivel" id="orc-detalhe-memorial" hidden>
       ${o?`<div class="orc-memorial-linhas">
@@ -2476,7 +2476,16 @@ app.addEventListener('click',async e=>{
       const alvo=document.getElementById('memorial-'+a.dataset.id);
       if(alvo)alvo.textContent=r.memorial}
     else if(act==='motor-memorial-baixar'){
+      await aguardarSalvarOrc();
       await baixarMotor('/api/v1/motor/orcamentos/'+a.dataset.id+'/memorial.txt','memorial-calculo.txt')}
+    else if(act==='motor-memorial-pdf'){
+      if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}
+      await aguardarSalvarOrc();
+      await baixarMotor('/api/v1/motor/orcamentos/'+a.dataset.id+'/memorial.pdf','memorial-calculo.pdf')}
+    else if(act==='motor-memorial-xlsx'){
+      if(!a.dataset.id){toast('Calcule o orçamento primeiro.');return}
+      await aguardarSalvarOrc();
+      await baixarMotor('/api/v1/motor/orcamentos/'+a.dataset.id+'/memorial.xlsx','memorial-calculo.xlsx')}
 
         else if(act==='motor-tabela-consultar'||act==='motor-tabela-comparar'){
       const caixa=document.getElementById('motor-tabela-consulta');
