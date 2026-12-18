@@ -150,3 +150,22 @@ Ver `docs/proximos-passos.md`.
 5. Rodar "Exportar quantitativos" de novo (peso ≈ 525 t com cálice) e importar no sistema; testar o botão principal numa cópia nova do template (etapa Tabela de peças, níveis, carimbo com JSON novo).
 6. Antigas: sapata da divisa para duas naves, naves desiguais, aviso "laje sem mezanino marcado", 2 portões sem orçamento, carimbo A1 com CPF antigo fixo na família.
 - Para reexecutar as pranchas num modelo: apagar AP-01/AP-02 e as vistas " - ANTEPROJETO". Sem agy (cota esgotada): chamar o MCP por `claude -p` dentro de `C:\Projetos\Revit-Claude` (ver memória `reference-mcp-revit-sem-agy`).
+
+### 2026-12-18: ícones do ribbon Pré-Moldados e skill `icone-ribbon`
+**Decisões do dono**
+- Ícones no estilo nativo do Revit 2025: semi-flat 2.5D, traço grafite `#555555`, faces cinza (`#F2F2F2`, `#D9D9D9`, `#BFBFBF`), azul `#0696D7` só no elemento principal, verde ou laranja em um símbolo por ícone, fundo transparente.
+- Gramática por painel: Pilares e Vigas = objeto + selo de verbo (Armar, Montagem, Detalhar, Completo); Pranchas = folha com a vista dentro; Lajes = laje PI com cópia tracejada; Anteprojeto = galpão (raio laranja = automático); Configuração = folha, engrenagem e seta de atualização.
+- A skill `icone-ribbon` fixa esse estilo para todo botão novo (metáfora aprovada pelo dono antes de desenhar).
+
+**Mudanças** (`Revit-Claude`, branch `anteprojeto`, commit 81d0da0, sem push)
+- `plugin/PreMoldados/Icones/`: `gerar_icones.py` (19 ícones em 32 e 16 px) e `gerar_png.py` (Edge headless + Pillow); saídas em `svg/` e `png/` (38 de cada).
+- `PreMoldados.csproj` embute `Icones\png\*.png` (recurso `Icones.NOME_32.png`); `App.cs` liga `LargeImage` e `Image` pelo método `Icone(...)`, sem ícone o botão fica só com texto.
+- Skill em `.claude/skills/icone-ribbon/SKILL.md` (regras de estilo, gramática por painel, fluxo de criação).
+- O commit levou só ícones, skill, `App.cs` e `.csproj`; as alterações em andamento do dono (`Pilar.cs`, `Nomes.cs`, `Referencia.cs`, `DetalhamentoPilar.g.cs`, `gerar_rotinas.py`, scripts de documentação do pilar, `laje-pi-*.cs`) ficaram fora.
+
+**Testes**
+- `dotnet build -c Release`: 0 erros; 38 recursos conferidos na DLL. Prévia em folha de contato e montagem simulada da aba conferidas. Ainda não vistos dentro do Revit.
+
+**Pendências**
+1. Instalar com o Revit fechado (`dotnet build -c Release -p:Instalar=true`) e conferir os ícones no ribbon real, principalmente os de 16 px (o selo de Pilares/Vigas pode ficar pesado).
+2. Push da branch `anteprojeto`; a DLL gerada com os ícones depende das alterações em andamento de `Pilar.cs`/`Referencia.cs`, que não estão no commit.
