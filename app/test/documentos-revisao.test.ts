@@ -253,8 +253,16 @@ describe('Fatia 1 (Issue #21) — Documentos da revisão', () => {
     expect(html).toContain('data-act="arquivar-revisao"');
     expect(html).toContain('data-act="restaurar-revisao"');
     expect(html).toContain('data-act="restaurar-arquivo"');
+    expect(html).toContain('editar-orcamento');
+    expect(html).toContain('abaEditarOrcamento');
+    expect(html).toContain('class="docs-grid"');
+    expect(html).toContain('class="decision-box"');
+    expect(html).toContain('class="rev-req-row"');
+    expect(html).toContain('Versões anteriores');
     expect(css).toContain('.docs-rev');
-    expect(css).toContain('.doc-badge.ante');
+    expect(css).toContain('.docs-grid');
+    expect(css).toContain('.decision-box');
+    expect(css).toContain('.var-item');
     expect(css).toContain('.lixeira-sec');
   });
 });

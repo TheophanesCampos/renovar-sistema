@@ -587,3 +587,40 @@ body.view-mobile .etapas-faixa button .st{margin-left:6px;font-size:11.5px;font-
 .lixeira-sec>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between}
 .lixeira-sec>summary::-webkit-details-marker{display:none}
 .lixeira-sec .tag-reg{font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:99px;background:#eef1f4;color:var(--muted)}
+/* Orçamento v2 — Fatia A (fiel ao mockup aprovado 18/12/2026) */
+.abas-obra button.edit-tab{border-color:#d8b4b7;color:#9b1118}
+.abas-obra button.edit-tab.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.var-item{border:1.5px solid var(--line);border-radius:14px;background:#fff;margin-bottom:14px;overflow:hidden}
+.var-item[open]{border-color:var(--ink)}
+.var-item>summary.var-head{display:flex;align-items:center;gap:10px;padding:13px 16px;cursor:pointer;flex-wrap:wrap;background:#fff;list-style:none}
+.var-item>summary.var-head::-webkit-details-marker{display:none}
+.var-item>summary.var-head:hover{background:#fafbfc}
+.var-chev{width:28px;height:28px;border-radius:8px;background:#edf0f4;color:var(--ink);display:grid;place-items:center;font-weight:900;font-size:14px;flex:0 0 auto}
+.var-chev::before{content:"▸"}
+.var-item[open] .var-chev{background:var(--ink);color:#fff}
+.var-item[open] .var-chev::before{content:"▾"}
+.var-toggle-lbl::before{content:"▸ Abrir"}
+.var-item[open] .var-toggle-lbl::before{content:"▾ Recolher"}
+.var-title{font-weight:700;font-size:15.5px;color:var(--ink)}
+.var-val{margin-left:auto;font-weight:800;font-size:15.5px;font-variant-numeric:tabular-nums}
+.var-body{padding:14px 16px 18px;border-top:1px solid #eef1f5;background:#fff}
+.docs-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.doc-card{display:flex;gap:11px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
+.doc-card.empty{border-style:dashed;background:#fafbfc}
+.ficon{width:38px;height:46px;border-radius:7px;flex:0 0 auto;display:grid;place-items:end center;padding-bottom:5px;color:#fff;font-size:9.5px;font-weight:800;letter-spacing:.05em;position:relative}
+.ficon::before{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 11px 11px 0;border-color:#fff #fff rgba(255,255,255,.45) rgba(255,255,255,.45);border-radius:0 7px 0 4px}
+.ficon.pdf{background:#c92a20}.ficon.xls{background:#1d7a46}.ficon.ante{background:#175cd3}.ficon.none{background:#d5dae2;color:#7a828f}
+.doc-card .meta{flex:1;min-width:0}
+.doc-card .name{font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.doc-card .st{font-size:12px;color:var(--muted);margin-top:3px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.doc-card .ops{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.decision-box{border:1.5px solid var(--line);border-radius:12px;padding:15px 16px;background:#fafbfc;margin-top:14px;display:grid;gap:12px}
+.decision-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.rev-req-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+.rev-req-row textarea{width:100%;min-height:66px;border:1px solid #cfd6e0;border-radius:10px;padding:9px 12px;background:#fff;resize:vertical;font:inherit;font-size:14px}
+.rev-req-row .btn{min-height:42px;white-space:nowrap}
+details.fold-hist{border:1px solid var(--line);border-radius:12px;background:#fafbfc;padding:10px 14px;margin-top:12px}
+details.fold-hist>summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var(--muted);list-style:none}
+details.fold-hist>summary::-webkit-details-marker{display:none}
+@media (max-width:920px){.docs-grid{grid-template-columns:1fr}}
+@media (max-width:720px){.rev-req-row{grid-template-columns:1fr}}
