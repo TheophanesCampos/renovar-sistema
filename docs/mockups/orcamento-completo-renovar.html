@@ -1,0 +1,821 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>Mockup — Orçamento e Edição · Renovar</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  --ink:#171a20;--mut:#68707d;--line:#dde1e8;--bg:#edf0f4;--card:#fff;
+  --side:#20242d;--side2:#2b303b;--red:#e01a22;--red-d:#b90f18;
+  --ok:#137a43;--okbg:#e6f4ec;--warn:#9a6200;--warnbg:#fdf1d7;
+  --bad:#b42318;--badbg:#fdecea;--blue:#175cd3;--bluebg:#eaf1fe;
+  --radius:14px;
+}
+html,body{margin:0}
+body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;min-height:38px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #84adff;outline-offset:2px}
+.app{display:flex;min-height:100vh}
+
+/* Sidebar */
+.side{width:230px;flex:0 0 230px;background:var(--side);color:#e8ebf0;padding:20px 14px;display:flex;flex-direction:column;gap:5px;position:sticky;top:0;height:100vh}
+.logo{padding:2px 6px 12px}
+.logo svg{display:block;width:128px;height:auto}
+.userpill{align-self:flex-start;background:var(--side2);border-radius:999px;padding:6px 14px;font-size:13.5px;font-weight:600;margin:2px 0 16px}
+.nav a{display:flex;align-items:center;gap:8px;color:#d7dbe3;text-decoration:none;padding:10px 12px;border-radius:10px;font-size:15px;min-height:42px}
+.nav a.on{background:var(--side2);color:#fff;font-weight:600}
+.nav .soon{margin-left:auto;font-size:11px;background:#3a404d;color:#c9cfda;border-radius:999px;padding:2px 8px}
+.side .foot{margin-top:auto;font-size:12px;color:#8b93a3;padding:0 6px;line-height:1.5}
+
+/* Main */
+main{flex:1;min-width:0;padding:22px 28px 64px;max-width:1260px;margin:0 auto;width:100%}
+.mockbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;border:1px dashed #b9c2d0;border-radius:12px;padding:9px 14px;margin-bottom:18px;font-size:13.5px}
+.mockbar .sp{flex:1}
+.seg{display:inline-flex;background:#edf0f4;border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--mut);border-radius:999px;padding:5px 13px;min-height:32px;font-size:13px;font-weight:700}
+.seg button.on{background:var(--ink);color:#fff}
+.switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:13px}
+.switch input{appearance:none;width:42px;height:24px;border-radius:999px;background:#c6ccd6;position:relative;transition:.18s;cursor:pointer;margin:0;border:0}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.18s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.switch input:checked{background:var(--red)}
+.switch input:checked::after{left:21px}
+
+h1{font-size:29px;margin:0 0 3px;letter-spacing:-.01em}
+.sub{color:var(--mut);font-size:15px;margin:0 0 16px}
+
+/* Abas da obra */
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 17px;font-size:14.5px;color:#3c434f;display:inline-flex;gap:7px;align-items:center;min-height:40px;font-weight:600}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.tabs button.edit-tab{border-color:#d8b4b7;color:#9b1118}
+.tabs button.edit-tab.on{background:var(--red);border-color:var(--red);color:#fff}
+.tabs .soon{font-size:11px;background:#eceff4;color:var(--mut);border-radius:999px;padding:2px 8px;font-weight:500}
+
+/* Botões e badges */
+.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:8px 14px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:7px;justify-content:center;white-space:nowrap}
+.btn:hover{border-color:#b9c2d0}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.btn.red:hover{background:var(--red-d)}
+.btn.danger{color:var(--bad);border-color:#f0c6c2}
+.btn.danger:hover{background:var(--badbg)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--mut)}
+.btn.sm{min-height:34px;padding:5px 11px;font-size:13px;border-radius:8px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+
+.badge{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.b-draft{background:#eceff4;color:#47505e}.b-ok{background:var(--okbg);color:var(--ok)}
+.b-warn{background:var(--warnbg);color:var(--warn)}.b-bad{background:var(--badbg);color:var(--bad)}
+.b-blue{background:var(--bluebg);color:var(--blue)}
+
+/* Cards */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;margin-bottom:16px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.card h2{font-size:17px;margin:0;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.hint{color:var(--mut);font-size:13px;line-height:1.45;margin:4px 0 0}
+
+/* Variantes (acordeão explícito) */
+.var-item{border:1.5px solid var(--line);border-radius:12px;background:#fff;margin-bottom:10px;overflow:hidden}
+.var-item.open{border-color:var(--ink)}
+.var-head{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;flex-wrap:wrap;background:#fff}
+.var-head:hover{background:#fafbfc}
+.var-chev{width:28px;height:28px;border-radius:8px;background:#edf0f4;color:var(--ink);display:grid;place-items:center;font-weight:900;font-size:14px;flex:0 0 auto;transition:.15s}
+.var-item.open .var-chev{background:var(--ink);color:#fff}
+.var-title{font-weight:700;font-size:15.5px}
+.var-val{margin-left:auto;font-weight:800;font-size:15.5px;font-variant-numeric:tabular-nums}
+.var-ops{display:flex;gap:6px;align-items:center}
+.var-body{padding:0 16px 16px;border-top:1px solid #eef1f5}
+
+/* Parâmetros do motor */
+.param-grid{display:grid;grid-template-columns:2fr 1fr 1fr 1.6fr;gap:10px;align-items:end;background:#f7f9fb;border:1px solid #e6ebf1;border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.field label{display:block;font-size:12px;font-weight:700;color:var(--mut);margin-bottom:4px}
+.field input,.field select{width:100%;height:38px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:#fff;color:var(--ink);font-size:14px}
+.prazo-wrap{display:flex;gap:6px;align-items:center}
+.prazo-wrap input{width:86px;flex:0 0 86px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.toolbar .sp{flex:1}
+
+/* Indicadores R$/m2 */
+.ind-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0 16px}
+.ind-card{background:#f7f9fb;border:1px solid #e5e9f0;border-radius:12px;padding:12px 14px}
+.ind-card.total{background:#171a20;color:#fff;border-color:#171a20}
+.ind-card span{display:block;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--mut)}
+.ind-card.total span{color:#aeb6c4}
+.ind-card b{display:block;font-size:19px;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.ind-card small{font-size:12.5px;color:var(--mut);font-variant-numeric:tabular-nums}
+.ind-card.total small{color:#cfd5df}
+
+/* Seções da tabela soberana */
+.sec-box{border:1px solid var(--line);border-radius:12px;margin-bottom:14px;overflow:hidden;background:#fff}
+.sec-top{display:flex;align-items:center;gap:10px;padding:11px 14px;background:#f7f9fb;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.sec-num{width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:12.5px;font-weight:800}
+.sec-name{font-weight:800;font-size:14px;letter-spacing:.02em;text-transform:uppercase}
+.sec-sub{margin-left:auto;display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums}
+.sec-sub .m2{font-size:13px;color:var(--mut);font-weight:600}
+.sec-sub .tot{font-size:15px;font-weight:800}
+
+.ed-table{width:100%;border-collapse:collapse}
+.ed-table th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);padding:8px 12px;border-bottom:1px solid #eef1f5;background:#fcfdfe}
+.ed-table th.num,.ed-table td.num{text-align:right}
+.ed-table td{padding:9px 12px;border-bottom:1px solid #f0f2f6;vertical-align:top}
+.ed-table tr:last-child td{border-bottom:0}
+.ed-desc{width:100%;border:1px solid transparent;border-radius:7px;padding:4px 6px;font-weight:700;font-size:14px;color:var(--ink);background:transparent}
+.ed-desc:hover,.ed-desc:focus{border-color:#cfd6e0;background:#fff}
+.ed-note{width:100%;border:1px dashed #dce1e9;border-radius:7px;padding:5px 8px;margin-top:4px;font-size:12.5px;color:#4f5866;background:#fafbfc;resize:vertical;min-height:34px}
+.ed-note:focus{border-style:solid;border-color:#84adff;background:#fff;color:var(--ink)}
+.ed-num{width:88px;text-align:right;border:1px solid var(--line);border-radius:7px;padding:5px 7px;font-variant-numeric:tabular-nums;font-size:13.5px}
+.ed-un{width:64px;border:1px solid var(--line);border-radius:7px;padding:5px 6px;font-size:13px;background:#fff}
+.ed-tot{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:14px !important}
+.sec-foot{padding:8px 12px;background:#fafbfc;border-top:1px solid #eef1f5;display:flex;justify-content:flex-start}
+
+/* Documentos (fiel ao mockup aprovado) */
+.docs-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.doc{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
+.doc.empty{border-style:dashed;background:#fafbfc}
+.ficon{width:40px;height:48px;border-radius:7px;flex:0 0 auto;display:grid;place-items:end center;padding-bottom:5px;color:#fff;font-size:10px;font-weight:800;letter-spacing:.05em;position:relative}
+.ficon::before{content:"";position:absolute;top:0;right:0;border-style:solid;border-width:0 12px 12px 0;border-color:#fff #fff rgba(255,255,255,.45) rgba(255,255,255,.45);border-radius:0 7px 0 4px}
+.ficon.pdf{background:#c92a20}.ficon.xls{background:#1d7a46}.ficon.ante{background:#175cd3}.ficon.none{background:#d5dae2;color:#7a828f}
+.doc .meta{flex:1;min-width:0}
+.doc .name{font-weight:700;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc .st{font-size:12px;color:var(--mut);margin-top:3px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.doc .ops{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+
+/* Simulador na aba Orçamento */
+.sim-box{background:#f7f9fb;border:1px solid #e5e9f0;border-radius:12px;padding:14px 16px;margin:14px 0}
+.sim-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px}
+.sim-summary{display:flex;justify-content:space-between;align-items:center;background:#171a20;color:#fff;border-radius:12px;padding:12px 16px;margin-top:12px;flex-wrap:wrap;gap:10px}
+.sim-summary b{font-size:19px}
+
+/* Decisão do diretor redesenhada */
+.decision-box{border:1.5px solid var(--line);border-radius:12px;padding:16px;background:#fafbfc;margin-top:16px;display:grid;gap:14px}
+.rev-req-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end}
+.rev-req-row textarea{width:100%;min-height:66px;border:1px solid #cfd6e0;border-radius:10px;padding:10px 12px;background:#fff;resize:vertical;font-size:14px}
+
+/* Recolhível de versões antigas / lixeira */
+details.fold{border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px 16px;margin-top:14px}
+details.fold summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--mut);list-style:none;display:flex;align-items:center;gap:8px}
+details.fold summary::-webkit-details-marker{display:none}
+details.fold[open] summary{color:var(--ink);margin-bottom:10px}
+.fold-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #eef1f5;flex-wrap:wrap;font-size:13.5px}
+
+/* Modal */
+.overlay{position:fixed;inset:0;background:rgba(18,21,27,.55);display:none;place-items:center;padding:18px;z-index:50}
+.overlay.open{display:grid}
+.modal{background:#fff;border-radius:16px;max-width:480px;width:100%;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.3);max-height:90vh;overflow:auto}
+.modal.wide{max-width:740px}
+.modal h3{margin:0 0 8px;font-size:19px}
+.modal p{margin:0;color:#454d5a;font-size:14px;line-height:1.55}
+.modal ul{margin:12px 0 0;padding:0;list-style:none;font-size:13.5px}
+.modal ul li{padding:5px 0}
+.modal .foot{display:flex;gap:10px;margin-top:20px}
+.modal .foot .btn{flex:1;min-height:44px;font-size:15px}
+
+/* Cláusulas no modal engrenagem */
+.clause-group{margin-top:14px;border-top:1px solid #eef1f5;padding-top:12px}
+.clause-group h4{margin:0 0 8px;font-size:14px;display:flex;justify-content:space-between;align-items:center}
+.clause-item{display:flex;gap:9px;align-items:flex-start;margin-bottom:8px}
+.clause-item input[type=checkbox]{width:18px;height:18px;margin-top:6px;accent-color:var(--red);flex:0 0 auto}
+.clause-item textarea{flex:1;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13.5px;min-height:40px;resize:vertical}
+
+.toast{position:fixed;left:50%;transform:translate(-50%,20px);bottom:22px;background:var(--ink);color:#fff;border-radius:12px;padding:12px 18px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:60;box-shadow:0 14px 34px rgba(0,0,0,.3)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:980px){
+  .param-grid,.ind-grid,.docs-grid{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:760px){
+  .app{flex-direction:column}
+  .side{width:100%;height:auto;position:static;flex-direction:row;flex-wrap:wrap}
+  .param-grid,.ind-grid,.docs-grid,.rev-req-row{grid-template-columns:1fr}
+  main{padding:16px 14px 50px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo">
+      <svg viewBox="0 0 150 62" role="img" aria-label="Renovar Pré-moldados">
+        <g fill="none" stroke="#e8ebf0" stroke-width="3" stroke-linecap="round">
+          <path d="M8 34 L75 8 L142 34"/><path d="M8 34 V52 M142 34 V52"/>
+          <path d="M28 26 L46 40 L64 19 L82 40 L100 19 L118 40 L132 29" stroke-width="2.4"/>
+        </g>
+        <text x="75" y="60" text-anchor="middle" font-family="Arial Black,Arial" font-size="17" font-weight="900" letter-spacing="3" fill="#e01a22">RENOVAR</text>
+      </svg>
+    </div>
+    <div class="userpill" id="sideUser">Theophanes · Engenheiro</div>
+    <nav class="nav">
+      <a href="#" onclick="return false">Início</a>
+      <a href="#" onclick="return false">Obras e solicitações</a>
+      <a href="#" class="on" onclick="return false">Orçamentos</a>
+      <a href="#" onclick="return false">Contrato <span class="soon">em breve</span></a>
+      <a href="#" onclick="return false">Projetos <span class="soon">em breve</span></a>
+      <a href="#" onclick="return false">Arquivos</a>
+    </nav>
+    <div class="foot">Mockup clicável v2<br>Aprovado antes de implementar.</div>
+  </aside>
+
+  <main>
+    <div class="mockbar">
+      <b>SIMULAR PERFIL:</b>
+      <div class="seg" role="group">
+        <button type="button" id="roleEng" class="on">Engenheiro</button>
+        <button type="button" id="roleDir">Diretor</button>
+      </div>
+      <label class="switch"><input type="checkbox" id="seenToggle">Diretor já visualizou</label>
+      <span class="sp"></span>
+      <button type="button" class="btn sm" id="resetBtn">↺ Recomeçar</button>
+    </div>
+
+    <h1>2026-002 · Ivan Moura</h1>
+    <p class="sub">Eunápolis · Galpão 33 × 30 m · pé-direito 7,8 m · 990 m² · 3 naves</p>
+
+    <div class="tabs" id="tabs"></div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<!-- Modal confirmação (Não à esquerda, Sim à direita) -->
+<div class="overlay" id="confirmOv" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h3 id="cTitle"></h3>
+    <p id="cBody"></p>
+    <ul id="cList"></ul>
+    <div class="foot">
+      <button type="button" class="btn" id="cNo">Não</button>
+      <button type="button" class="btn red" id="cYes">Sim</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Engrenagem: Configurar textos e cláusulas -->
+<div class="overlay" id="cfgOv" role="dialog" aria-modal="true">
+  <div class="modal wide">
+    <h3>⚙️ Configurar textos e cláusulas desta proposta</h3>
+    <p>Marque o que entra no PDF/Excel desta proposta, edite o texto ou adicione cláusulas novas.</p>
+    <div id="cfgBody"></div>
+    <div class="foot">
+      <button type="button" class="btn" id="cfgCancel">Cancelar</button>
+      <button type="button" class="btn red" id="cfgSave">Salvar configuração</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const brl = v => "R$ " + Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const n2 = v => Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+
+let S;
+function initialState(){
+  return {
+    role: "engenheiro", // engenheiro | diretor
+    tab: "editar",      // editar | orcamento
+    area: 990,
+    peso: 482.1,
+    distancia: 0,
+    prazoModo: "dias",  // dias | combinar
+    prazoDias: 180,
+    directorSeen: false,
+    simModo: "desconto",
+    simPct: 0,
+    openVarId: "v1",
+    variantes: [
+      {
+        id: "v1", nome: "Variante A — Com mezanino", rev: 1, status: "rascunho", // rascunho | publicada | aprovada | excluida
+        ante: null,
+        docsSalvosDrive: false,
+        secoes: [
+          { num: 1, nome: "Estrutura Geral", itens: [
+            { id: "i1", desc: "Fundação do galpão (sapatas e cálices)", qtd: 990, un: "m²", preco: 70, nota: "Sapatas e cálices dos pilares já incluídos. Fundação em terreno com resistência ≥ 2,0 kgf/cm², sem água ou rocha; sujeito a ajuste após sondagem." },
+            { id: "i2", desc: "Esqueleto/estrutura pré-fabricada do galpão", qtd: 990, un: "m²", preco: 300, nota: "Pilares laterais das extremidades, tesouras e vigas tesoura já incluídos." },
+            { id: "i3", desc: "Cobertura comum (telhas e terças)", qtd: 1009.6, un: "m²", preco: 65, nota: "Telhas metálicas e terças já incluídas." },
+            { id: "i4", desc: "Calha pré-fabricada", qtd: 180, un: "m", preco: 400, nota: "Inclui vedação das juntas e descidas previstas no projeto." }
+          ]},
+          { num: 2, nome: "Adicionais", itens: [
+            { id: "i5", desc: "Vigas baldrames (peças)", qtd: 12.73, un: "m³", preco: 5700, nota: "" },
+            { id: "i6", desc: "Toco do baldrame 30×30 cm (6 un × 1,75 m)", qtd: 0.94, un: "m³", preco: 5700, nota: "" },
+            { id: "i7", desc: "Cálices dos tocos (6 un)", qtd: 3.45, un: "m³", preco: 5700, nota: "" }
+          ]},
+          { num: 3, nome: "Mezanino", itens: [
+            { id: "i8", desc: "Laje PI pré-moldada do mezanino/pavimento", qtd: 969, un: "m²", preco: 380, nota: "Sobrecarga útil padrão de 400 kgf/m²." },
+            { id: "i9", desc: "Escada pré-moldada", qtd: 1, un: "un", preco: 29000, nota: "" },
+            { id: "i10", desc: "Viga do mezanino 15×40 cm com dente (20 un × 5,7 m)", qtd: 6.55, un: "m³", preco: 5700, nota: "" }
+          ]}
+        ]
+      },
+      {
+        id: "v2", nome: "Variante B — Sem mezanino", rev: 0, status: "publicada",
+        ante: { nome: "2026-002_Anteprojeto_Rev-00.pdf" },
+        docsSalvosDrive: true,
+        secoes: [
+          { num: 1, nome: "Estrutura Geral", itens: [
+            { id: "b1", desc: "Fundação do galpão (sapatas e cálices)", qtd: 990, un: "m²", preco: 70, nota: "Terreno ≥ 2,0 kgf/cm²." },
+            { id: "b2", desc: "Esqueleto/estrutura pré-fabricada do galpão", qtd: 990, un: "m²", preco: 300, nota: "Pilares e tesouras incluídos." },
+            { id: "b3", desc: "Cobertura comum (telhas e terças)", qtd: 1009.6, un: "m²", preco: 65, nota: "" }
+          ]}
+        ]
+      }
+    ],
+    historico: [
+      { rev: "Rev. 00", variante: "Variante A", total: 1161210, motivo: "Arquivada (registro)", restauravel: false }
+    ],
+    clausulas: {
+      condicoes: [
+        { on: true, txt: "Pagamento: 30% na assinatura, 40% na fabricação e 30% na entrega/montagem." },
+        { on: true, txt: "Validade da proposta: 15 dias corridos a partir da emissão." }
+      ],
+      contratante: [
+        { on: true, txt: "Fornecer terreno terraplanado, nivelado e com acesso para caminhões e guindaste." },
+        { on: true, txt: "Disponibilizar ponto de água e energia elétrica no canteiro de obras." },
+        { on: false, txt: "Fornecer hospedagem e alimentação para a equipe de montagem (obra fora de Eunápolis)." }
+      ],
+      contratado: [
+        { on: true, txt: "Fornecer ART de projeto estrutural e execução das peças pré-moldadas." },
+        { on: true, txt: "Garantia estrutural de 5 anos conforme normas ABNT vigentes." }
+      ],
+      consideracoes: [
+        { on: true, txt: "Não inclui alvenaria de vedação, instalações elétricas/hidráulicas ou piso industrial." },
+        { on: true, txt: "Autorizada a fixação de placa institucional da RENOVAR durante a montagem." }
+      ]
+    }
+  };
+}
+
+let toastT;
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 3000);
+}
+
+let cCb = null;
+function confirmBox(title, body, list, yesTxt, cb){
+  $("cTitle").textContent = title;
+  $("cBody").textContent = body;
+  $("cList").innerHTML = (list || []).map(x => `<li>${x}</li>`).join("");
+  $("cNo").textContent = "Não";
+  $("cYes").textContent = yesTxt || "Sim";
+  cCb = cb;
+  $("confirmOv").classList.add("open");
+  $("cNo").focus();
+}
+function closeConfirm(){ $("confirmOv").classList.remove("open"); cCb = null; }
+$("cNo").onclick = closeConfirm;
+$("cYes").onclick = () => { const f = cCb; closeConfirm(); if (f) f(); };
+$("confirmOv").onclick = e => { if (e.target === $("confirmOv")) closeConfirm(); };
+
+const revRot = n => "Rev. " + String(n).padStart(2, "0");
+const prazoTexto = () => S.prazoModo === "combinar" ? "A combinar" : (S.prazoDias + " dias");
+const totalSecao = sec => sec.itens.reduce((a, i) => a + (Number(i.qtd)||0)*(Number(i.preco)||0), 0);
+const totalVar = v => v.secoes.reduce((a, s) => a + totalSecao(s), 0);
+const statusBadge = v => {
+  if (v.status === "publicada") return `<span class="badge b-ok">${revRot(v.rev)} · Publicada</span>`;
+  if (v.status === "aprovada") return `<span class="badge b-blue">${revRot(v.rev)} · Aprovada internamente</span>`;
+  if (v.status === "excluida") return `<span class="badge b-bad">${revRot(v.rev)} · Excluída</span>`;
+  return `<span class="badge b-draft">${revRot(v.rev)} · Rascunho</span>`;
+};
+
+function renderTabs(){
+  const eng = S.role === "engenheiro";
+  if (!eng && S.tab === "editar") S.tab = "orcamento";
+  $("sideUser").textContent = eng ? "Theophanes · Engenheiro" : "Diretor · Visão comercial";
+  const items = [
+    { id:"geral", lbl:"Visão geral", soon:false, dis:true },
+    { id:"sol", lbl:"Solicitação", soon:false, dis:true },
+    ...(eng ? [{ id:"editar", lbl:"✏️ Editar orçamento", cls:"edit-tab" }] : []),
+    { id:"orcamento", lbl:"Orçamento" },
+    { id:"contrato", lbl:"Contrato", soon:true, dis:true },
+    { id:"arquivos", lbl:"Arquivos", dis:true }
+  ];
+  $("tabs").innerHTML = items.map(t =>
+    `<button type="button" class="${t.cls||""} ${S.tab===t.id?"on":""}" data-tab="${t.id}" ${t.dis?"disabled":""}>${t.lbl}${t.soon?'<span class="soon">em breve</span>':''}</button>`
+  ).join("");
+  $("tabs").querySelectorAll("button[data-tab]").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); });
+}
+
+function docsHTML(v, eng){
+  const pub = v.status === "publicada" || v.status === "aprovada";
+  const pdfCard = `<div class="doc ${pub?"":"empty"}">
+    <div class="ficon ${pub?"pdf":"none"}">PDF</div>
+    <div class="meta">
+      <div class="name">Planilha_Orcamento_${revRot(v.rev).replace(". ","-")}.pdf</div>
+      <div class="st">${pub ? '<span class="badge b-ok">✓ No Drive (Comercial)</span>' : '<span class="badge b-warn">Gerado ao publicar</span>'}</div>
+      <div class="ops">${pub ? '<button type="button" class="btn sm" data-dl="PDF da planilha">Baixar PDF</button>' : ''}</div>
+    </div>
+  </div>`;
+  const xlsCard = `<div class="doc ${pub?"":"empty"}">
+    <div class="ficon ${pub?"xls":"none"}">XLSX</div>
+    <div class="meta">
+      <div class="name">Planilha_Orcamento_${revRot(v.rev).replace(". ","-")}.xlsx</div>
+      <div class="st">${pub ? '<span class="badge b-ok">✓ No Drive (Comercial)</span>' : '<span class="badge b-warn">Gerado ao publicar</span>'}</div>
+      <div class="ops">${pub ? '<button type="button" class="btn sm" data-dl="Excel da planilha">Baixar Excel</button>' : ''}</div>
+    </div>
+  </div>`;
+  const anteCard = `<div class="doc ${v.ante?"":"empty"}">
+    <div class="ficon ${v.ante?"ante":"none"}">PDF</div>
+    <div class="meta">
+      <div class="name">${v.ante ? esc(v.ante.nome) : "Anteprojeto (PDF)"}</div>
+      <div class="st">${v.ante ? '<span class="badge b-ok">✓ Arquitetonico</span>' : '<span>Ainda não anexado</span>'}</div>
+      <div class="ops">
+        ${v.ante ? '<button type="button" class="btn sm" data-dl="Anteprojeto PDF">Abrir</button>' : ''}
+        ${eng ? `<button type="button" class="btn sm ${v.ante?"":"primary"}" data-act="ante-up" data-v="${v.id}">${v.ante?"Substituir":"＋ Carregar PDF"}</button>` : ''}
+        ${eng && v.ante ? `<button type="button" class="btn sm danger" data-act="ante-del" data-v="${v.id}">Excluir</button>` : ''}
+      </div>
+    </div>
+  </div>`;
+  return `<div class="docs-grid">${pdfCard}${xlsCard}${anteCard}</div>`;
+}
+
+function renderEditar(){
+  const v = S.variantes.find(x => x.id === S.openVarId) || S.variantes[0];
+  const tot = totalVar(v);
+
+  const varsHtml = S.variantes.map(x => {
+    const aberto = x.id === v.id;
+    return `<div class="var-item ${aberto?"open":""}">
+      <div class="var-head" data-open="${x.id}">
+        <span class="var-chev">${aberto?"▾":"▸"}</span>
+        <span class="var-title">${esc(x.nome)}</span>
+        ${statusBadge(x)}
+        <span class="var-val">${brl(totalVar(x))}</span>
+        <span class="var-ops">
+          <button type="button" class="btn sm" data-act="var-open" data-v="${x.id}">${aberto?"Aberta abaixo":"Abrir"}</button>
+          <button type="button" class="btn sm danger" data-act="var-del" data-v="${x.id}">Excluir</button>
+        </span>
+      </div>
+    </div>`;
+  }).join("");
+
+  const indHtml = `<div class="ind-grid">
+    ${v.secoes.map(s => {
+      const st = totalSecao(s);
+      return `<div class="ind-card"><span>${s.num}. ${esc(s.nome)}</span><b>${brl(st / S.area)}/m²</b><small>${brl(st)}</small></div>`;
+    }).join("")}
+    <div class="ind-card total"><span>Total do orçamento (ao vivo)</span><b>${brl(tot / S.area)}/m²</b><small>${brl(tot)} · Prazo: ${esc(prazoTexto())}</small></div>
+  </div>`;
+
+  const secoesHtml = v.secoes.map((sec, si) => {
+    const st = totalSecao(sec);
+    return `<div class="sec-box">
+      <div class="sec-top">
+        <span class="sec-num">${sec.num}</span>
+        <span class="sec-name">${esc(sec.nome)}</span>
+        <div class="sec-sub"><span class="m2">${brl(st / S.area)}/m²</span><span class="tot">${brl(st)}</span></div>
+      </div>
+      <table class="ed-table">
+        <thead><tr><th>Item e nota do PDF (editável)</th><th class="num">Qtd</th><th>Un</th><th class="num">Preço un. R$</th><th class="num">Total</th><th></th></tr></thead>
+        <tbody>
+          ${sec.itens.map((it, ii) => {
+            const itTot = (Number(it.qtd)||0)*(Number(it.preco)||0);
+            return `<tr>
+              <td>
+                <input class="ed-desc" value="${esc(it.desc)}" data-ed="desc" data-si="${si}" data-ii="${ii}">
+                <textarea class="ed-note" placeholder="Nota/comentário que aparece abaixo do item no PDF (opcional)…" data-ed="nota" data-si="${si}" data-ii="${ii}">${esc(it.nota)}</textarea>
+              </td>
+              <td class="num"><input class="ed-num" type="number" step="0.01" value="${it.qtd}" data-ed="qtd" data-si="${si}" data-ii="${ii}"></td>
+              <td><select class="ed-un" data-ed="un" data-si="${si}" data-ii="${ii}">${["m²","m³","m","un","vb"].map(u=>`<option ${it.un===u?"selected":""}>${u}</option>`).join("")}</select></td>
+              <td class="num"><input class="ed-num" type="number" step="0.01" value="${it.preco}" data-ed="preco" data-si="${si}" data-ii="${ii}"></td>
+              <td class="num ed-tot">${brl(itTot)}</td>
+              <td><button type="button" class="btn sm ghost" title="Excluir item" data-act="item-del" data-si="${si}" data-ii="${ii}">🗑</button></td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+      <div class="sec-foot"><button type="button" class="btn sm" data-act="item-add" data-si="${si}">＋ Adicionar item em ${esc(sec.nome)}</button></div>
+    </div>`;
+  }).join("");
+
+  const histHtml = `<details class="fold">
+    <summary>▸ Versões antigas e Lixeira / Arquivo (${S.historico.length})</summary>
+    ${S.historico.map((h, i) => `<div class="fold-row">
+      <span><b>${esc(h.rev)}</b> · ${esc(h.variante)} · ${brl(h.total)} <span class="hint">(${esc(h.motivo)})</span></span>
+      <span>${h.restauravel ? `<button type="button" class="btn sm" data-act="restaurar-hist" data-i="${i}">↺ Restaurar</button>` : '<span class="badge b-draft">registro</span>'}</span>
+    </div>`).join("")}
+  </details>`;
+
+  $("view").innerHTML = `
+    <div class="card">
+      <div class="card-head">
+        <h2>Variantes da obra</h2>
+        <button type="button" class="btn sm" id="addVarBtn">＋ Nova variante</button>
+      </div>
+      ${varsHtml}
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Documentos & Publicação — ${esc(v.nome)} ${statusBadge(v)}</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${v.status === "rascunho"
+            ? `<button type="button" class="btn red" id="pubBtn">Publicar ${revRot(v.rev)} (salva PDF + Excel no Drive)</button>`
+            : `<button type="button" class="btn danger" id="delPubBtn">${S.directorSeen ? "Arquivar e abrir " + revRot(v.rev+1) : "Excluir publicação…"}</button>`}
+        </div>
+      </div>
+      ${docsHTML(v, true)}
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Planilha soberana de edição</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn sm" id="cfgBtn">⚙️ Textos e cláusulas</button>
+          <button type="button" class="btn sm" data-dl="Memorial de cálculo (PDF com desenhos e fórmulas)">📄 Memorial PDF</button>
+          <button type="button" class="btn sm" data-dl="Memorial de cálculo (Excel com fórmulas editáveis)">📊 Memorial Excel</button>
+        </div>
+      </div>
+
+      <div class="param-grid">
+        <div class="field"><label>Tabela de preços</label><select><option>Padrão Eunápolis 2025 · v1 (atual)</option></select></div>
+        <div class="field"><label>Distância (km)</label><input type="number" id="pDist" value="${S.distancia}"></div>
+        <div class="field"><label>Peso Revit (t)</label><input type="number" step="0.1" id="pPeso" value="${S.peso}"></div>
+        <div class="field">
+          <label>Prazo de entrega</label>
+          <div class="prazo-wrap">
+            <select id="pPrazoModo"><option value="dias" ${S.prazoModo==="dias"?"selected":""}>Em dias</option><option value="combinar" ${S.prazoModo==="combinar"?"selected":""}>A combinar</option></select>
+            ${S.prazoModo==="dias" ? `<input type="number" id="pPrazoDias" value="${S.prazoDias}">` : ""}
+          </div>
+        </div>
+      </div>
+
+      ${indHtml}
+      ${secoesHtml}
+      ${histHtml}
+    </div>
+  `;
+
+  // Eventos da aba Editar
+  $("pPrazoModo").onchange = e => { S.prazoModo = e.target.value; render(); };
+  if ($("pPrazoDias")) $("pPrazoDias").oninput = e => { S.prazoDias = Number(e.target.value)||0; render(); };
+  $("cfgBtn").onclick = abrirConfigClausulas;
+  $("addVarBtn").onclick = () => {
+    const id = "v" + Date.now();
+    S.variantes.push({ id, nome: "Nova variante", rev: 0, status: "rascunho", ante: null, docsSalvosDrive: false, secoes: JSON.parse(JSON.stringify(v.secoes)) });
+    S.openVarId = id; toast("Nova variante criada em rascunho."); render();
+  };
+  if ($("pubBtn")) $("pubBtn").onclick = () => {
+    v.status = "publicada"; v.docsSalvosDrive = true;
+    toast(`${revRot(v.rev)} publicada! PDF e Excel salvos automaticamente na pasta Comercial do Drive.`);
+    render();
+  };
+  if ($("delPubBtn")) $("delPubBtn").onclick = () => excluirOuArquivar(v);
+
+  $("view").querySelectorAll("[data-open]").forEach(el => el.onclick = e => {
+    if (e.target.closest("button")) return;
+    S.openVarId = el.dataset.open; render();
+  });
+  $("view").querySelectorAll('[data-act="var-open"]').forEach(b => b.onclick = () => { S.openVarId = b.dataset.v; render(); });
+  $("view").querySelectorAll('[data-act="var-del"]').forEach(b => b.onclick = () => {
+    const alvo = S.variantes.find(x => x.id === b.dataset.v);
+    if (!alvo) return;
+    if (alvo.status !== "rascunho") { excluirOuArquivar(alvo); return; }
+    confirmBox("Excluir variante em rascunho?", `A variante "${alvo.nome}" ainda não foi publicada e será removida.`, [], "Sim, excluir", () => {
+      S.variantes = S.variantes.filter(x => x.id !== alvo.id);
+      if (!S.variantes.length) S = initialState();
+      S.openVarId = S.variantes[0].id; toast("Variante excluída."); render();
+    });
+  });
+
+  $("view").querySelectorAll("[data-ed]").forEach(inp => {
+    inp.onchange = () => {
+      const it = v.secoes[inp.dataset.si].itens[inp.dataset.ii];
+      const k = inp.dataset.ed;
+      it[k] = (k === "qtd" || k === "preco") ? Number(inp.value) || 0 : inp.value;
+      render();
+    };
+  });
+  $("view").querySelectorAll('[data-act="item-del"]').forEach(b => b.onclick = () => {
+    const sec = v.secoes[b.dataset.si];
+    sec.itens.splice(Number(b.dataset.ii), 1);
+    toast("Item removido da tabela."); render();
+  });
+  $("view").querySelectorAll('[data-act="item-add"]').forEach(b => b.onclick = () => {
+    const sec = v.secoes[b.dataset.si];
+    sec.itens.push({ id: "n" + Date.now(), desc: "Novo item personalizado", qtd: 1, un: "vb", preco: 0, nota: "" });
+    render();
+  });
+  bindDocEvents();
+}
+
+function excluirOuArquivar(v){
+  if (S.directorSeen){
+    confirmBox(
+      `O diretor já visualizou a ${revRot(v.rev)}`,
+      "Ela não pode ser apagada, mas você pode arquivá-la agora: os arquivos vão para Arquivo (registro) e a próxima revisão abre em rascunho.",
+      ["📁 PDF + Excel → pasta Arquivo no Drive", `📄 Abre ${revRot(v.rev + 1)} em rascunho para editar`],
+      "Sim, arquivar",
+      () => {
+        S.historico.unshift({ rev: revRot(v.rev), variante: v.nome, total: totalVar(v), motivo: "Arquivada (registro)", restauravel: false });
+        v.rev += 1; v.status = "rascunho"; v.docsSalvosDrive = false; v.ante = null;
+        S.directorSeen = false; $("seenToggle").checked = false;
+        toast(`Revisão arquivada! ${revRot(v.rev)} aberta em rascunho.`); render();
+      }
+    );
+  } else {
+    confirmBox(
+      `Excluir publicação da ${revRot(v.rev)}?`,
+      "Como o diretor ainda não visualizou, o orçamento volta para rascunho e PDF, Excel e anteprojeto saem juntos para a Lixeira (restaurável).",
+      ["📄 PDF + Excel → Lixeira / Arquivo", "👁 Diretor deixa de ver esta revisão", "↺ Restaurável quando quiser"],
+      "Sim, excluir tudo",
+      () => {
+        S.historico.unshift({ rev: revRot(v.rev), variante: v.nome, total: totalVar(v), motivo: "Excluída antes de o diretor ver", restauravel: true, varId: v.id });
+        v.status = "rascunho"; v.docsSalvosDrive = false;
+        toast("Publicação excluída e arquivos movidos para a Lixeira."); render();
+      }
+    );
+  }
+}
+
+function renderOrcamento(){
+  const eng = S.role === "engenheiro";
+  const visiveis = S.variantes.filter(v => v.status !== "rascunho" || eng);
+  if (!visiveis.length){
+    $("view").innerHTML = `<div class="card"><p class="hint">Nenhum orçamento publicado ainda para o diretor.</p></div>`;
+    return;
+  }
+  const fator = S.simModo === "desconto" ? (1 - S.simPct/100) : (1 + S.simPct/100);
+
+  $("view").innerHTML = visiveis.map(v => {
+    const aberto = v.id === S.openVarId;
+    const tot = totalVar(v);
+    const simTot = tot * fator;
+    const delta = simTot - tot;
+    return `<div class="var-item ${aberto?"open":""}">
+      <div class="var-head" data-toggle="${v.id}">
+        <span class="var-chev">${aberto?"▾":"▸"}</span>
+        <span class="var-title">${esc(v.nome)}</span>
+        ${statusBadge(v)}
+        <span class="var-val">${brl(tot)}</span>
+        <span class="badge b-draft">${aberto ? "▾ Recolher" : "▸ Abrir"}</span>
+      </div>
+      ${aberto ? `<div class="var-body">
+        <div style="margin-top:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <b style="font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)">Documentos da revisão</b>
+            <button type="button" class="btn sm ghost" data-dl="Prévia impressa">🖨 Prévia impressa</button>
+          </div>
+          ${docsHTML(v, eng)}
+        </div>
+
+        <div class="ind-grid" style="margin-top:16px">
+          ${v.secoes.map(s => {
+            const st = totalSecao(s) * fator;
+            return `<div class="ind-card"><span>${s.num}. ${esc(s.nome)}</span><b>${brl(st/S.area)}/m²</b><small>${brl(st)}</small></div>`;
+          }).join("")}
+          <div class="ind-card total"><span>Total · Prazo: ${esc(prazoTexto())}</span><b>${brl(simTot/S.area)}/m²</b><small>${brl(simTot)}</small></div>
+        </div>
+
+        <div class="sim-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <b>Simular desconto ou acréscimo</b>
+            <span class="hint" style="margin:0">Simulação só nesta tela (não altera o valor publicado).</span>
+          </div>
+          <div class="sim-row">
+            <div class="seg">
+              <button type="button" class="${S.simModo==="desconto"?"on":""}" data-sim-modo="desconto">Desconto</button>
+              <button type="button" class="${S.simModo==="acrescimo"?"on":""}" data-sim-modo="acrescimo">Acréscimo</button>
+            </div>
+            <input type="range" min="0" max="20" step="0.5" value="${S.simPct}" id="simRange" style="flex:1;min-width:140px">
+            <b>${S.simPct}%</b>
+            ${[3,5,10].map(p=>`<button type="button" class="btn sm" data-sim-pct="${p}">${p}%</button>`).join("")}
+            <button type="button" class="btn sm ghost" data-sim-pct="0">Limpar</button>
+          </div>
+          <div class="sim-summary">
+            <span>Publicado: <b>${brl(tot)}</b></span>
+            <span>Simulado: <b>${brl(simTot)}</b> ${delta ? `(${delta<0?"−":"+"}${brl(Math.abs(delta))})` : ""}</span>
+          </div>
+        </div>
+
+        ${v.secoes.map(s => `<div class="sec-box">
+          <div class="sec-top">
+            <span class="sec-num">${s.num}</span><span class="sec-name">${esc(s.nome)}</span>
+            <div class="sec-sub"><span class="m2">${brl((totalSecao(s)*fator)/S.area)}/m²</span><span class="tot">${brl(totalSecao(s)*fator)}</span></div>
+          </div>
+          <table class="ed-table">
+            <thead><tr><th>Item</th><th class="num">Qtd</th><th>Un</th><th class="num">Preço un.</th><th class="num">Total</th></tr></thead>
+            <tbody>
+              ${s.itens.map(it => `<tr>
+                <td><b>${esc(it.desc)}</b>${it.nota ? `<div class="hint">${esc(it.nota)}</div>` : ""}</td>
+                <td class="num">${n2(it.qtd)}</td><td>${esc(it.un)}</td>
+                <td class="num">${brl(it.preco*fator)}</td>
+                <td class="num"><b>${brl(it.qtd*it.preco*fator)}</b></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>`).join("")}
+
+        ${v.status === "publicada" ? `<div class="decision-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+            <div><b>Decisão comercial</b><div class="hint">Aprovar internamente esta variante ou pedir ajuste com motivo claro.</div></div>
+            <button type="button" class="btn red" data-act="aprovar" data-v="${v.id}">✓ Aprovar internamente esta variante</button>
+          </div>
+          <div class="rev-req-row">
+            <textarea id="motivoRev" placeholder="Se precisar de ajustes, descreva aqui o motivo do pedido de revisão (ex.: retirar mezanino ou rever prazo)…"></textarea>
+            <button type="button" class="btn" id="pedirRevBtn">Pedir revisão</button>
+          </div>
+        </div>` : ""}
+
+        <details class="fold">
+          <summary>▸ Versões anteriores (${S.historico.length})</summary>
+          ${S.historico.map(h => `<div class="fold-row"><span><b>${esc(h.rev)}</b> · ${esc(h.variante)} · ${brl(h.total)}</span><span class="badge b-draft">${esc(h.motivo)}</span></div>`).join("")}
+        </details>
+      </div>` : ""}
+    </div>`;
+  }).join("");
+
+  $("view").querySelectorAll("[data-toggle]").forEach(el => el.onclick = () => {
+    S.openVarId = (S.openVarId === el.dataset.toggle) ? null : el.dataset.toggle;
+    render();
+  });
+  $("view").querySelectorAll("[data-sim-modo]").forEach(b => b.onclick = () => { S.simModo = b.dataset.simModo; render(); });
+  $("view").querySelectorAll("[data-sim-pct]").forEach(b => b.onclick = () => { S.simPct = Number(b.dataset.simPct); render(); });
+  if ($("simRange")) $("simRange").oninput = e => { S.simPct = Number(e.target.value); render(); };
+  $("view").querySelectorAll('[data-act="aprovar"]').forEach(b => b.onclick = () => {
+    const v = S.variantes.find(x => x.id === b.dataset.v);
+    confirmBox("Aprovar internamente esta variante?", "As demais variantes ficam registradas como não escolhidas.", [], "Sim, aprovar", () => {
+      v.status = "aprovada"; toast("Variante aprovada internamente!"); render();
+    });
+  });
+  if ($("pedirRevBtn")) $("pedirRevBtn").onclick = () => {
+    const m = ($("motivoRev").value || "").trim();
+    if (!m) { toast("Escreva o motivo do pedido de revisão."); return; }
+    toast("Pedido de revisão enviado ao engenheiro!");
+  };
+  bindDocEvents();
+}
+
+function bindDocEvents(){
+  $("view").querySelectorAll("[data-dl]").forEach(b => b.onclick = () => toast("No sistema real, baixa/abre: " + b.dataset.dl));
+  $("view").querySelectorAll('[data-act="ante-up"]').forEach(b => b.onclick = () => {
+    const v = S.variantes.find(x => x.id === b.dataset.v);
+    v.ante = { nome: `2026-002_Anteprojeto_${revRot(v.rev).replace(". ","-")}.pdf` };
+    toast("Anteprojeto PDF anexado em Arquitetonico! Já aparece na aba Orçamento.");
+    render();
+  });
+  $("view").querySelectorAll('[data-act="ante-del"]').forEach(b => b.onclick = () => {
+    const v = S.variantes.find(x => x.id === b.dataset.v);
+    confirmBox("Excluir o anteprojeto?", "Ele sai da aba Orçamento e vai para a Lixeira / Arquivo (restaurável).", [], "Sim, excluir", () => {
+      v.ante = null; toast("Anteprojeto excluído."); render();
+    });
+  });
+  $("view").querySelectorAll('[data-act="restaurar-hist"]').forEach(b => b.onclick = () => {
+    const h = S.historico.splice(Number(b.dataset.i), 1)[0];
+    const v = S.variantes.find(x => x.id === h.varId);
+    if (v) { v.status = "publicada"; v.docsSalvosDrive = true; }
+    toast(`${h.rev} restaurada com seus arquivos no Drive!`); render();
+  });
+}
+
+/* Modal engrenagem */
+const GRUPOS = [
+  ["condicoes", "Condições comerciais"],
+  ["contratante", "Obrigações do contratante"],
+  ["contratado", "Obrigações do contratado"],
+  ["consideracoes", "Considerações gerais"]
+];
+function abrirConfigClausulas(){
+  const renderCfg = () => {
+    $("cfgBody").innerHTML = GRUPOS.map(([k, tit]) => `<div class="clause-group">
+      <h4><span>${tit}</span><button type="button" class="btn sm" data-add-cl="${k}">＋ Adicionar</button></h4>
+      ${S.clausulas[k].map((c, i) => `<div class="clause-item">
+        <input type="checkbox" ${c.on?"checked":""} data-cl-k="${k}" data-cl-i="${i}">
+        <textarea data-cl-txt="${k}" data-cl-i="${i}">${esc(c.txt)}</textarea>
+      </div>`).join("")}
+    </div>`).join("");
+    $("cfgBody").querySelectorAll("[data-cl-k]").forEach(ch => ch.onchange = () => { S.clausulas[ch.dataset.clK][ch.dataset.clI].on = ch.checked; });
+    $("cfgBody").querySelectorAll("[data-cl-txt]").forEach(ta => ta.oninput = () => { S.clausulas[ta.dataset.clTxt][ta.dataset.clI].txt = ta.value; });
+    $("cfgBody").querySelectorAll("[data-add-cl]").forEach(b => b.onclick = () => { S.clausulas[b.dataset.addCl].push({ on: true, txt: "" }); renderCfg(); });
+  };
+  renderCfg();
+  $("cfgOv").classList.add("open");
+}
+$("cfgCancel").onclick = () => $("cfgOv").classList.remove("open");
+$("cfgSave").onclick = () => { $("cfgOv").classList.remove("open"); toast("Textos e cláusulas salvos para esta proposta ✓"); };
+$("cfgOv").onclick = e => { if (e.target === $("cfgOv")) $("cfgOv").classList.remove("open"); };
+
+function render(){
+  $("roleEng").classList.toggle("on", S.role === "engenheiro");
+  $("roleDir").classList.toggle("on", S.role === "diretor");
+  renderTabs();
+  if (S.tab === "editar") renderEditar();
+  else renderOrcamento();
+}
+
+$("roleEng").onclick = () => { S.role = "engenheiro"; render(); };
+$("roleDir").onclick = () => { S.role = "diretor"; S.tab = "orcamento"; render(); };
+$("seenToggle").onchange = e => { S.directorSeen = e.target.checked; render(); };
+$("resetBtn").onclick = () => { S = initialState(); $("seenToggle").checked = false; render(); toast("Mockup reiniciado."); };
+
+S = initialState();
+render();
+</script>
+</body>
+</html>
