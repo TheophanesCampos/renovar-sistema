@@ -121,6 +121,37 @@ describe('Orçamento v2 — Fatia B (planilha soberana, notas, prazo A combinar 
     expect(todosItens.some((i: any) => i.nota === 'Inclui vedação especial e descidas em PVC 150mm.')).toBe(true);
   });
 
+  it('cálices excedentes dos pilares de oitão (6 un) entram em Adicionais', async () => {
+    const { env } = criarEnv();
+    const tab = await req(env, 'POST', '/api/v1/motor/tabelas', { nome: 'Padrão', regiao: 'Eunápolis', ano: 2026 });
+    const precos = (tab.corpo.precos as any[]).map((p) => ({
+      codigo: p.codigo, preco_min_centavos: 10_000, preco_max_centavos: 90_000, preco_padrao_centavos: 50_000,
+    }));
+    const tabV2 = await req(env, 'PUT', `/api/v1/motor/tabelas/${tab.corpo.id}/precos`, { precos });
+    const quant = await req(env, 'POST', '/api/v1/obras/obra-sob/motor/quantitativos', {
+      origem: 'revit',
+      quantitativos: {
+        areas: { projecao_m2: 990, cobertura_m2: 1009.6 },
+        peso_total_t: 530.4,
+        pecas: [
+          { tipo: 'pilar_lateral', descricao: 'Pilar lateral', quantidade: 12, volume_m3: 12.01 },
+          { tipo: 'pilar_geminado', descricao: 'Pilar geminado', quantidade: 12, volume_m3: 13.665 },
+          { tipo: 'pilar_oitao', descricao: 'Pilar de oitão 30x30cm', quantidade: 6, volume_m3: 0.887, comprimento_m: 1.65 },
+          { tipo: 'calice', descricao: 'Cálice', quantidade: 30, volume_m3: 17.234 },
+          { tipo: 'sapata', descricao: 'Sapata', quantidade: 30, volume_m3: 32.4 },
+        ],
+      },
+    });
+    const calc = await req(env, 'POST', '/api/v1/obras/obra-sob/motor/calcular', {
+      tabela_id: tabV2.corpo.id, quantitativo_id: quant.corpo.id, prazo_a_combinar: true,
+    });
+    expect(calc.status).toBe(201);
+    const caliceItem = (calc.corpo.itens as any[]).find((i) => /Cálices dos tocos/i.test(i.descricao));
+    expect(caliceItem).toBeTruthy();
+    expect(caliceItem.secao).toBe('ADICIONAIS');
+    expect(caliceItem.quantidade).toBeCloseTo(3.45, 2);
+  });
+
   it('UI expõe R$/m² ao vivo, notas editáveis, seletor A combinar e engrenagem de cláusulas', () => {
     const html = readFileSync(resolve(__dirname, '../public/index.html'), 'utf8');
     const css = readFileSync(resolve(__dirname, '../public/css/app.css'), 'utf8');

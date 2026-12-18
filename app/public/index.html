@@ -1647,15 +1647,16 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
     const its=secMapa.get(sn);
     const st=its.reduce((s,x)=>s+(x.total_centavos||0),0);
     const hdr=`<div class="orc-sec-hdr" data-sec-hdr="${esc(sn)}"><span>${idx+1}. ${esc(sn)}</span><span class="sec-sub">${areaM2?brl(Math.round(st/areaM2))+'/m²':''}<b>${brl(st)}</b></span></div>`;
-    const rows=its.map(i=>{
+    const rows=its.map((i,ii)=>{
       const precoBase=i.preco_base_unit_centavos!=null?i.preco_base_unit_centavos:i.preco_unit_centavos;
       const unitT=i.acrescimo_transporte_unit_centavos||0;
       const unitM=i.acrescimo_montagem_unit_centavos||0;
       const dis=editavel?'':' disabled';
       const unidades=[...new Set(['m2','m3','m','un','vb',i.unidade])];
       const notaVal=notaDeItem(i);
-      return `<div class="orc-grade orc-item resultado-item" data-codigo="${esc(i.codigo||'')}" data-secao="${esc(sn)}" data-ajuste="${i.ajuste_manual?'1':''}">
-        <div class="orc-cel nome-cel" data-rotulo="Item"><input type="text" class="res-descricao nome-item" value="${esc(i.descricao)}" aria-label="Item"${dis}><input type="hidden" class="res-nota" value="${esc(notaVal)}"></div>
+      const numItem=(idx+1)+'.'+(ii+1);
+      return `<div class="orc-grade orc-item resultado-item"${editavel?' draggable="true"':''} data-codigo="${esc(i.codigo||'')}" data-secao="${esc(sn)}" data-ajuste="${i.ajuste_manual?'1':''}">
+        <div class="orc-cel nome-cel" data-rotulo="Item">${editavel?`<span class="drag-alca" title="Arrastar linha">⋮⋮</span><input type="text" class="res-num-inp" value="${numItem}" title="Digite ex.: 2.1 e Enter para mover" aria-label="Posição do item">`:`<span class="res-num-inp" style="border:0;background:transparent">${numItem}</span>`}<input type="text" class="res-descricao nome-item" value="${esc(i.descricao)}" aria-label="Item"${dis}><input type="hidden" class="res-nota" value="${esc(notaVal)}"></div>
         <div class="orc-cel" data-rotulo="Qtd"><input type="text" inputmode="decimal" class="res-qtd" value="${num2(i.quantidade)}" aria-label="Qtd"${dis}></div>
         <div class="orc-cel" data-rotulo="Un"><select class="res-unidade" aria-label="Unidade"${dis}>${unidades.map(u=>`<option value="${esc(u)}"${u===i.unidade?' selected':''}>${esc(UN_ROT[u]||u)}</option>`).join('')}</select></div>
         <div class="orc-cel" data-rotulo="Preço base R$"><input type="text" inputmode="decimal" class="res-preco" value="${reais(precoBase)}" aria-label="Preço base R$"${dis}></div>
@@ -1663,7 +1664,7 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
         <div class="orc-cel" data-rotulo="Montagem un. R$"><input type="text" inputmode="decimal" class="res-montagem" value="${reais(unitM)}" aria-label="Montagem un. R$"${dis}></div>
         <div class="orc-cel valor final res-final" data-rotulo="Preço final un. R$">${num2((precoBase+unitT+unitM)/100)}</div>
         <div class="orc-cel valor total-item res-total" data-rotulo="Total R$">${num2((i.total_centavos||0)/100)}</div>
-        <div class="orc-cel remover-cel">${editavel?`<button type="button" class="btn-nota${notaVal?' tem-nota':''}" data-act="motor-item-nota" title="Editar nota/comentário do PDF" aria-label="Editar nota do item">✎</button><button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button>`:''}</div>
+        <div class="orc-cel remover-cel">${editavel?`<button type="button" class="btn-ord" data-act="motor-item-subir" title="Subir item" aria-label="Subir item">↑</button><button type="button" class="btn-ord" data-act="motor-item-descer" title="Descer item" aria-label="Descer item">↓</button><button type="button" class="btn-nota${notaVal?' tem-nota':''}" data-act="motor-item-nota" title="Editar nota/comentário do PDF" aria-label="Editar nota do item">✎</button><button type="button" class="orc-remover" data-act="motor-resultado-remover" title="Remover item" aria-label="Remover item">✕</button>`:''}</div>
       </div>`}).join('');
     return hdr+rows;
   }).join('')
@@ -2289,6 +2290,8 @@ app.addEventListener('click',async e=>{
       await recalcularMotor()}
     else if(act==='motor-cfg-clausulas'){abrirModalClausulas()}
     else if(act==='motor-item-nota'){abrirModalNotaItem(a.closest('.resultado-item'))}
+    else if(act==='motor-item-subir'){moverLinhaItem(a.closest('.resultado-item'),-1)}
+    else if(act==='motor-item-descer'){moverLinhaItem(a.closest('.resultado-item'),1)}
     else if(act==='motor-calcular'){await recalcularMotor()}
     else if(act==='motor-resultado-adicionar'){
       const caixa=a.closest('.resultado-orcamento');
@@ -2857,6 +2860,116 @@ document.addEventListener('change',async e=>{
     toast(j.substituido_id?'Anteprojeto substituído.':'Anteprojeto anexado.');
     recarregarObra();
   }catch(err){toast(err.message||'Falha ao enviar anteprojeto.');}
+});
+
+function renumerarLinhasOrc(){
+  const corpo=document.querySelector('.resultado-orcamento .res-corpo');
+  if(!corpo)return;
+  let secNum=0,itemNum=0,secAtual='';
+  for(const el of corpo.children){
+    if(el.classList.contains('orc-sec-hdr')){secNum++;itemNum=0;secAtual=el.dataset.secHdr||'';continue}
+    if(el.classList.contains('resultado-item')){
+      if(secAtual)el.dataset.secao=secAtual;
+      itemNum++;
+      const inp=el.querySelector('.res-num-inp');
+      if(inp){const val=(secNum||1)+'.'+itemNum;if('value' in inp)inp.value=val;else inp.textContent=val}
+    }
+  }
+}
+function moverLinhaItem(linha,delta){
+  if(!linha||!linha.parentElement)return;
+  const corpo=linha.parentElement;
+  if(delta<0){
+    let ant=linha.previousElementSibling;
+    if(!ant)return;
+    if(ant.classList.contains('orc-sec-hdr')){
+      // Sobe para o final da seção anterior
+      const prevAntes=ant.previousElementSibling;
+      if(!prevAntes)return;
+      corpo.insertBefore(linha,ant);
+    }else{
+      corpo.insertBefore(linha,ant);
+    }
+  }else{
+    let prox=linha.nextElementSibling;
+    if(!prox)return;
+    if(prox.classList.contains('orc-sec-hdr')){
+      // Desce para o começo da próxima seção
+      corpo.insertBefore(linha,prox.nextSibling);
+    }else{
+      corpo.insertBefore(linha,prox.nextSibling);
+    }
+  }
+  renumerarLinhasOrc();
+  atualizarIndicadoresAoVivo();
+  salvarItensOrc();
+}
+function moverLinhaPorNumero(linha,texto){
+  const corpo=document.querySelector('.resultado-orcamento .res-corpo');
+  if(!corpo||!linha)return;
+  const m=/^\s*(\d+)\s*(?:[.,]\s*(\d+))?\s*$/.exec(texto||'');
+  if(!m){toast('Use o formato seção.item (ex.: 1.4, 2.1, 3.2)');renumerarLinhasOrc();return}
+  const hdrs=[...corpo.querySelectorAll('.orc-sec-hdr')];
+  const secIdx=Number(m[1])-1;
+  if(secIdx<0||secIdx>=hdrs.length){toast('Seção deve ser entre 1 e '+hdrs.length);renumerarLinhasOrc();return}
+  const hdrAlvo=hdrs[secIdx];
+  const itensSec=[];
+  let cur=hdrAlvo.nextElementSibling;
+  while(cur&&!cur.classList.contains('orc-sec-hdr')){
+    if(cur.classList.contains('resultado-item')&&cur!==linha)itensSec.push(cur);
+    cur=cur.nextElementSibling;
+  }
+  const pos=m[2]?Math.max(0,Math.min(itensSec.length,Number(m[2])-1)):itensSec.length;
+  if(pos===0)corpo.insertBefore(linha,hdrAlvo.nextSibling);
+  else corpo.insertBefore(linha,itensSec[pos-1].nextSibling);
+  renumerarLinhasOrc();
+  atualizarIndicadoresAoVivo();
+  salvarItensOrc();
+  toast('Item movido para '+(secIdx+1)+'.'+(pos+1)+' ✓');
+}
+let _ORC_DRAG_LINHA=null;
+document.addEventListener('dragstart',e=>{
+  const l=e.target.closest&&e.target.closest('.resultado-item[draggable="true"]');
+  if(!l)return;
+  _ORC_DRAG_LINHA=l;l.classList.add('arrastando');
+  if(e.dataTransfer){e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','item')}
+});
+document.addEventListener('dragend',()=>{
+  if(_ORC_DRAG_LINHA)_ORC_DRAG_LINHA.classList.remove('arrastando');
+  _ORC_DRAG_LINHA=null;
+  document.querySelectorAll('.drop-alvo').forEach(x=>x.classList.remove('drop-alvo'));
+});
+document.addEventListener('dragover',e=>{
+  if(!_ORC_DRAG_LINHA)return;
+  const alvo=e.target.closest&&e.target.closest('.resultado-item, .orc-sec-hdr');
+  if(!alvo||alvo===_ORC_DRAG_LINHA)return;
+  e.preventDefault();
+  document.querySelectorAll('.drop-alvo').forEach(x=>{if(x!==alvo)x.classList.remove('drop-alvo')});
+  alvo.classList.add('drop-alvo');
+});
+document.addEventListener('drop',e=>{
+  if(!_ORC_DRAG_LINHA)return;
+  const alvo=e.target.closest&&e.target.closest('.resultado-item, .orc-sec-hdr');
+  if(!alvo||alvo===_ORC_DRAG_LINHA)return;
+  e.preventDefault();
+  const corpo=alvo.parentElement;
+  if(alvo.classList.contains('orc-sec-hdr'))corpo.insertBefore(_ORC_DRAG_LINHA,alvo.nextSibling);
+  else corpo.insertBefore(_ORC_DRAG_LINHA,alvo);
+  alvo.classList.remove('drop-alvo');
+  renumerarLinhasOrc();
+  atualizarIndicadoresAoVivo();
+  salvarItensOrc();
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target&&e.target.classList&&e.target.classList.contains('res-num-inp')){
+    e.preventDefault();
+    moverLinhaPorNumero(e.target.closest('.resultado-item'),e.target.value);
+  }
+});
+document.addEventListener('change',e=>{
+  if(e.target&&e.target.classList&&e.target.classList.contains('res-num-inp')){
+    moverLinhaPorNumero(e.target.closest('.resultado-item'),e.target.value);
+  }
 });
 
 function abrirModalNotaItem(linha){

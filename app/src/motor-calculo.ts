@@ -829,11 +829,13 @@ export function calcularOrcamentoMotor(
     terca: 'cobertura', sapata: 'fundação',
   };
   const secaoTocos = temFechamento ? 'FECHAMENTOS' : 'ADICIONAIS';
+  // Fundação por m² do galpão cobre os pilares de pórtico (laterais e geminados);
+  // pilares de oitão e tocos do baldrame entram como peças adicionais com seus cálices.
   const qtdPilares = q.pecas
-    .filter((p) => ['pilar_lateral', 'pilar_geminado', 'pilar_oitao'].includes(normalizarTipoPeca(p.tipo)))
+    .filter((p) => ['pilar_lateral', 'pilar_geminado'].includes(normalizarTipoPeca(p.tipo)))
     .reduce((s, p) => s + p.quantidade, 0);
   const qtdTocos = q.pecas
-    .filter((p) => ['toco', 'toco_baldrame'].includes(normalizarTipoPeca(p.tipo)))
+    .filter((p) => ['toco', 'toco_baldrame', 'pilar_oitao'].includes(normalizarTipoPeca(p.tipo)))
     .reduce((s, p) => s + p.quantidade, 0);
   const incluidasNaoRepetidas: string[] = [];
   let baldramePecasM3 = 0;

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — Reordenação e Numeração da Tabela · Renovar</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#171a20;--mut:#68707d;--line:#dde1e8;--bg:#edf0f4;--card:#fff;--red:#e01a22;--blue:#175cd3}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:24px}
+.wrap{max-width:1120px;margin:0 auto}
+h1{font-size:24px;margin:0 0 4px}
+.sub{color:var(--mut);font-size:14px;margin:0 0 16px}
+.dica{background:#fff;border:1px dashed #b9c2d0;border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:13.5px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.dica b{color:var(--ink)}
+.ind-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.ind{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 14px}
+.ind.tot{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ind span{display:block;font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--mut)}
+.ind.tot span{color:#aeb6c4}
+.ind b{display:block;font-size:18px;margin:3px 0 2px;font-variant-numeric:tabular-nums}
+.ind small{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+.ind.tot small{color:#cfd5df}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.04)}
+.hdr{display:grid;grid-template-columns:92px 1fr 82px 62px 105px 115px 96px;background:var(--ink);color:#fff;font-size:12px;font-weight:700;padding:11px 12px;gap:8px;align-items:center}
+.hdr .r{text-align:right}
+.sec-hdr{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#f3f6fa;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.03em}
+.sec-hdr .subt{font-weight:700;color:var(--mut);text-transform:none;font-variant-numeric:tabular-nums}
+.sec-hdr .subt b{color:var(--ink);margin-left:8px}
+.sec-drop{min-height:8px;transition:.15s}
+.sec-drop.over{background:#eaf1fe;outline:2px dashed var(--blue);outline-offset:-2px}
+
+.row{display:grid;grid-template-columns:92px 1fr 82px 62px 105px 115px 96px;padding:9px 12px;gap:8px;align-items:center;border-bottom:1px solid #eef1f5;background:#fff;transition:background .12s}
+.row:hover{background:#fafbfd}
+.row.dragging{opacity:.4;background:#eaf1fe}
+.row.drop-top{border-top:2.5px solid var(--blue)}
+.row.novo-calice{background:#f0fdf4}
+
+.num-cell{display:flex;align-items:center;gap:5px}
+.drag{cursor:grab;color:#9aa3b2;font-size:16px;user-select:none;padding:2px 3px;border-radius:5px}
+.drag:hover{background:#edf0f4;color:var(--ink)}
+.num-inp{width:54px;border:1px solid var(--line);border-radius:7px;padding:4px 6px;font-weight:800;font-size:13px;text-align:center;color:var(--ink);background:#f7f9fb;font-variant-numeric:tabular-nums}
+.num-inp:focus{outline:2px solid var(--blue);background:#fff;border-color:var(--blue)}
+
+.desc{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.tot-v{font-weight:800}
+
+.ops{display:flex;align-items:center;justify-content:flex-end;gap:2px}
+.ic{border:0;background:transparent;color:var(--mut);width:26px;height:26px;border-radius:6px;cursor:pointer;display:grid;place-items:center;font-size:13px;opacity:.25;transition:.12s}
+.row:hover .ic,.row:focus-within .ic{opacity:1}
+.ic:hover{background:#edf0f4;color:var(--ink)}
+.ic.del:hover{background:#fdecea;color:var(--red)}
+@media (hover:none),(max-width:760px){.ic{opacity:1}}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;font-size:13.5px;font-weight:600;opacity:0;pointer-events:none;transition:.2s}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Mockup — Reordenação da tabela por numeração, arraste ou setas</h1>
+  <p class="sub">2026-002 · Ivan Moura · 990 m² — já incluindo os <b>Cálices dos pilares de oitão/tocos (6 un · 3,45 m³)</b> em Adicionais</p>
+
+  <div class="dica">
+    <span><b>3 jeitos de mover qualquer item (inclusive entre seções):</b></span>
+    <span>1) Digite a posição no campo <b>1.1 / 2.3 / 3.1</b> + Enter</span>
+    <span>2) Arraste pela alça <b>⋮⋮</b></span>
+    <span>3) Clique em <b>↑ / ↓</b> na direita</span>
+  </div>
+
+  <div class="ind-grid" id="inds"></div>
+  <div class="card">
+    <div class="hdr">
+      <div>Item</div><div>Descrição</div><div class="r">Qtd</div><div>Un</div><div class="r">Preço un.</div><div class="r">Total R$</div><div class="r">Ações</div>
+    </div>
+    <div id="corpo"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const AREA = 990;
+const brl = v => "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const n2 = v => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+let SECOES = [
+  { num: 1, nome: "ESTRUTURA GERAL", itens: [
+    { id:"a1", desc:"Fundação do galpão (sapatas e cálices)", qtd:990, un:"m²", preco:70 },
+    { id:"a2", desc:"Esqueleto/estrutura pré-fabricada do galpão", qtd:990, un:"m²", preco:300 },
+    { id:"a3", desc:"Cobertura comum (terças)", qtd:1009.6, un:"m²", preco:65 },
+    { id:"a4", desc:"Calha pré-fabricada", qtd:180, un:"m", preco:440 }
+  ]},
+  { num: 2, nome: "ADICIONAIS", itens: [
+    { id:"b1", desc:"Vigas baldrames (peças)", qtd:12.73, un:"m³", preco:5700 },
+    { id:"b2", desc:"Pilar de oitão 30×30cm (6 un × 1,65 m)", qtd:0.89, un:"m³", preco:5700 },
+    { id:"b3", desc:"Cálices dos pilares de oitão/tocos (6 un) — corrigido do JSON", qtd:3.45, un:"m³", preco:5700, destaque:true }
+  ]},
+  { num: 3, nome: "MEZANINO", itens: [
+    { id:"c1", desc:"Laje PI pré-moldada do mezanino/pavimento", qtd:969, un:"m²", preco:380 },
+    { id:"c2", desc:"Escada pré-moldada", qtd:1, un:"un", preco:29000 },
+    { id:"c3", desc:"Viga do mezanino 15×40cm com dente (20 un × 5,7 m)", qtd:6.55, un:"m³", preco:5700 },
+    { id:"c4", desc:"Viga do mezanino 20×60cm protendida (18 un × 10,65 m)", qtd:22.62, un:"m³", preco:8500 }
+  ]}
+];
+
+let toastT;
+function toast(m){ const t=document.getElementById("toast"); t.textContent=m; t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),2600); }
+
+function moverPara(fromSec, fromIdx, toSec, toIdx){
+  if (toSec < 0 || toSec >= SECOES.length) return;
+  const item = SECOES[fromSec].itens.splice(fromIdx, 1)[0];
+  if (!item) return;
+  const alvo = SECOES[toSec].itens;
+  const pos = Math.max(0, Math.min(alvo.length, toIdx));
+  alvo.splice(pos, 0, item);
+  toast(`Movido para ${toSec+1}.${pos+1} (${SECOES[toSec].nome})`);
+  render();
+}
+
+function moverPorNumero(si, ii, texto){
+  const m = /^\s*(\d+)\s*(?:[.,]\s*(\d+))?\s*$/.exec(texto);
+  if (!m) { toast("Use o formato seção.item (ex.: 1.4, 2.1, 3.2)"); render(); return; }
+  const secDest = Number(m[1]) - 1;
+  if (secDest < 0 || secDest >= SECOES.length) { toast("Seção deve ser entre 1 e " + SECOES.length); render(); return; }
+  const posDest = m[2] ? Math.max(0, Number(m[2]) - 1) : SECOES[secDest].itens.length;
+  moverPara(si, ii, secDest, posDest);
+}
+
+function subirDescer(si, ii, delta){
+  if (delta < 0){
+    if (ii > 0) moverPara(si, ii, si, ii - 1);
+    else if (si > 0) moverPara(si, ii, si - 1, SECOES[si - 1].itens.length);
+  } else {
+    if (ii < SECOES[si].itens.length - 1) moverPara(si, ii, si, ii + 1);
+    else if (si < SECOES.length - 1) moverPara(si, ii, si + 1, 0);
+  }
+}
+
+let dragOrig = null;
+function render(){
+  let totGeral = 0;
+  const indHtml = SECOES.map(s => {
+    const st = s.itens.reduce((a, i) => a + i.qtd * i.preco, 0);
+    totGeral += st;
+    return `<div class="ind"><span>${s.num}. ${s.nome}</span><b>${brl(st/AREA)}/m²</b><small>${brl(st)}</small></div>`;
+  }).join("") + `<div class="ind tot"><span>Total do orçamento (ao vivo)</span><b>${brl(totGeral/AREA)}/m²</b><small>${brl(totGeral)}</small></div>`;
+  document.getElementById("inds").innerHTML = indHtml;
+
+  document.getElementById("corpo").innerHTML = SECOES.map((s, si) => {
+    const st = s.itens.reduce((a, i) => a + i.qtd * i.preco, 0);
+    const rows = s.itens.map((it, ii) => {
+      const t = it.qtd * it.preco;
+      return `<div class="row${it.destaque?" novo-calice":""}" draggable="true" data-si="${si}" data-ii="${ii}">
+        <div class="num-cell">
+          <span class="drag" title="Arrastar para reordenar">⋮⋮</span>
+          <input class="num-inp" value="${s.num}.${ii+1}" data-num-si="${si}" data-num-ii="${ii}" title="Digite ex.: 2.1 e Enter para mover">
+        </div>
+        <div class="desc" title="${it.desc}">${it.desc}</div>
+        <div class="r">${n2(it.qtd)}</div>
+        <div>${it.un}</div>
+        <div class="r">${n2(it.preco)}</div>
+        <div class="r tot-v">${n2(t)}</div>
+        <div class="ops">
+          <button type="button" class="ic" data-up="${si}:${ii}" title="Subir">↑</button>
+          <button type="button" class="ic" data-dn="${si}:${ii}" title="Descer">↓</button>
+          <button type="button" class="ic del" data-del="${si}:${ii}" title="Excluir">✕</button>
+        </div>
+      </div>`;
+    }).join("");
+    return `<div class="sec-hdr" data-drop-sec="${si}"><span>${s.num}. ${s.nome}</span><span class="subt">${brl(st/AREA)}/m² <b>${brl(st)}</b></span></div>
+      <div class="sec-drop" data-drop-sec="${si}">${rows || '<div style="padding:12px 14px;color:#8b93a3;font-size:13px">Arraste um item para cá ou digite ' + s.num + '.1</div>'}</div>`;
+  }).join("");
+
+  document.querySelectorAll(".num-inp").forEach(inp => {
+    inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); moverPorNumero(Number(inp.dataset.numSi), Number(inp.dataset.numIi), inp.value); } };
+    inp.onblur = () => {
+      const si = Number(inp.dataset.numSi), ii = Number(inp.dataset.numIi);
+      if (inp.value.trim() !== `${si+1}.${ii+1}`) moverPorNumero(si, ii, inp.value);
+    };
+  });
+  document.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { const [s,i]=b.dataset.up.split(":").map(Number); subirDescer(s,i,-1); });
+  document.querySelectorAll("[data-dn]").forEach(b => b.onclick = () => { const [s,i]=b.dataset.dn.split(":").map(Number); subirDescer(s,i,1); });
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { const [s,i]=b.dataset.del.split(":").map(Number); SECOES[s].itens.splice(i,1); render(); });
+
+  document.querySelectorAll(".row").forEach(r => {
+    r.ondragstart = () => { dragOrig = { si: Number(r.dataset.si), ii: Number(r.dataset.ii) }; r.classList.add("dragging"); };
+    r.ondragend = () => { r.classList.remove("dragging"); document.querySelectorAll(".drop-top,.over").forEach(x=>x.classList.remove("drop-top","over")); };
+    r.ondragover = e => { e.preventDefault(); r.classList.add("drop-top"); };
+    r.ondragleave = () => r.classList.remove("drop-top");
+    r.ondrop = e => {
+      e.preventDefault(); e.stopPropagation(); r.classList.remove("drop-top");
+      if (!dragOrig) return;
+      moverPara(dragOrig.si, dragOrig.ii, Number(r.dataset.si), Number(r.dataset.ii));
+      dragOrig = null;
+    };
+  });
+  document.querySelectorAll("[data-drop-sec]").forEach(z => {
+    z.ondragover = e => { e.preventDefault(); z.classList.add("over"); };
+    z.ondragleave = () => z.classList.remove("over");
+    z.ondrop = e => {
+      e.preventDefault(); z.classList.remove("over");
+      if (!dragOrig) return;
+      const destSec = Number(z.dataset.dropSec);
+      moverPara(dragOrig.si, dragOrig.ii, destSec, SECOES[destSec].itens.length);
+      dragOrig = null;
+    };
+  });
+}
+render();
+</script>
+</body>
+</html>

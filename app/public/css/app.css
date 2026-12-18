@@ -642,7 +642,18 @@ details.fold-hist>summary::-webkit-details-marker{display:none}
 .orc-item .btn-nota:hover{background:#eef1f5;color:var(--ink)}
 .orc-item .btn-nota.tem-nota::after{content:"";position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:#175cd3}
 .orc-item .remover-cel{display:flex;align-items:center;justify-content:flex-end;gap:2px;padding-left:8px}
-@media (hover:none),(max-width:760px){.orc-item .btn-nota{opacity:1}}
+.orc-item .btn-ord{border:0;background:transparent;color:var(--muted);width:24px;height:26px;min-height:26px;border-radius:6px;display:inline-grid;place-items:center;font-size:12px;cursor:pointer;opacity:0;transition:.12s}
+.orc-item:hover .btn-ord,.orc-item:focus-within .btn-ord{opacity:1}
+.orc-item .btn-ord:hover{background:#eef1f5;color:var(--ink)}
+.orc-item .nome-cel{display:flex;align-items:center;gap:5px}
+.orc-item .drag-alca{cursor:grab;color:#9aa3b2;font-size:15px;user-select:none;padding:0 2px;flex:0 0 auto}
+.orc-item .drag-alca:hover{color:var(--ink)}
+.orc-item .res-num-inp{width:46px;flex:0 0 46px;border:1px solid var(--line);border-radius:6px;padding:3px 4px;font-weight:800;font-size:12px;text-align:center;color:var(--ink);background:#f7f9fb;font-variant-numeric:tabular-nums;min-height:28px}
+.orc-item .res-num-inp:focus{outline:2px solid #175cd3;background:#fff;border-color:#175cd3}
+.orc-item.arrastando{opacity:.4;background:#eaf1fe}
+.orc-item.drop-alvo{border-top:2.5px solid #175cd3}
+.orc-sec-hdr.drop-alvo{background:#eaf1fe;outline:2px dashed #175cd3;outline-offset:-2px}
+@media (hover:none),(max-width:760px){.orc-item .btn-nota,.orc-item .btn-ord{opacity:1}}
 .nota-aviso{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fdf1d7;color:#7a4d00;font-size:13px;line-height:1.45;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .prazo-wrap-ed{display:flex;gap:6px;align-items:center}
 .prazo-wrap-ed select{min-width:110px}
