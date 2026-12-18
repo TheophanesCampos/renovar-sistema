@@ -1573,10 +1573,11 @@ async function motorCardHTML(orc,varianteSel,orcsPre){
   const o=calculoAtual;
   let rascunho=null;
   if(varianteSel)for(const rev of varianteSel.revisoes||[])if(rev.status==='rascunho')rascunho={id:rev.id,rotulo:rev.rotulo,numero:rev.numero};
-  // Se há revisão em rascunho mas o cálculo mais novo ainda está 'aplicado' (ex.: arquivamento anterior),
-  // cria automaticamente a cópia em rascunho editável para liberar ✎, ⚙️ e edição na hora.
-  if(o&&o.status==='aplicado'&&rascunho){
-    const chaveDestrava='orc-destrava-'+o.id+'-'+rascunho.id;
+  // Decisão de Theophanes (18/12/2026): a edição na aba "Editar orçamento" nunca trava
+  // depois de publicar — se o cálculo atual está 'aplicado', clona automaticamente como
+  // rascunho editável para permitir ajustar e publicar a próxima revisão mantendo o histórico.
+  if(o&&o.status==='aplicado'){
+    const chaveDestrava='orc-destrava-'+o.id;
     if(!sessionStorage.getItem(chaveDestrava)){
       sessionStorage.setItem(chaveDestrava,'1');
       setTimeout(async()=>{
@@ -2883,12 +2884,12 @@ function abrirModalNotaItem(linha){
   avEl.innerHTML=aviso?`<div class="nota-aviso"><span>⚠️ ${esc(aviso)}</span><button type="button" class="btn sm" id="nota-mod-abrir-cfg">⚙️ Rever cláusulas</button></div>`:'';
   const btnCfg=document.getElementById('nota-mod-abrir-cfg');
   if(btnCfg)btnCfg.onclick=()=>{ov.classList.remove('open');abrirModalClausulas()};
-  document.getElementById('nota-mod-save').onclick=()=>{
+  document.getElementById('nota-mod-save').onclick=async()=>{
     const novo=ta.value.trim();
     if(notaEl)notaEl.value=novo;
     if(btnNota)btnNota.classList.toggle('tem-nota',!!novo);
     ov.classList.remove('open');
-    agendarSalvarOrc();
+    await salvarItensOrc();
     toast(aviso?'Nota salva. Confira ⚙️ Textos e cláusulas se precisar ajustar o rodapé.':'Nota do item salva.');
   };
   ov.classList.add('open');

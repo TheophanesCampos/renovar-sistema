@@ -350,6 +350,12 @@ describe('Fatia 2 (Issue #20) — Lixeira, Arquivamento e Drive físico', () => 
     // Bloqueia restauração da revisão arquivada e de seus arquivos (409)
     expect((await req(env, 'POST', `/api/v1/orcamento/revisoes/${revisaoId}/restaurar`, {})).status).toBe(409);
     expect((await req(env, 'POST', `/api/v1/arquivos/${pub.corpo.pdf_arquivo_id}/restaurar`, {})).status).toBe(409);
+
+    // Variante com apenas revisão arquivada + rascunho pode ser excluída sem erro de FK (cenário REV00)
+    const orcAntesDel = await req(env, 'GET', `/api/v1/obras/${fichaId}/orcamento`);
+    const varId = orcAntesDel.corpo.variantes[0].id as string;
+    const delVar = await req(env, 'DELETE', `/api/v1/orcamento/variantes/${varId}`);
+    expect(delVar.status).toBe(200);
   });
 
   it('restaurar anteprojeto excluído da revisão ativa re-vincula à revisão', async () => {

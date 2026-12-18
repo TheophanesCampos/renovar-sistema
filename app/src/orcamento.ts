@@ -418,11 +418,13 @@ orcamento.delete('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.
   const outras = await c.env.DB.prepare(
     'SELECT COUNT(*) AS n FROM orcamento_variantes WHERE ficha_id = ? AND id != ?',
   ).bind(variante.ficha_id, variante.id).first<{ n: number }>();
+  // Ordem obrigatória de FK: desvincular/apagar filhos (motor_orcamentos, descontos, arquivos, quantitativos)
+  // ANTES de apagar orcamento_revisoes e orcamento_variantes.
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM descontos_comerciais WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
     c.env.DB.prepare('UPDATE arquivos_obra SET revisao_id = NULL WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
     c.env.DB.prepare('UPDATE motor_quantitativos SET revisao_id = NULL WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
-    c.env.DB.prepare('DELETE FROM orcamento_revisoes WHERE variante_id = ?').bind(variante.id),
+    c.env.DB.prepare('UPDATE motor_orcamentos SET revisao_id = NULL WHERE revisao_id IN (SELECT id FROM orcamento_revisoes WHERE variante_id = ?)').bind(variante.id),
     c.env.DB.prepare('DELETE FROM motor_orcamentos WHERE variante_id = ?').bind(variante.id),
     ...((outras?.n ?? 0) === 0
       ? [c.env.DB.prepare(
@@ -430,6 +432,7 @@ orcamento.delete('/orcamento/variantes/:varianteId', exigirPermissao('orcamento.
         ).bind(variante.ficha_id)]
       : []),
     c.env.DB.prepare('UPDATE motor_quantitativos SET variante_id = NULL WHERE variante_id = ?').bind(variante.id),
+    c.env.DB.prepare('DELETE FROM orcamento_revisoes WHERE variante_id = ?').bind(variante.id),
     c.env.DB.prepare('DELETE FROM orcamento_variantes WHERE id = ?').bind(variante.id),
   ]);
   await registrarAuditoria(c.env.DB, u, 'variante.excluir', 'orcamento_variantes', variante.id, { nome: variante.nome, ficha_id: variante.ficha_id });

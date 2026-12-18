@@ -1015,15 +1015,15 @@ motor.post('/motor/orcamentos/:id/restaurar', async (c) => {
   const agora = new Date().toISOString();
   await c.env.DB.prepare(
     `INSERT INTO motor_orcamentos (id, ficha_id, variante_id, revisao_id, tabela_id, quantitativo_id,
-       itens, avisos, total_centavos, area_m2, prazo_dias, pagamento, validade_dias, condicoes,
+       itens, avisos, total_centavos, area_m2, prazo_dias, prazo_a_combinar, pagamento, validade_dias, condicoes,
        status, criado_por, criado_em, atualizado_em,
-       distancia, interruptores, nao_inclui, textos_versao, insumos_snapshot)
-     VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?)`,
+       distancia, interruptores, nao_inclui, textos_versao, insumos_snapshot, clausulas_custom)
+     VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'rascunho', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(id, orc.ficha_id, orc.variante_id, orc.tabela_id, orc.quantitativo_id,
-    orc.itens, orc.avisos, orc.total_centavos, orc.area_m2, orc.prazo_dias,
+    orc.itens, orc.avisos, orc.total_centavos, orc.area_m2, orc.prazo_dias, orc.prazo_a_combinar ?? 0,
     orc.pagamento, orc.validade_dias, orc.condicoes, u.email, agora, agora,
     orc.distancia ?? '{}', orc.interruptores ?? '{}', orc.nao_inclui ?? '[]',
-    orc.textos_versao ?? 1, orc.insumos_snapshot ?? '{}').run();
+    orc.textos_versao ?? 1, orc.insumos_snapshot ?? '{}', orc.clausulas_custom ?? null).run();
   await registrarAuditoria(c.env.DB, u, 'motor.calculo_restaurado', 'ficha', orc.ficha_id,
     { origem_id: orc.id, novo_id: id });
   return c.json({ ok: true, id }, 201);
